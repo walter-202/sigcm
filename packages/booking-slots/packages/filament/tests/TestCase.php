@@ -97,7 +97,8 @@ abstract class TestCase extends OrchestraTestCase
     protected function getEnvironmentSetUp($app): void
     {
         $app['config']->set('database.default', 'testing');
-        $app['config']->set('app.key', 'base64:2fl+Ktvkfl+Fuz4Qp/A75G2RTiWVA/ZoKZvp6fiiM10=');
+        // Clave aleatoria por ejecución: no se versiona ninguna APP_KEY, ni siquiera de prueba.
+        $app['config']->set('app.key', 'base64:'.base64_encode(random_bytes(32)));
 
         $app['config']->set('view.paths', [
             ...(array) $app['config']->get('view.paths', []),
