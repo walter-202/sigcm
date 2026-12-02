@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+      - 'orq/**'
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -36,8 +38,9 @@ jobs:
 
     # Las variables del proceso ganan sobre .env y sobre DB_DATABASE=:memory: de phpunit.xml,
     # así las pruebas nunca apuntan a db_sigcm. Usuario y contraseña son literalmente
-    # "postgres" y "postgres" (valores desechables del contenedor trust); además sql/02_*.sql
-    # toma DB_ASISTENTE_PASSWORD de .env.example, que ya está versionado.
+    # "postgres" y "postgres" (valores desechables del contenedor trust). sql/02_*.sql ya no
+    # crea el rol asistente_clinica_web con contraseña: el paso "Fijar contraseña desechable
+    # del rol asistente" la genera en cada corrida y la exporta como DB_ASISTENTE_PASSWORD.
     env:
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
@@ -75,6 +78,16 @@ jobs:
 
       - name: Migrar base de pruebas
         run: php artisan migrate --force
+
+      # El rol lo crea sql/02_*.sql durante la migración; aquí solo se le fija una
+      # contraseña aleatoria por corrida para que pgsql_asistente pueda iniciar sesión.
+      - name: Fijar contraseña desechable del rol asistente
+        run: |
+          ASIS_PW="$(openssl rand -hex 16)"
+          echo "::add-mask::$ASIS_PW"
+          echo "DB_ASISTENTE_PASSWORD=$ASIS_PW" >> "$GITHUB_ENV"
+          PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U "$DB_USERNAME" -d "$DB_DATABASE" \
+            -v ON_ERROR_STOP=1 -v pwd="$ASIS_PW" <<< "ALTER ROLE asistente_clinica_web PASSWORD :'pwd';"
 
       - name: Sembrar datos demo
         run: php artisan db:seed --force
