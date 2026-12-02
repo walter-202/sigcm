@@ -16,6 +16,7 @@ use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Guava\Calendar\Enums\CalendarViewType;
+use Guava\Calendar\Enums\Context;
 use Guava\Calendar\Filament\CalendarWidget;
 use Guava\Calendar\ValueObjects\CalendarEvent;
 use Guava\Calendar\ValueObjects\DateClickInfo;
@@ -90,6 +91,18 @@ class AgendaCalendarWidget extends CalendarWidget
         $this->doctorId = $doctorId ?: null;
         $this->statusFilter = $statusFilter ?: null;
         $this->refreshRecords();
+    }
+
+    /**
+     * Guava filtra las acciones ocultas sin reindexar; con huecos Livewire serializa un objeto
+     * en vez de un arreglo y el JS del calendario no dibuja el menú. `values()` deja 0..n-1.
+     *
+     * @param  array<string, mixed>  $data
+     * @return Collection<int, string>
+     */
+    public function getContextMenuActionsUsing(Context $context, array $data = []): Collection
+    {
+        return parent::getContextMenuActionsUsing($context, $data)->values();
     }
 
     /**
