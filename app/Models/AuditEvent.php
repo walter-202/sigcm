@@ -10,6 +10,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Lang;
 
+/**
+ * @property string|null $entity_name
+ * @property-read string $entity_label
+ */
 #[Fillable([
     'actor_user_id',
     'entity_name',
