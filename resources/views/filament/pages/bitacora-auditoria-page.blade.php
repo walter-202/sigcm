@@ -6,7 +6,7 @@
             color="success"
             icon="heroicon-o-shield-check"
             heading="{{ __('sigcm.audit.dcl_verified_badge') }}"
-            description="La cuenta operativa de consulta restringida ({{ $asistenteUser }}) no posee acceso de lectura ni modificación directa sobre la bitácora clínica ni sobre expedientes confidenciales (código de protección {{ $dclCheck['sqlstate'] }})."
+            description="{{ __('sigcm.audit.dcl_verified_description', ['usuario' => $asistenteUser, 'sqlstate' => $dclCheck['sqlstate']]) }}"
         />
     @else
         <x-filament::callout
@@ -18,20 +18,20 @@
     @endif
 
     <x-filament::section
-        heading="Registro de trazabilidad y auditoría clínica"
-        description="Historial inmutable de acciones críticas registradas sobre expedientes, atenciones médicas, recetas, informes y documentos."
+        heading="{{ __('sigcm.audit.register_heading') }}"
+        description="{{ __('sigcm.audit.register_description') }}"
     >
         <div class="sigcm-sql-wrap">
             <table class="sigcm-sql-table">
                 <thead>
                     <tr>
-                        <th>ID</th>
-                        <th>Operación</th>
-                        <th>Entidad</th>
-                        <th>Registro</th>
-                        <th>Usuario responsable</th>
-                        <th>Detalle auditado</th>
-                        <th>Fecha y hora</th>
+                        <th>{{ __('sigcm.fields.id') }}</th>
+                        <th>{{ __('sigcm.fields.operation') }}</th>
+                        <th>{{ __('sigcm.fields.entity') }}</th>
+                        <th>{{ __('sigcm.fields.entity_id') }}</th>
+                        <th>{{ __('sigcm.fields.actor') }}</th>
+                        <th>{{ __('sigcm.fields.summary') }}</th>
+                        <th>{{ __('sigcm.fields.date_time') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -53,15 +53,15 @@
                                     {{ $evento->operation }}
                                 </x-filament::badge>
                             </td>
-                            <td><span class="sigcm-code">{{ $evento->entity_name }}</span></td>
+                            <td><span class="sigcm-code">{{ $evento->entity_label }}</span></td>
                             <td>#{{ $evento->entity_id }}</td>
                             <td><span class="sigcm-code">{{ $evento->actor_email }}</span></td>
                             <td><span class="sigcm-code">{{ $evento->changed_fields_json }}</span></td>
-                            <td>{{ $evento->occurred_at }}</td>
+                            <td>{{ \Illuminate\Support\Carbon::parse($evento->occurred_at)->format('d/m/Y H:i') }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" style="text-align: center;">No hay eventos de auditoría registrados.</td>
+                            <td colspan="7" style="text-align: center;">{{ __('sigcm.audit.empty_events') }}</td>
                         </tr>
                     @endforelse
                 </tbody>

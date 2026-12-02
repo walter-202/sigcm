@@ -4,9 +4,11 @@ namespace App\Models;
 
 use Database\Factories\AuditEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Lang;
 
 #[Fillable([
     'actor_user_id',
@@ -37,5 +39,19 @@ class AuditEvent extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_user_id');
+    }
+
+    /**
+     * `entity_name` guarda el nombre crudo de la tabla; la UI muestra la etiqueta en español.
+     */
+    protected function entityLabel(): Attribute
+    {
+        return Attribute::make(
+            get: function (): string {
+                $key = "sigcm.audit.entities.{$this->entity_name}";
+
+                return blank($this->entity_name) ? '-' : (Lang::has($key) ? __($key) : (string) $this->entity_name);
+            },
+        );
     }
 }

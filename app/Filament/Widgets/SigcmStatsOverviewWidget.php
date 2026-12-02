@@ -6,6 +6,7 @@ use App\Services\SigcmDatabaseService;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\Number;
 
 class SigcmStatsOverviewWidget extends StatsOverviewWidget
 {
@@ -40,7 +41,7 @@ class SigcmStatsOverviewWidget extends StatsOverviewWidget
                 __('sigcm.dashboard.stats.active_schedule'),
                 __('sigcm.dashboard.stats.active_schedule_value', [
                     'citas' => $summary['cursor']['citas_activas'],
-                    'horas' => $summary['cursor']['horas_agenda'],
+                    'horas' => Number::format((float) $summary['cursor']['horas_agenda'], 2, locale: 'es'),
                 ])
             )
                 ->description(__('sigcm.dashboard.stats.active_schedule_desc'))

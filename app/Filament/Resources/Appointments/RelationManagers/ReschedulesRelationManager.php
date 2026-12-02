@@ -15,6 +15,10 @@ class ReschedulesRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Reprogramación';
+
+    protected static ?string $pluralModelLabel = 'Reprogramaciones';
+
     protected static ?string $title = 'Historial de reprogramaciones';
 
     public function isReadOnly(): bool

@@ -68,7 +68,8 @@ class AdminPanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
             ])
             ->plugins([
-                FilamentShieldPlugin::make(),
+                FilamentShieldPlugin::make()
+                    ->navigationGroup(fn (): string => __('sigcm.nav.security_admin')),
                 CalendarPlugin::make(),
                 FilamentApexChartsPlugin::make(),
                 SpotlightPlugin::make(),

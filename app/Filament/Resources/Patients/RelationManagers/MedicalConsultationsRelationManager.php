@@ -19,6 +19,10 @@ class MedicalConsultationsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Consulta médica';
+
+    protected static ?string $pluralModelLabel = 'Consultas médicas';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.consultations_tab');
