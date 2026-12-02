@@ -49,6 +49,14 @@ class UserResource extends Resource
         return __('sigcm.nav.users');
     }
 
+    /**
+     * @return array<int, string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['name', 'email'];
+    }
+
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->with(['roles', 'doctor']);
