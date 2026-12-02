@@ -39,12 +39,14 @@ class SigcmStatsOverviewWidget extends StatsOverviewWidget
 
             Stat::make(
                 __('sigcm.dashboard.stats.active_schedule'),
-                new HtmlString('<span style="white-space: nowrap">'.e(__('sigcm.dashboard.stats.active_schedule_value', [
-                    'citas' => $summary['cursor']['citas_activas'],
-                    'horas' => $this->formattedHours((float) $summary['cursor']['horas_agenda']),
-                ])).'</span>')
+                new HtmlString(sprintf(
+                    '<span style="white-space: nowrap; font-size: 1.5rem">%s</span>',
+                    e($this->formattedHours((float) $summary['cursor']['horas_agenda'])),
+                ))
             )
-                ->description(__('sigcm.dashboard.stats.active_schedule_desc'))
+                ->description(__('sigcm.dashboard.stats.active_schedule_desc', [
+                    'citas' => $summary['cursor']['citas_activas'],
+                ]))
                 ->descriptionIcon(Heroicon::OutlinedCalendarDays)
                 ->color('warning'),
 
