@@ -81,10 +81,10 @@ class CareEpisodesRelationManager extends RelationManager
                     ->badge(),
                 TextEntry::make('opened_at')
                     ->label(__('sigcm.fields.opened_at'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
                 TextEntry::make('closed_at')
                     ->label(__('sigcm.fields.closed_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->placeholder('En curso'),
                 RepeatableEntry::make('conditions')
                     ->label(__('sigcm.patients.conditions_tab'))
@@ -106,7 +106,7 @@ class CareEpisodesRelationManager extends RelationManager
                             ->schema([
                                 TextEntry::make('description')->label(__('sigcm.fields.activity_description')),
                                 TextEntry::make('status')->label(__('sigcm.fields.status'))->badge(),
-                                TextEntry::make('due_at')->label(__('sigcm.fields.date'))->dateTime('d/m/Y H:i')->placeholder('-'),
+                                TextEntry::make('due_at')->label(__('sigcm.fields.date'))->dateTime()->placeholder('-'),
                             ])
                             ->columnSpanFull(),
                     ])
@@ -149,11 +149,11 @@ class CareEpisodesRelationManager extends RelationManager
                     ->color('primary'),
                 TextColumn::make('opened_at')
                     ->label(__('sigcm.fields.opened_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('closed_at')
                     ->label(__('sigcm.fields.closed_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->placeholder('Activo')
                     ->sortable(),
             ])

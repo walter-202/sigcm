@@ -18,9 +18,21 @@ class PatientClinicalOrdersRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Orden clínica';
+
+    protected static ?string $pluralModelLabel = 'Órdenes clínicas';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.orders_tab');
+    }
+
+    /**
+     * Las órdenes clínicas e informes son datos clínicos: recepción no los ve.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
     }
 
     public function isReadOnly(): bool

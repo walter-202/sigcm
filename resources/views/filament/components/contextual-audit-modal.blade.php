@@ -35,8 +35,19 @@
                     <td><span class="sigcm-code">{{ $event->entity_name }}</span></td>
                     <td>#{{ $event->entity_id }}</td>
                     <td>{{ $event->actor_label }}</td>
-                    <td><span class="sigcm-code">{{ $event->changed_fields_json }}</span></td>
-                    <td>{{ \Illuminate\Support\Carbon::parse($event->occurred_at)->format('d/m/Y H:i:s') }}</td>
+                    <td>
+                        @php($resumen = \App\Support\Audit\AuditSummary::lines($event->changed_fields_json))
+                        @if ($resumen === [])
+                            <span class="sigcm-code">—</span>
+                        @else
+                            <span class="sigcm-code">
+                                @foreach ($resumen as $linea)
+                                    {{ $linea }}@if (! $loop->last)<br>@endif
+                                @endforeach
+                            </span>
+                        @endif
+                    </td>
+                    <td>{{ \Illuminate\Support\Carbon::parse($event->occurred_at)->format('d/m/Y H:i') }}</td>
                 </tr>
             @empty
                 <tr>

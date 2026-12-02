@@ -28,7 +28,7 @@ class MedicalConsultationInfolist
                             ->badge(),
                         TextEntry::make('occurred_at')
                             ->label(__('sigcm.fields.occurred_at'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                         TextEntry::make('patient.full_name')
                             ->label(__('sigcm.fields.patient'))
                             ->color('primary')
@@ -44,7 +44,7 @@ class MedicalConsultationInfolist
                             ->placeholder('Atención directa'),
                         TextEntry::make('signed_at')
                             ->label(__('sigcm.fields.signed_at'))
-                            ->dateTime('d/m/Y H:i')
+                            ->dateTime()
                             ->placeholder('Pendiente de firma'),
                     ])
                     ->columnSpanFull(),
@@ -91,7 +91,7 @@ class MedicalConsultationInfolist
                                     ->placeholder('-'),
                                 TextEntry::make('observed_at')
                                     ->label(__('sigcm.fields.observed_at'))
-                                    ->dateTime('d/m/Y H:i'),
+                                    ->dateTime(),
                             ])
                             ->placeholder('Sin signos vitales registrados.'),
                     ])

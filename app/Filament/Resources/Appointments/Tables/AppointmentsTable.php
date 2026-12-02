@@ -32,11 +32,11 @@ class AppointmentsTable
                     ->searchable(['first_names', 'last_names']),
                 TextColumn::make('starts_at')
                     ->label(__('sigcm.fields.starts_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('ends_at')
                     ->label(__('sigcm.fields.ends_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('status')
                     ->label(__('sigcm.fields.status'))

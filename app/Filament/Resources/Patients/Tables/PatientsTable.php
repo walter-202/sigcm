@@ -37,7 +37,7 @@ class PatientsTable
                     ->placeholder('-'),
                 TextColumn::make('birth_date')
                     ->label(__('sigcm.fields.birth_date'))
-                    ->date('d/m/Y')
+                    ->date()
                     ->sortable()
                     ->placeholder('-'),
                 TextColumn::make('clinicalRecord.id')
@@ -55,7 +55,7 @@ class PatientsTable
                     ->boolean(),
                 TextColumn::make('created_at')
                     ->label(__('sigcm.fields.registered_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

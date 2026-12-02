@@ -16,6 +16,7 @@ class ViewAppointment extends ViewRecord
             AppointmentResource::makeAttendAction(),
             AppointmentResource::makeViewConsultationAction(),
             AppointmentResource::makeRescheduleAction(),
+            AppointmentResource::makeCancelAction(),
             EditAction::make(),
         ];
     }

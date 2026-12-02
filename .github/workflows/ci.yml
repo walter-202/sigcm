@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - 'orq/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  calidad:
+    name: Pint, Larastan y Pest (PHP 8.3 + PostgreSQL 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        # POSTGRES_PASSWORD es obligatorio para arrancar la imagen, pero con
+        # POSTGRES_HOST_AUTH_METHOD=trust el contenedor acepta cualquier contraseña en
+        # localhost. Se genera por corrida para no versionar ninguna literal.
+        env:
+          POSTGRES_DB: db_sigcm_test
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -d db_sigcm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # La base de pruebas de phpunit.xml es db_sigcm_test; aquí solo se ajustan host,
+    # puerto y credenciales del servicio. Las variables del proceso ganan sobre .env,
+    # así que las pruebas nunca apuntan a db_sigcm. Con trust en localhost la contraseña es
+    # indiferente; se usa el identificador del run para no escribir ninguna literal.
+    # sql/02_*.sql ya no crea el rol asistente_clinica_web con contraseña: el paso
+    # "Fijar contraseña desechable del rol asistente" la genera en cada corrida y la
+    # exporta como DB_ASISTENTE_PASSWORD.
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: db_sigcm_test
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, intl, gd, zip, bcmath
+          coverage: none
+          tools: composer:v2
+
+      - name: Directorio de caché de Composer
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Caché de Composer
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-php8.3-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php8.3-
+
+      - name: Instalar dependencias
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Preparar .env
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Migrar base de pruebas
+        run: php artisan migrate --force
+
+      # El rol lo crea sql/02_*.sql durante la migración; aquí solo se le fija una
+      # contraseña aleatoria por corrida para que pgsql_asistente pueda iniciar sesión.
+      - name: Fijar contraseña desechable del rol asistente
+        run: |
+          ASIS_PW="$(openssl rand -hex 16)"
+          echo "::add-mask::$ASIS_PW"
+          echo "DB_ASISTENTE_PASSWORD=$ASIS_PW" >> "$GITHUB_ENV"
+          PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U "$DB_USERNAME" -d "$DB_DATABASE" \
+            -v ON_ERROR_STOP=1 -v pwd="$ASIS_PW" <<< "ALTER ROLE asistente_clinica_web PASSWORD :'pwd';"
+
+      - name: Sembrar datos demo
+        run: php artisan db:seed --force
+
+      - name: Pint
+        run: vendor/bin/pint --test
+
+      - name: Larastan
+        run: vendor/bin/phpstan analyse --no-progress
+
+      # Sin --parallel: todas las pruebas comparten una sola base PostgreSQL.
+      - name: Pest
+        run: php artisan test --compact
+
+      - name: Composer audit (no bloqueante)
+        run: composer audit || true

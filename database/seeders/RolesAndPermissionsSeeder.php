@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use Illuminate\Database\Seeder;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+
+/**
+ * Roles y permisos de Shield. Idempotente y sin cuentas de usuario: es el único seeder que corre en producción.
+ */
+class RolesAndPermissionsSeeder extends Seeder
+{
+    use WithoutModelEvents;
+
+    public const string SUPER_ADMIN_ROLE = 'super_admin';
+
+    public const string MEDICO_ROLE = 'medico';
+
+    public const string RECEPCION_ROLE = 'recepcion';
+
+    /**
+     * @var list<string>
+     */
+    public const array ALL_PERMISSIONS = [
+        'ViewAny:Patient', 'View:Patient', 'Create:Patient', 'Update:Patient',
+        'ViewAny:Appointment', 'View:Appointment', 'Create:Appointment', 'Update:Appointment',
+        'ViewAny:MedicalConsultation', 'View:MedicalConsultation', 'Create:MedicalConsultation', 'Update:MedicalConsultation',
+        'ViewAny:ClinicalRecord', 'View:ClinicalRecord', 'Update:ClinicalRecord',
+        'ViewAny:Doctor', 'View:Doctor', 'Create:Doctor', 'Update:Doctor',
+        'ViewAny:Prescription', 'View:Prescription', 'Create:Prescription', 'Update:Prescription',
+        'ViewAny:AuditEvent', 'View:AuditEvent',
+        'ViewAny:User', 'View:User', 'Create:User', 'Update:User',
+        'ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role',
+        'View:SigcmStatsOverviewWidget',
+        'View:BitacoraAuditoriaPage',
+        'View:HorarioAtencionPage',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    public const array MEDICO_PERMISSIONS = [
+        'ViewAny:Patient', 'View:Patient', 'Create:Patient', 'Update:Patient',
+        'ViewAny:Appointment', 'View:Appointment', 'Create:Appointment', 'Update:Appointment',
+        'ViewAny:MedicalConsultation', 'View:MedicalConsultation', 'Create:MedicalConsultation', 'Update:MedicalConsultation',
+        'ViewAny:ClinicalRecord', 'View:ClinicalRecord', 'Update:ClinicalRecord',
+        'ViewAny:Doctor', 'View:Doctor',
+        'ViewAny:Prescription', 'View:Prescription', 'Create:Prescription', 'Update:Prescription',
+        'View:SigcmStatsOverviewWidget',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    public const array RECEPCION_PERMISSIONS = [
+        'ViewAny:Patient', 'View:Patient', 'Create:Patient', 'Update:Patient',
+        'ViewAny:Appointment', 'View:Appointment', 'Create:Appointment', 'Update:Appointment',
+        'ViewAny:Doctor', 'View:Doctor',
+        'View:SigcmStatsOverviewWidget',
+    ];
+
+    public function run(): void
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        foreach (self::ALL_PERMISSIONS as $permissionName) {
+            Permission::firstOrCreate([
+                'name' => $permissionName,
+                'guard_name' => 'web',
+            ]);
+        }
+
+        $this->syncRole(self::SUPER_ADMIN_ROLE, self::ALL_PERMISSIONS);
+        $this->syncRole(self::MEDICO_ROLE, self::MEDICO_PERMISSIONS);
+        $this->syncRole(self::RECEPCION_ROLE, self::RECEPCION_PERMISSIONS);
+    }
+
+    /**
+     * @param  list<string>  $permissionNames
+     */
+    private function syncRole(string $roleName, array $permissionNames): void
+    {
+        Role::firstOrCreate([
+            'name' => $roleName,
+            'guard_name' => 'web',
+        ])->syncPermissions($permissionNames);
+    }
+}

@@ -25,14 +25,27 @@ class DocumentsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Documento clínico';
+
+    protected static ?string $pluralModelLabel = 'Documentos clínicos';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.documents_tab');
     }
 
+    /**
+     * Los documentos clínicos solo los consultan los roles clínicos.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return parent::canViewForRecord($ownerRecord, $pageClass)
+            && (auth()->user()?->can('viewAny', ClinicalDocument::class) ?? false);
+    }
+
     public function isReadOnly(): bool
     {
-        return ! (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false);
+        return ! (auth()->user()?->can('create', ClinicalDocument::class) ?? false);
     }
 
     public function form(Schema $schema): Schema
@@ -87,6 +100,7 @@ class DocumentsRelationManager extends RelationManager
                 TextColumn::make('document_type')
                     ->label(__('sigcm.fields.document_type_doc'))
                     ->badge()
+                    ->formatStateUsing(fn (string $state): string => str($state)->replace('_', ' ')->ucfirst()->toString())
                     ->searchable(),
                 TextColumn::make('consultation_id')
                     ->label(__('sigcm.fields.consultation'))
@@ -99,7 +113,7 @@ class DocumentsRelationManager extends RelationManager
                     ->label(__('sigcm.fields.uploaded_by')),
                 TextColumn::make('uploaded_at')
                     ->label(__('sigcm.fields.date'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
             ])
             ->defaultSort('id', 'desc')

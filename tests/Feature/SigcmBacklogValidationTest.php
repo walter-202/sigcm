@@ -22,6 +22,7 @@ use App\Models\Appointment;
 use App\Models\AuditEvent;
 use App\Models\CareEpisode;
 use App\Models\ClinicalRecord;
+use App\Models\Doctor;
 use App\Models\FollowUpPlan;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
@@ -177,9 +178,17 @@ class SigcmBacklogValidationTest extends TestCase
         try {
             $this->actingAs($medico);
 
+            // El seeder demo ya vincula la cuenta con un perfil médico; si la
+            // base no lo trae, se asocia uno para probar la autoría (#5).
+            $doctor = $medico->doctor ?? Doctor::query()->orderBy('id')->firstOrFail();
+
+            if ($medico->doctor === null) {
+                $doctor->update(['user_id' => $medico->id]);
+            }
+
             $draft = MedicalConsultation::factory()->create([
                 'patient_id' => 1,
-                'doctor_id' => 1,
+                'doctor_id' => $doctor->id,
                 'status' => ConsultationStatus::Draft,
             ]);
 
@@ -192,7 +201,7 @@ class SigcmBacklogValidationTest extends TestCase
             Livewire::test(CreateMedicalConsultation::class)
                 ->fillForm([
                     'patient_id' => 1,
-                    'doctor_id' => 1,
+                    'doctor_id' => $doctor->id,
                     'occurred_at' => now()->subMinutes(3)->format('Y-m-d H:i:s'),
                     'chief_complaint' => 'Control inmediato desde CreateMedicalConsultation',
                     'subjective' => 'Sin molestias actuales.',
@@ -336,6 +345,10 @@ class SigcmBacklogValidationTest extends TestCase
         $connection->beginTransaction();
 
         try {
+            // #5: la consulta debe quedar a nombre del médico que firma; el
+            // seeder demo vincula la cuenta con el médico 1 de la agenda sembrada.
+            $this->linkMedicoToDoctorOne($medico);
+
             $this->actingAs($medico);
 
             // VerPaciente renderiza el grid de 3 columnas con CSS propio y sin nombres DEMO
@@ -418,5 +431,18 @@ class SigcmBacklogValidationTest extends TestCase
         } finally {
             $connection->rollBack();
         }
+    }
+
+    /**
+     * El seeder demo ya vincula la cuenta con el médico 1; solo se vincula aquí
+     * cuando la base no trae ese enlace (#5).
+     */
+    private function linkMedicoToDoctorOne(User $medico): void
+    {
+        if ($medico->doctor !== null) {
+            return;
+        }
+
+        Doctor::query()->whereKey(1)->update(['user_id' => $medico->id]);
     }
 }

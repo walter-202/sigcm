@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Patients\RelationManagers;
 
+use App\Models\PatientCondition;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
@@ -19,14 +20,27 @@ class ConditionsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Condición';
+
+    protected static ?string $pluralModelLabel = 'Condiciones';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.conditions_tab');
     }
 
+    /**
+     * Los diagnósticos son datos clínicos: recepción no los ve.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return parent::canViewForRecord($ownerRecord, $pageClass)
+            && (auth()->user()?->can('viewAny', PatientCondition::class) ?? false);
+    }
+
     public function isReadOnly(): bool
     {
-        return ! (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false);
+        return ! (auth()->user()?->can('create', PatientCondition::class) ?? false);
     }
 
     public function form(Schema $schema): Schema
@@ -105,7 +119,7 @@ class ConditionsRelationManager extends RelationManager
                     }),
                 TextColumn::make('onset_date')
                     ->label(__('sigcm.fields.onset_date'))
-                    ->date('d/m/Y')
+                    ->date()
                     ->placeholder('-'),
             ])
             ->defaultSort('id', 'desc')

@@ -8,9 +8,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 class DatabaseSeeder extends Seeder
 {
@@ -18,62 +16,26 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Seed the application's database.
+     *
+     * Los roles y permisos se siembran siempre; las cuentas y citas demo solo en local y testing.
      */
     public function run(): void
     {
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->call(RolesAndPermissionsSeeder::class);
 
-        $allPermissionNames = [
-            'ViewAny:Patient', 'View:Patient', 'Create:Patient', 'Update:Patient',
-            'ViewAny:Appointment', 'View:Appointment', 'Create:Appointment', 'Update:Appointment',
-            'ViewAny:MedicalConsultation', 'View:MedicalConsultation', 'Create:MedicalConsultation', 'Update:MedicalConsultation',
-            'ViewAny:ClinicalRecord', 'View:ClinicalRecord', 'Update:ClinicalRecord',
-            'ViewAny:Doctor', 'View:Doctor', 'Create:Doctor', 'Update:Doctor',
-            'ViewAny:Prescription', 'View:Prescription', 'Create:Prescription', 'Update:Prescription',
-            'ViewAny:AuditEvent', 'View:AuditEvent',
-            'ViewAny:User', 'View:User', 'Create:User', 'Update:User',
-            'ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role',
-            'View:SigcmStatsOverviewWidget',
-            'View:BitacoraAuditoriaPage',
-        ];
-
-        foreach ($allPermissionNames as $permissionName) {
-            Permission::firstOrCreate([
-                'name' => $permissionName,
-                'guard_name' => 'web',
-            ]);
+        if (app()->environment('local', 'testing')) {
+            $this->seedDemoData();
         }
+    }
 
-        $superAdminRole = Role::firstOrCreate([
-            'name' => 'super_admin',
-            'guard_name' => 'web',
-        ]);
-        $superAdminRole->syncPermissions($allPermissionNames);
-
-        $medicoRole = Role::firstOrCreate([
-            'name' => 'medico',
-            'guard_name' => 'web',
-        ]);
-        $medicoRole->syncPermissions([
-            'ViewAny:Patient', 'View:Patient', 'Create:Patient', 'Update:Patient',
-            'ViewAny:Appointment', 'View:Appointment', 'Create:Appointment', 'Update:Appointment',
-            'ViewAny:MedicalConsultation', 'View:MedicalConsultation', 'Create:MedicalConsultation', 'Update:MedicalConsultation',
-            'ViewAny:ClinicalRecord', 'View:ClinicalRecord', 'Update:ClinicalRecord',
-            'ViewAny:Doctor', 'View:Doctor',
-            'ViewAny:Prescription', 'View:Prescription', 'Create:Prescription', 'Update:Prescription',
-            'View:SigcmStatsOverviewWidget',
-        ]);
-
-        $recepcionRole = Role::firstOrCreate([
-            'name' => 'recepcion',
-            'guard_name' => 'web',
-        ]);
-        $recepcionRole->syncPermissions([
-            'ViewAny:Patient', 'View:Patient', 'Create:Patient', 'Update:Patient',
-            'ViewAny:Appointment', 'View:Appointment', 'Create:Appointment', 'Update:Appointment',
-            'ViewAny:Doctor', 'View:Doctor',
-            'View:SigcmStatsOverviewWidget',
-        ]);
+    /**
+     * Cuentas demo (admin, médico, recepción) y citas demo. Nunca debe correr en producción.
+     */
+    private function seedDemoData(): void
+    {
+        $superAdminRole = Role::findByName(RolesAndPermissionsSeeder::SUPER_ADMIN_ROLE, 'web');
+        $medicoRole = Role::findByName(RolesAndPermissionsSeeder::MEDICO_ROLE, 'web');
+        $recepcionRole = Role::findByName(RolesAndPermissionsSeeder::RECEPCION_ROLE, 'web');
 
         $admin = User::query()->updateOrCreate(
             ['email' => 'admin@sigcm.local'],
@@ -107,6 +69,9 @@ class DatabaseSeeder extends Seeder
             ]
         );
         $recepcionUser->syncRoles([$recepcionRole]);
+
+        // Sin perfil médico vinculado la cuenta demo no puede registrar ni firmar consultas.
+        $this->call(DemoMedicoVinculadoSeeder::class);
 
         if (DB::connection()->getDriverName() === 'pgsql' && Schema::hasTable('appointments')) {
             $activeAppointments = (int) DB::table('appointments')

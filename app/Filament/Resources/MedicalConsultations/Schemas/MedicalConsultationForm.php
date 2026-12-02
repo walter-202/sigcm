@@ -23,6 +23,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 
 class MedicalConsultationForm
@@ -42,10 +43,11 @@ class MedicalConsultationForm
 
     public static function configure(Schema $schema): Schema
     {
+        $currentDoctorId = self::currentDoctorId();
         $prefillAppointmentId = request()->integer('appointment_id') ?: null;
         $prefillAppointment = $prefillAppointmentId ? Appointment::query()->find($prefillAppointmentId) : null;
         $prefillPatientId = request()->integer('patient_id') ?: $prefillAppointment?->patient_id;
-        $prefillDoctorId = $prefillAppointment?->doctor_id;
+        $prefillDoctorId = $currentDoctorId ?? $prefillAppointment?->doctor_id;
 
         return $schema
             ->components([
@@ -81,15 +83,21 @@ class MedicalConsultationForm
                                 }
 
                                 $appointment = Appointment::query()->find($state);
-                                if ($appointment !== null) {
-                                    $set('patient_id', $appointment->patient_id);
+                                if ($appointment === null) {
+                                    return;
+                                }
+
+                                $set('patient_id', $appointment->patient_id);
+
+                                if (self::currentDoctorId() === null) {
                                     $set('doctor_id', $appointment->doctor_id);
                                 }
                             })
                             ->nullable(),
                         DateTimePicker::make('occurred_at')
                             ->label(__('sigcm.fields.occurred_at'))
-                            ->default(now())
+                            ->default(fn () => now())
+                            ->maxDate(fn () => now())
                             ->seconds(false)
                             ->required(),
                         Select::make('patient_id')
@@ -108,6 +116,8 @@ class MedicalConsultationForm
                             ->searchable(['first_names', 'last_names', 'professional_license'])
                             ->preload()
                             ->default($prefillDoctorId)
+                            ->disabled(fn (): bool => self::currentDoctorId() !== null)
+                            ->dehydrated()
                             ->required(),
                         Placeholder::make('patient_safety_summary')
                             ->label(__('sigcm.fields.patient_alerts'))
@@ -256,6 +266,18 @@ class MedicalConsultationForm
                     ])
                     ->columnSpanFull(),
             ]);
+    }
+
+    /**
+     * Perfil médico de la cuenta conectada. Si existe, el formulario fija y
+     * bloquea `doctor_id` a ese perfil para que un médico no registre consultas
+     * a nombre de otro.
+     */
+    public static function currentDoctorId(): ?int
+    {
+        $user = Auth::user();
+
+        return $user?->doctor?->getKey();
     }
 
     /**

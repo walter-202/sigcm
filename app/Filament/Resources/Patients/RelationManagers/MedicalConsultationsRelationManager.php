@@ -19,6 +19,10 @@ class MedicalConsultationsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Consulta médica';
+
+    protected static ?string $pluralModelLabel = 'Consultas médicas';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.consultations_tab');
@@ -46,7 +50,7 @@ class MedicalConsultationsRelationManager extends RelationManager
                     ->sortable(),
                 TextColumn::make('occurred_at')
                     ->label(__('sigcm.fields.occurred_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('chief_complaint')
                     ->label(__('sigcm.fields.chief_complaint'))

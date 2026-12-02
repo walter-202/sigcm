@@ -20,6 +20,10 @@ class ReferralsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Interconsulta';
+
+    protected static ?string $pluralModelLabel = 'Interconsultas';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.referrals_tab');
@@ -88,7 +92,7 @@ class ReferralsRelationManager extends RelationManager
                     }),
                 TextColumn::make('requested_at')
                     ->label(__('sigcm.fields.requested_at'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
             ])
             ->defaultSort('id', 'desc')
             ->headerActions([

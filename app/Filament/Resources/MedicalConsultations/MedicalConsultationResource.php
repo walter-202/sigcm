@@ -18,6 +18,7 @@ use App\Filament\Resources\MedicalConsultations\Schemas\MedicalConsultationInfol
 use App\Filament\Resources\MedicalConsultations\Tables\MedicalConsultationsTable;
 use App\Models\CareEpisode;
 use App\Models\MedicalConsultation;
+use App\Policies\MedicalConsultationPolicy;
 use App\Services\SigcmDatabaseService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -123,6 +124,22 @@ class MedicalConsultationResource extends Resource
     }
 
     /**
+     * Indica si el usuario conectado puede firmar esta consulta. Se evalúa con la
+     * Policy y no con `can()` porque el `Gate::before` de Shield concede todo a
+     * super_admin y ocultaría la regla de firma delegada.
+     */
+    public static function userCanSign(MedicalConsultation $record): bool
+    {
+        $user = Auth::user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        return MedicalConsultationPolicy::allowsSign($user, $record);
+    }
+
+    /**
      * Acción compartida para firmar una consulta en borrador y abrir o continuar un episodio clínico.
      */
     public static function makeSignAction(): Action
@@ -131,7 +148,9 @@ class MedicalConsultationResource extends Resource
             ->label(__('sigcm.consultation.actions.sign'))
             ->icon(Heroicon::OutlinedShieldCheck)
             ->color('success')
-            ->visible(fn (MedicalConsultation $record): bool => $record->status === ConsultationStatus::Draft)
+            ->visible(fn (MedicalConsultation $record): bool => $record->status === ConsultationStatus::Draft
+                && self::userCanSign($record))
+            ->authorize(fn (MedicalConsultation $record): bool => self::userCanSign($record))
             ->modalHeading('Confirmar firma definitiva de la consulta')
             ->modalDescription('Al firmar la nota clínica pasará a estado inmutable, se asegurará la historia clínica del paciente y se vinculará al episodio correspondiente.')
             ->schema([

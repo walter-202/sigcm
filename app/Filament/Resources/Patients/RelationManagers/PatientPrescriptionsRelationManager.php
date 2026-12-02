@@ -18,9 +18,21 @@ class PatientPrescriptionsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Receta médica';
+
+    protected static ?string $pluralModelLabel = 'Recetas médicas';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.prescriptions_tab');
+    }
+
+    /**
+     * Las recetas son datos clínicos: recepción no las ve.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
     }
 
     public function isReadOnly(): bool
@@ -58,7 +70,7 @@ class PatientPrescriptionsRelationManager extends RelationManager
                     ->color('info'),
                 TextColumn::make('issued_at')
                     ->label(__('sigcm.fields.issued_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->placeholder(__('enums.prescription_status.draft')),
                 TextColumn::make('notes')
                     ->label(__('sigcm.fields.notes'))

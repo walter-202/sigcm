@@ -6,6 +6,7 @@ use App\Services\SigcmDatabaseService;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\HtmlString;
 
 class SigcmStatsOverviewWidget extends StatsOverviewWidget
 {
@@ -38,12 +39,14 @@ class SigcmStatsOverviewWidget extends StatsOverviewWidget
 
             Stat::make(
                 __('sigcm.dashboard.stats.active_schedule'),
-                __('sigcm.dashboard.stats.active_schedule_value', [
-                    'citas' => $summary['cursor']['citas_activas'],
-                    'horas' => $summary['cursor']['horas_agenda'],
-                ])
+                new HtmlString(sprintf(
+                    '<span style="white-space: nowrap; font-size: 1.5rem">%s</span>',
+                    e($this->formattedHours((float) $summary['cursor']['horas_agenda'])),
+                ))
             )
-                ->description(__('sigcm.dashboard.stats.active_schedule_desc'))
+                ->description(__('sigcm.dashboard.stats.active_schedule_desc', [
+                    'citas' => $summary['cursor']['citas_activas'],
+                ]))
                 ->descriptionIcon(Heroicon::OutlinedCalendarDays)
                 ->color('warning'),
 
@@ -59,5 +62,28 @@ class SigcmStatsOverviewWidget extends StatsOverviewWidget
                 ->descriptionIcon(Heroicon::OutlinedShieldCheck)
                 ->color('info'),
         ];
+    }
+
+    /**
+     * Carga horaria en formato corto y sin punto decimal: «13 h 45 min».
+     *
+     * La tarjeta es angosta a 1440 px; con dos decimales el valor se partía en
+     * dos líneas. Esta forma es más corta, legible y no cambia de ancho por el
+     * separador decimal.
+     */
+    private function formattedHours(float $hours): string
+    {
+        $totalMinutes = (int) round(max(0, $hours) * 60);
+        $wholeHours = intdiv($totalMinutes, 60);
+        $minutes = $totalMinutes % 60;
+
+        if ($minutes === 0) {
+            return __('sigcm.dashboard.stats.hours_minutes_exact', ['hours' => $wholeHours]);
+        }
+
+        return __('sigcm.dashboard.stats.hours_minutes', [
+            'hours' => $wholeHours,
+            'minutes' => str_pad((string) $minutes, 2, '0', STR_PAD_LEFT),
+        ]);
     }
 }

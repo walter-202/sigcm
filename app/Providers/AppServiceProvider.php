@@ -14,6 +14,7 @@ use App\Models\PatientAllergy;
 use App\Models\PatientCondition;
 use App\Models\Prescription;
 use App\Observers\PostgresAuditActorObserver;
+use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -35,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
+
+        FilamentTimezone::set(config('app.timezone'));
 
         $auditedModels = [
             Patient::class,

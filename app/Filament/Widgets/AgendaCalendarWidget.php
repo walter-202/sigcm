@@ -2,6 +2,8 @@
 
 namespace App\Filament\Widgets;
 
+use App\Actions\Appointments\CancelarCita;
+use App\Actions\Appointments\ReprogramarCita;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\Appointments\Schemas\AppointmentForm;
@@ -9,23 +11,29 @@ use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
 use App\Services\SigcmDatabaseService;
+use App\Support\Appointments\AppointmentSchedulePolicy;
+use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Guava\Calendar\Enums\CalendarViewType;
+use Guava\Calendar\Enums\Context;
 use Guava\Calendar\Filament\CalendarWidget;
 use Guava\Calendar\ValueObjects\CalendarEvent;
 use Guava\Calendar\ValueObjects\DateClickInfo;
 use Guava\Calendar\ValueObjects\EventDropInfo;
+use Guava\Calendar\ValueObjects\EventResizeInfo;
 use Guava\Calendar\ValueObjects\FetchInfo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Livewire\Attributes\On;
 use Throwable;
 
@@ -35,15 +43,22 @@ class AgendaCalendarWidget extends CalendarWidget
 
     protected static bool $isLazy = false;
 
+    protected string $view = 'filament.widgets.agenda-calendar-widget';
+
     protected CalendarViewType $calendarView = CalendarViewType::TimeGridWeek;
 
     protected ?string $locale = 'es';
+
+    // La agenda muestra y recibe horas en la zona de la app (America/La_Paz), sin depender del navegador.
+    protected bool $useFilamentTimezone = true;
 
     protected bool $eventClickEnabled = true;
 
     protected bool $dateClickEnabled = true;
 
     protected bool $eventDragEnabled = true;
+
+    protected bool $eventResizeEnabled = true;
 
     protected bool $dayMaxEvents = true;
 
@@ -81,12 +96,46 @@ class AgendaCalendarWidget extends CalendarWidget
         ];
     }
 
+    /**
+     * Leyenda de estados con los mismos colores que usa cada evento del calendario.
+     *
+     * @return array<int, array{label: string, background: string, text: string}>
+     */
+    public function getStatusLegend(): array
+    {
+        $legend = [];
+
+        foreach (AppointmentStatus::cases() as $status) {
+            [$background, $text] = $this->resolveStatusColors($status);
+
+            $legend[] = [
+                'label' => $status->getLabel(),
+                'background' => $background,
+                'text' => $text,
+            ];
+        }
+
+        return $legend;
+    }
+
     #[On('agenda-filter-updated')]
     public function applyFilters(?int $doctorId = null, ?string $statusFilter = null): void
     {
         $this->doctorId = $doctorId ?: null;
         $this->statusFilter = $statusFilter ?: null;
         $this->refreshRecords();
+    }
+
+    /**
+     * Guava filtra las acciones ocultas sin reindexar; con huecos Livewire serializa un objeto
+     * en vez de un arreglo y el JS del calendario no dibuja el menú. `values()` deja 0..n-1.
+     *
+     * @param  array<string, mixed>  $data
+     * @return Collection<int, string>
+     */
+    public function getContextMenuActionsUsing(Context $context, array $data = []): Collection
+    {
+        return parent::getContextMenuActionsUsing($context, $data)->values();
     }
 
     /**
@@ -134,9 +183,19 @@ class AgendaCalendarWidget extends CalendarWidget
             $start = $start->setTime(9, 0);
         }
 
+        $end = $start->copy()->addMinutes(AppointmentSchedulePolicy::for()->slotMinutes());
+
+        try {
+            $this->assertSchedulableSlot($start, $end);
+        } catch (InvalidArgumentException $exception) {
+            $this->notifyCreateError($exception->getMessage());
+
+            return;
+        }
+
         $this->mountAction('createAppointment', [
             'starts_at' => $start->format('Y-m-d H:i:s'),
-            'ends_at' => $start->addMinutes(30)->format('Y-m-d H:i:s'),
+            'ends_at' => $end->format('Y-m-d H:i:s'),
             'doctor_id' => $this->doctorId,
         ]);
     }
@@ -147,45 +206,16 @@ class AgendaCalendarWidget extends CalendarWidget
             return false;
         }
 
-        if (! (Auth::user()?->can('update', $event) ?? false)) {
-            Notification::make()
-                ->title('Permiso denegado')
-                ->body('No tienes autorización para reprogramar citas.')
-                ->danger()
-                ->send();
+        return $this->reprogramFromCalendar($event, $info->event->getStart(), $info->event->getEnd());
+    }
 
+    protected function onEventResize(EventResizeInfo $info, Model $event): bool
+    {
+        if (! $event instanceof Appointment) {
             return false;
         }
 
-        $service = app(SigcmDatabaseService::class);
-
-        try {
-            $service->reprogramarCitaSegura(
-                appointmentId: (int) $event->id,
-                changedByUserId: Auth::id(),
-                newStart: $info->event->getStart()->format('Y-m-d H:i:sP'),
-                newEnd: $info->event->getEnd()->format('Y-m-d H:i:sP'),
-                reason: __('sigcm.schedule.reschedule_drag_reason'),
-            );
-
-            Notification::make()
-                ->title(__('sigcm.schedule.rescheduled_ok'))
-                ->success()
-                ->send();
-
-            $this->refreshRecords();
-
-            return true;
-        } catch (Throwable $exception) {
-            Notification::make()
-                ->title(__('sigcm.schedule.reschedule_error'))
-                ->body($service->formatDatabaseException($exception))
-                ->danger()
-                ->persistent()
-                ->send();
-
-            return false;
-        }
+        return $this->reprogramFromCalendar($event, $info->event->getStart(), $info->event->getEnd());
     }
 
     public function createAppointmentAction(): Action
@@ -194,6 +224,7 @@ class AgendaCalendarWidget extends CalendarWidget
             ->label(__('sigcm.actions.new_appointment'))
             ->modalHeading(__('sigcm.actions.new_appointment'))
             ->model(Appointment::class)
+            ->authorize(fn (): bool => Auth::user()?->can('create', Appointment::class) ?? false)
             ->schema(fn (Schema $schema): Schema => AppointmentForm::configure($schema)->model(Appointment::class))
             ->fillForm(fn (array $arguments): array => [
                 'doctor_id' => $arguments['doctor_id'] ?? $this->doctorId,
@@ -219,12 +250,7 @@ class AgendaCalendarWidget extends CalendarWidget
 
                     $this->refreshRecords();
                 } catch (Throwable $exception) {
-                    Notification::make()
-                        ->title(__('sigcm.schedule.create_error'))
-                        ->body($service->formatDatabaseException($exception))
-                        ->danger()
-                        ->persistent()
-                        ->send();
+                    $this->notifyCreateError($service->formatDatabaseException($exception));
                 }
             });
     }
@@ -240,6 +266,7 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->icon(Heroicon::OutlinedClipboardDocumentCheck)
                 ->color('success')
                 ->record(fn (): ?Model => $this->getEventRecord())
+                ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
                 ->visible(fn (?Appointment $record): bool => $record !== null
                     && $record->medicalConsultation === null
                     && in_array($record->status, [
@@ -257,9 +284,14 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->icon(Heroicon::OutlinedCheckCircle)
                 ->color('info')
                 ->record(fn (): ?Model => $this->getEventRecord())
+                ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
                 ->visible(fn (?Appointment $record): bool => $record?->status === AppointmentStatus::Pending)
                 ->action(function (Appointment $record): void {
-                    $this->runAppointmentTransition(fn () => app(SigcmDatabaseService::class)->confirmarCita($record, Auth::id()), 'Cita confirmada');
+                    $this->runAppointmentTransition(
+                        $record,
+                        fn (Appointment $appointment): Appointment => app(SigcmDatabaseService::class)->confirmarCita($appointment, Auth::id()),
+                        __('sigcm.schedule.confirmed_ok'),
+                    );
                 }),
 
             Action::make('registrarLlegada')
@@ -267,12 +299,17 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->icon(Heroicon::OutlinedCheckBadge)
                 ->color('primary')
                 ->record(fn (): ?Model => $this->getEventRecord())
+                ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
                 ->visible(fn (?Appointment $record): bool => $record !== null && in_array($record->status, [
                     AppointmentStatus::Pending,
                     AppointmentStatus::Confirmed,
                 ], true))
                 ->action(function (Appointment $record): void {
-                    $this->runAppointmentTransition(fn () => app(SigcmDatabaseService::class)->registrarLlegadaCita($record, Auth::id()), 'Paciente registrado en sala');
+                    $this->runAppointmentTransition(
+                        $record,
+                        fn (Appointment $appointment): Appointment => app(SigcmDatabaseService::class)->registrarLlegadaCita($appointment, Auth::id()),
+                        __('sigcm.schedule.checked_in_ok'),
+                    );
                 }),
 
             Action::make('reprogramarCita')
@@ -280,6 +317,7 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->icon(Heroicon::OutlinedCalendarDays)
                 ->color('warning')
                 ->record(fn (): ?Model => $this->getEventRecord())
+                ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
                 ->visible(fn (?Appointment $record): bool => $record !== null && in_array($record->status, [
                     AppointmentStatus::Pending,
                     AppointmentStatus::Confirmed,
@@ -305,21 +343,27 @@ class AgendaCalendarWidget extends CalendarWidget
                     'new_end' => $record->ends_at,
                 ])
                 ->action(function (Appointment $record, array $data): void {
-                    $service = app(SigcmDatabaseService::class);
                     try {
-                        $service->reprogramarCitaSegura(
-                            appointmentId: (int) $record->id,
-                            changedByUserId: Auth::id(),
+                        app(ReprogramarCita::class)->handle(
+                            appointment: $record,
+                            actorUserId: Auth::id(),
                             newStart: (string) $data['new_start'],
                             newEnd: (string) $data['new_end'],
                             reason: (string) $data['reason'],
                         );
                         Notification::make()->title(__('sigcm.schedule.rescheduled_ok'))->success()->send();
                         $this->refreshRecords();
+                    } catch (InvalidArgumentException $exception) {
+                        Notification::make()
+                            ->title(__('sigcm.schedule.reschedule_error'))
+                            ->body($exception->getMessage())
+                            ->danger()
+                            ->persistent()
+                            ->send();
                     } catch (Throwable $exception) {
                         Notification::make()
                             ->title(__('sigcm.schedule.reschedule_error'))
-                            ->body($service->formatDatabaseException($exception))
+                            ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
                             ->danger()
                             ->persistent()
                             ->send();
@@ -332,12 +376,17 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->color('gray')
                 ->record(fn (): ?Model => $this->getEventRecord())
                 ->requiresConfirmation()
+                ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
                 ->visible(fn (?Appointment $record): bool => $record !== null && in_array($record->status, [
                     AppointmentStatus::Pending,
                     AppointmentStatus::Confirmed,
                 ], true))
                 ->action(function (Appointment $record): void {
-                    $this->runAppointmentTransition(fn () => app(SigcmDatabaseService::class)->marcarNoAsistioCita($record, Auth::id()), 'Cita marcada como inasistencia');
+                    $this->runAppointmentTransition(
+                        $record,
+                        fn (Appointment $appointment): Appointment => app(SigcmDatabaseService::class)->marcarNoAsistioCita($appointment, Auth::id()),
+                        __('sigcm.schedule.no_show_ok'),
+                    );
                 }),
 
             Action::make('cancelarCita')
@@ -345,36 +394,156 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->icon(Heroicon::OutlinedXCircle)
                 ->color('danger')
                 ->record(fn (): ?Model => $this->getEventRecord())
-                ->requiresConfirmation()
+                ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
                 ->visible(fn (?Appointment $record): bool => $record !== null && in_array($record->status, [
                     AppointmentStatus::Pending,
                     AppointmentStatus::Confirmed,
                     AppointmentStatus::CheckedIn,
                 ], true))
-                ->action(function (Appointment $record): void {
-                    $this->runAppointmentTransition(fn () => app(SigcmDatabaseService::class)->cancelarCita($record, Auth::id()), 'Cita cancelada');
+                ->schema([
+                    Textarea::make('reason')
+                        ->label(__('sigcm.fields.cancellation_reason'))
+                        ->rows(2)
+                        ->required()
+                        ->maxLength(300),
+                ])
+                ->action(function (Appointment $record, array $data): void {
+                    try {
+                        app(CancelarCita::class)->handle(
+                            appointment: $record,
+                            actorUserId: Auth::id(),
+                            reason: (string) $data['reason'],
+                        );
+
+                        Notification::make()->title(__('sigcm.schedule.cancelled_ok'))->success()->send();
+                        $this->refreshRecords();
+                    } catch (InvalidArgumentException $exception) {
+                        Notification::make()
+                            ->title(__('sigcm.schedule.cancel_error'))
+                            ->body($exception->getMessage())
+                            ->danger()
+                            ->persistent()
+                            ->send();
+                    } catch (Throwable $exception) {
+                        Notification::make()
+                            ->title(__('sigcm.schedule.cancel_error'))
+                            ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                            ->danger()
+                            ->persistent()
+                            ->send();
+                    }
                 }),
 
             Action::make('verDetalleCita')
                 ->label(__('sigcm.actions.view_detail'))
                 ->icon(Heroicon::OutlinedEye)
                 ->record(fn (): ?Model => $this->getEventRecord())
+                ->authorize(fn (Appointment $record): bool => Auth::user()?->can('view', $record) ?? false)
                 ->url(fn (Appointment $record): string => AppointmentResource::getUrl('view', ['record' => $record])),
         ];
     }
 
-    private function runAppointmentTransition(callable $callback, string $successTitle): void
-    {
-        $service = app(SigcmDatabaseService::class);
+    /**
+     * Reprograma desde arrastrar o redimensionar con las mismas reglas del formulario:
+     * futuro, horario de atención, solape del paciente y registro del motivo en el historial.
+     *
+     * Arrastrar y redimensionar no pueden cambiar el estado de la cita: la policy
+     * (`update`) y `reprogramarCitaSegura` rechazan las que ya están cerradas.
+     */
+    private function reprogramFromCalendar(
+        Appointment $appointment,
+        CarbonInterface|string $newStart,
+        CarbonInterface|string $newEnd,
+    ): bool {
+        if (! (Auth::user()?->can('update', $appointment) ?? false)) {
+            Notification::make()
+                ->title(__('sigcm.schedule.errors.permission_denied'))
+                ->body(__('sigcm.schedule.errors.permission_denied_body'))
+                ->danger()
+                ->send();
+
+            return false;
+        }
 
         try {
-            $callback();
+            app(ReprogramarCita::class)->handle(
+                appointment: $appointment,
+                actorUserId: Auth::id(),
+                newStart: $newStart,
+                newEnd: $newEnd,
+                reason: __('sigcm.schedule.reschedule_drag_reason'),
+            );
+        } catch (InvalidArgumentException $exception) {
+            Notification::make()
+                ->title(__('sigcm.schedule.reschedule_error'))
+                ->body($exception->getMessage())
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return false;
+        } catch (Throwable $exception) {
+            Notification::make()
+                ->title(__('sigcm.schedule.reschedule_error'))
+                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return false;
+        }
+
+        Notification::make()
+            ->title(__('sigcm.schedule.rescheduled_ok'))
+            ->success()
+            ->send();
+
+        $this->refreshRecords();
+
+        return true;
+    }
+
+    /**
+     * Reglas que el calendario debe aplicar antes de abrir el formulario modal:
+     * un clic en la grilla no pasa por la validación del formulario, así que el
+     * bloque se rechaza aquí con notificación en español.
+     */
+    private function assertSchedulableSlot(
+        CarbonInterface|string $start,
+        CarbonInterface|string $end,
+    ): void {
+        $policy = AppointmentSchedulePolicy::for();
+
+        $policy->assertStartIsSchedulable($start);
+        $policy->assertEndsAfterStart($start, $end);
+        $policy->assertEndIsSchedulable($end);
+    }
+
+    private function notifyCreateError(string $message): void
+    {
+        Notification::make()
+            ->title(__('sigcm.schedule.create_error'))
+            ->body($message)
+            ->danger()
+            ->persistent()
+            ->send();
+    }
+
+    /**
+     * Ejecuta una transición del flujo y notifica en español.
+     *
+     * @param  callable(Appointment): Appointment  $callback
+     */
+    private function runAppointmentTransition(Appointment $appointment, callable $callback, string $successTitle): void
+    {
+        try {
+            $callback($appointment);
             Notification::make()->title($successTitle)->success()->send();
             $this->refreshRecords();
         } catch (Throwable $exception) {
             Notification::make()
-                ->title('Operación rechazada')
-                ->body($service->formatDatabaseException($exception))
+                ->title(__('sigcm.schedule.transition_error'))
+                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
                 ->danger()
                 ->send();
         }
@@ -392,6 +561,7 @@ class AgendaCalendarWidget extends CalendarWidget
             AppointmentStatus::Completed => ['#DCFCE7', '#166534'],
             AppointmentStatus::Cancelled => ['#FEE2E2', '#991B1B'],
             AppointmentStatus::NoShow => ['#E2E8F0', '#334155'],
+            AppointmentStatus::Expired => ['#EDE9FE', '#5B21B6'],
             default => ['#E2E8F0', '#1E293B'],
         };
     }

@@ -69,7 +69,7 @@ class AmendmentsRelationManager extends RelationManager
                     ->columnSpanFull(),
                 TextEntry::make('created_at')
                     ->label(__('sigcm.fields.registered_at'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
             ]);
     }
 
@@ -94,7 +94,7 @@ class AmendmentsRelationManager extends RelationManager
                     ->limit(60),
                 TextColumn::make('created_at')
                     ->label(__('sigcm.fields.date'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
             ])
             ->defaultSort('id', 'desc')

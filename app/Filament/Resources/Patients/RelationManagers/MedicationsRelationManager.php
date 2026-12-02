@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Patients\RelationManagers;
 
+use App\Models\PatientMedication;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -18,14 +19,27 @@ class MedicationsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Medicación habitual';
+
+    protected static ?string $pluralModelLabel = 'Medicaciones habituales';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.medications_tab');
     }
 
+    /**
+     * La medicación habitual es dato clínico: recepción no la ve.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return parent::canViewForRecord($ownerRecord, $pageClass)
+            && (auth()->user()?->can('viewAny', PatientMedication::class) ?? false);
+    }
+
     public function isReadOnly(): bool
     {
-        return ! (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false);
+        return ! (auth()->user()?->can('create', PatientMedication::class) ?? false);
     }
 
     public function form(Schema $schema): Schema
@@ -96,7 +110,7 @@ class MedicationsRelationManager extends RelationManager
                     }),
                 TextColumn::make('recorded_at')
                     ->label(__('sigcm.fields.recorded_at'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
             ])
             ->defaultSort('id', 'desc')
             ->headerActions([

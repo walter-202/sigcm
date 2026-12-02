@@ -10,6 +10,7 @@ use App\Models\AuditEvent;
 use App\Models\ClinicalObservation;
 use App\Models\ConsultationAmendment;
 use App\Models\ConsultationDiagnosis;
+use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
@@ -44,17 +45,22 @@ class SigcmF3MedicalConsultationTest extends TestCase
     public function test_flujo_completo_de_borrador_signos_diagnosticos_firma_y_enmienda(): void
     {
         $medico = User::query()->where('email', 'medico@sigcm.local')->firstOrFail();
+        $doctor = $medico->doctor ?? Doctor::query()->orderBy('id')->firstOrFail();
         $patient = Patient::query()->orderBy('id')->firstOrFail();
         $connection = DB::connection('pgsql');
         $connection->beginTransaction();
 
         try {
+            if ($medico->doctor === null) {
+                $doctor->update(['user_id' => $medico->id]);
+            }
+
             $this->actingAs($medico);
 
             Livewire::test(CreateMedicalConsultation::class)
                 ->fillForm([
                     'patient_id' => $patient->id,
-                    'doctor_id' => 1,
+                    'doctor_id' => $doctor->id,
                     'occurred_at' => now()->subMinutes(5)->format('Y-m-d H:i:s'),
                     'chief_complaint' => 'Cefalea tensional y control de cifras tensionales',
                     'subjective' => 'Refiere cefalea frontal leve desde hace 48 horas.',

@@ -252,7 +252,14 @@ return [
     |
     */
 
-    'custom_permissions' => [],
+    'custom_permissions' => [
+        /*
+         * Firma delegada (#5): habilita a un super_admin a registrar o firmar
+         * una consulta a nombre de otro médico (por ejemplo, carga histórica).
+         * Debe asignarse explícitamente a un rol; no se siembra por defecto.
+         */
+        'SignOnBehalf:MedicalConsultation',
+    ],
 
     /*
     |--------------------------------------------------------------------------

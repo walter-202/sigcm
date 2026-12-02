@@ -22,6 +22,8 @@ services:
         value: es
       - key: APP_FALLBACK_LOCALE
         value: es
+      - key: APP_TIMEZONE
+        value: America/La_Paz
       - key: APP_KEY
         generateValue: true
       - key: LOG_CHANNEL
@@ -38,6 +40,8 @@ services:
         value: pgsql
       - key: DB_SSLMODE
         value: prefer
+      - key: DB_TIMEZONE
+        value: America/La_Paz
       - key: DB_HOST
         fromDatabase:
           name: sigcm-db
@@ -61,4 +65,8 @@ services:
       - key: DB_ASISTENTE_USERNAME
         value: asistente_clinica_web
       - key: DB_ASISTENTE_PASSWORD
-        value: ClinicaSecure2026!
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

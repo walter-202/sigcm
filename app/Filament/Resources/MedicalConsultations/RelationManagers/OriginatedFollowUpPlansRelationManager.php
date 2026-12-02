@@ -31,6 +31,10 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Plan de seguimiento';
+
+    protected static ?string $pluralModelLabel = 'Planes de seguimiento';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.follow_ups_tab');
@@ -87,7 +91,7 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
                     ->limit(40),
                 TextColumn::make('due_at')
                     ->label(__('sigcm.fields.due_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('status')
                     ->label(__('sigcm.fields.status'))
