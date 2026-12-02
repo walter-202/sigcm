@@ -28,7 +28,7 @@ class ResumenAuditoriaLegibleTest extends TestCase
         ]);
 
         $this->assertSame([
-            'Cuenta de usuario: — → 7',
+            'Cuenta de usuario: — → #7',
             'Activo: Sí → No',
         ], $lineas);
         $this->assertStringNotContainsString('db_user', implode(' ', $lineas));
@@ -45,7 +45,7 @@ class ResumenAuditoriaLegibleTest extends TestCase
 
         $this->assertContains('Estado: Pendiente → Confirmada', $lineas);
         $this->assertContains('Motivo: Reprogramación solicitada por el paciente', $lineas);
-        $this->assertContains('Paciente: 3', $lineas);
+        $this->assertContains('Paciente: #3', $lineas);
     }
 
     public function test_el_resumen_nunca_muestra_password_ni_remember_token(): void
@@ -111,6 +111,33 @@ class ResumenAuditoriaLegibleTest extends TestCase
         } finally {
             $connection->rollBack();
         }
+    }
+
+    public function test_el_actor_del_sistema_y_los_booleanos_salen_en_espanol(): void
+    {
+        $lineas = AuditSummary::lines([
+            'system_actor' => true,
+            'db_user' => 'sigcm_app',
+        ]);
+
+        $this->assertSame(['Actor del sistema: Sí'], $lineas);
+        $this->assertStringNotContainsString('system actor', implode(' ', $lineas));
+        $this->assertStringNotContainsString('sigcm_app', implode(' ', $lineas));
+    }
+
+    public function test_los_ids_muestran_el_nombre_legible_cuando_el_evento_lo_trae(): void
+    {
+        $lineas = AuditSummary::lines([
+            'fields' => ['user_id', 'doctor_id'],
+            'previous' => ['user_id' => 3, 'doctor_id' => 5],
+            'new' => ['user_id' => 7, 'doctor_id' => 5],
+            'user_name' => 'Ana Pérez',
+        ]);
+
+        $this->assertContains('Cuenta de usuario: #3 → #7 · Ana Pérez', $lineas);
+        // Sin nombre en el evento el id sigue siendo legible por sí solo.
+        $this->assertContains('Médico: #5', $lineas);
+        $this->assertStringNotContainsString('user_name', implode(' ', $lineas));
     }
 
     public function test_los_campos_datetime_se_muestran_en_d_m_y_h_i_de_la_paz(): void

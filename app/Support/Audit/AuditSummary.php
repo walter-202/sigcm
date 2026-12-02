@@ -49,6 +49,37 @@ final class AuditSummary
      */
     private const array EXACT_TIMESTAMP_KEYS = ['occurred_at', 'recorded_at', 'observed_at'];
 
+    /**
+     * Claves técnicas del trigger que sí se muestran, con etiqueta propia.
+     *
+     * @var array<string, string>
+     */
+    private const array TRIGGER_CONTEXT_KEYS = [
+        'system_actor' => 'sigcm.ui.audit.fields.system_actor',
+    ];
+
+    /**
+     * Claves que solo acompañan a un id para mostrar su nombre legible; no se
+     * listan por separado.
+     *
+     * @var list<string>
+     */
+    private const array REFERENCE_NAME_KEYS = ['user_name', 'doctor_name', 'patient_name', 'role_name', 'permission_name'];
+
+    /**
+     * Campos cuyo valor es un id de otra entidad: se muestra «#id · nombre»
+     * cuando el nombre viaja en el mismo evento.
+     *
+     * @var array<string, array{label: string, name_key: string}>
+     */
+    private const array REFERENCE_KEYS = [
+        'user_id' => ['label' => 'sigcm.ui.audit.fields.user_reference', 'name_key' => 'user_name'],
+        'doctor_id' => ['label' => 'sigcm.ui.audit.fields.doctor_reference', 'name_key' => 'doctor_name'],
+        'patient_id' => ['label' => 'sigcm.ui.audit.fields.patient_reference', 'name_key' => 'patient_name'],
+        'role_id' => ['label' => 'sigcm.ui.audit.fields.role_reference', 'name_key' => 'role_name'],
+        'permission_id' => ['label' => 'sigcm.ui.audit.fields.permission_reference', 'name_key' => 'permission_name'],
+    ];
+
     public const string DATE_FORMAT = 'd/m/Y';
 
     public const string DATE_TIME_FORMAT = 'd/m/Y H:i';
@@ -80,6 +111,7 @@ final class AuditSummary
                 $hasBefore ? $detail['previous'][$field] : null,
                 $hasAfter ? $detail['new'][$field] : null,
                 $hasBefore,
+                $payload,
             );
         }
 
@@ -93,11 +125,11 @@ final class AuditSummary
         foreach ($payload as $key => $value) {
             $key = (string) $key;
 
-            if (in_array($key, [...self::OMITTED_KEYS, 'previous_status', 'new_status'], true)) {
+            if (in_array($key, [...self::OMITTED_KEYS, ...self::REFERENCE_NAME_KEYS, 'previous_status', 'new_status'], true)) {
                 continue;
             }
 
-            $lines[] = self::line($key, null, $value, hasBefore: false);
+            $lines[] = self::line($key, null, $value, hasBefore: false, payload: $payload);
         }
 
         return array_values(array_unique($lines));
@@ -129,10 +161,36 @@ final class AuditSummary
     }
 
     /**
-     * Detalle genérico del trigger: `fields`, `previous` y `new`.
+     * Nombre legible del id, si el evento lo trae.
+     *
+     * Los triggers pueden guardar `user_name` (valor nuevo) o
+     * `previous_user_name` (valor anterior). Si solo hay un nombre y el id
+     * cambió, se usa solo para el lado nuevo.
      *
      * @param  array<string, mixed>  $payload
-     * @return array{fields: list<string>, previous: array<string, mixed>, new: array<string, mixed>}
+     */
+    private static function referenceName(string $key, string $id, array $payload, ?string $side): ?string
+    {
+        $nameKey = self::REFERENCE_KEYS[$key]['name_key'];
+        $sideKey = $side === 'previous' ? "previous_{$nameKey}" : $nameKey;
+
+        if (isset($payload[$sideKey]) && is_string($payload[$sideKey]) && $payload[$sideKey] !== '') {
+            return $payload[$sideKey];
+        }
+
+        if ($side === 'previous') {
+            return null;
+        }
+
+        if (isset($payload[$nameKey]) && is_string($payload[$nameKey]) && $payload[$nameKey] !== '') {
+            return $payload[$nameKey];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
      */
     private static function detailFields(array $payload): array
     {
@@ -192,15 +250,23 @@ final class AuditSummary
         return $text === '' ? '—' : $text;
     }
 
-    private static function line(string $key, mixed $before, mixed $after, bool $hasBefore = true): string
-    {
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function line(
+        string $key,
+        mixed $before,
+        mixed $after,
+        bool $hasBefore = true,
+        array $payload = [],
+    ): string {
         if (in_array($key, self::SENSITIVE_KEYS, true)) {
             return self::label($key).': '.self::SECRET_MASK;
         }
 
         $label = self::label($key);
-        $beforeText = self::value($key, $before);
-        $afterText = self::value($key, $after);
+        $beforeText = self::value($key, $before, $payload, 'previous');
+        $afterText = self::value($key, $after, $payload, 'new');
 
         if (! $hasBefore) {
             return "{$label}: {$afterText}";
@@ -218,29 +284,28 @@ final class AuditSummary
      */
     public static function label(string $key): string
     {
-        $overrideKey = "sigcm.audit.fields.{$key}";
+        foreach (['sigcm.ui.audit.fields.', 'sigcm.audit.fields.', 'sigcm.fields.'] as $prefix) {
+            $candidate = $prefix.$key;
 
-        if (Lang::has($overrideKey)) {
-            return (string) __($overrideKey);
-        }
-
-        $fieldKey = "sigcm.fields.{$key}";
-
-        if (Lang::has($fieldKey)) {
-            return (string) __($fieldKey);
+            if (Lang::has($candidate)) {
+                return (string) __($candidate);
+            }
         }
 
         return str_replace('_', ' ', $key);
     }
 
-    private static function value(string $key, mixed $value): string
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function value(string $key, mixed $value, array $payload = [], ?string $side = null): string
     {
         if ($value === null) {
             return '—';
         }
 
         if (is_bool($value)) {
-            return $value ? 'Sí' : 'No';
+            return $value ? (string) __('sigcm.ui.audit.yes') : (string) __('sigcm.ui.audit.no');
         }
 
         if (is_array($value)) {
@@ -248,6 +313,12 @@ final class AuditSummary
         }
 
         $text = (string) $value;
+
+        if (isset(self::REFERENCE_KEYS[$key]) && ctype_digit($text) && $text !== '0') {
+            $name = self::referenceName($key, $text, $payload, $side);
+
+            return $name === null ? "#{$text}" : "#{$text} · {$name}";
+        }
 
         if (in_array($key, self::STATUS_KEYS, true) && Lang::has("enums.appointment_status.{$text}")) {
             return (string) __("enums.appointment_status.{$text}");
