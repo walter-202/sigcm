@@ -42,6 +42,16 @@ class DoctorResource extends Resource
         return __('sigcm.nav.doctors');
     }
 
+    /**
+     * `full_name` es un accessor, no una columna: la búsqueda global usa columnas reales.
+     *
+     * @return array<int, string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['first_names', 'last_names', 'professional_license', 'specialty'];
+    }
+
     public static function canDelete(Model $record): bool
     {
         return false;
