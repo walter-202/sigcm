@@ -26,6 +26,14 @@ class PatientReferralsRelationManager extends RelationManager
         return __('sigcm.clinical.referrals_tab');
     }
 
+    /**
+     * Las interconsultas son datos clínicos: recepción no las ve.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
+    }
+
     public function isReadOnly(): bool
     {
         return true;

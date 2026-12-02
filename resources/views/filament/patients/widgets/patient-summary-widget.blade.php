@@ -93,22 +93,24 @@
                             {{ $patient->document_type && $patient->document_number ? "{$patient->document_type}-{$patient->document_number}" : __('sigcm.patients.cards.no_document') }}
                         </dd>
                     </div>
-                    <div class="sigcm-summary-row">
-                        <dt class="sigcm-summary-term">{{ __('sigcm.fields.clinical_record') }}</dt>
-                        <dd class="sigcm-summary-val">
-                            @if ($patient->clinicalRecord && $recordUrl)
-                                <a href="{{ $recordUrl }}" style="display: inline-flex; text-decoration: none;">
-                                    <x-filament::badge color="success">
-                                        HC-{{ str_pad((string) $patient->clinicalRecord->id, 4, '0', STR_PAD_LEFT) }}
+                    @if ($canViewClinicalData)
+                        <div class="sigcm-summary-row">
+                            <dt class="sigcm-summary-term">{{ __('sigcm.fields.clinical_record') }}</dt>
+                            <dd class="sigcm-summary-val">
+                                @if ($patient->clinicalRecord && $recordUrl)
+                                    <a href="{{ $recordUrl }}" style="display: inline-flex; text-decoration: none;">
+                                        <x-filament::badge color="success">
+                                            HC-{{ str_pad((string) $patient->clinicalRecord->id, 4, '0', STR_PAD_LEFT) }}
+                                        </x-filament::badge>
+                                    </a>
+                                @else
+                                    <x-filament::badge color="gray">
+                                        {{ __('sigcm.patients.no_record') }}
                                     </x-filament::badge>
-                                </a>
-                            @else
-                                <x-filament::badge color="gray">
-                                    {{ __('sigcm.patients.no_record') }}
-                                </x-filament::badge>
-                            @endif
-                        </dd>
-                    </div>
+                                @endif
+                            </dd>
+                        </div>
+                    @endif
                     <div class="sigcm-summary-row">
                         <dt class="sigcm-summary-term">{{ __('sigcm.fields.phone') }}</dt>
                         <dd class="sigcm-summary-val">{{ $patient->phone ?: '-' }}</dd>
@@ -174,20 +176,22 @@
                         @endif
                     </div>
 
-                    <div>
-                        <p class="sigcm-alerts-label">{{ __('sigcm.patients.cards.chronic_conditions') }}</p>
-                        @if ($activeConditions->isNotEmpty())
-                            <div class="sigcm-badge-list">
-                                @foreach ($activeConditions->take(4) as $condition)
-                                    <x-filament::badge color="warning">
-                                        {{ $condition->code ? "{$condition->code} · " : '' }}{{ $condition->display }}
-                                    </x-filament::badge>
-                                @endforeach
-                            </div>
-                        @else
-                            <x-filament::badge color="gray">{{ __('sigcm.patients.no_conditions') }}</x-filament::badge>
-                        @endif
-                    </div>
+                    @if ($canViewClinicalData)
+                        <div>
+                            <p class="sigcm-alerts-label">{{ __('sigcm.patients.cards.chronic_conditions') }}</p>
+                            @if ($activeConditions->isNotEmpty())
+                                <div class="sigcm-badge-list">
+                                    @foreach ($activeConditions->take(4) as $condition)
+                                        <x-filament::badge color="warning">
+                                            {{ $condition->code ? "{$condition->code} · " : '' }}{{ $condition->display }}
+                                        </x-filament::badge>
+                                    @endforeach
+                                </div>
+                            @else
+                                <x-filament::badge color="gray">{{ __('sigcm.patients.no_conditions') }}</x-filament::badge>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </x-filament::section>
         </div>

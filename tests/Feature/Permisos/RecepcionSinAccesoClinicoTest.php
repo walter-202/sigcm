@@ -9,6 +9,9 @@ use App\Filament\Resources\Patients\RelationManagers\AllergiesRelationManager;
 use App\Filament\Resources\Patients\RelationManagers\ConditionsRelationManager;
 use App\Filament\Resources\Patients\RelationManagers\DocumentsRelationManager;
 use App\Filament\Resources\Patients\RelationManagers\MedicationsRelationManager;
+use App\Filament\Resources\Patients\RelationManagers\PatientClinicalOrdersRelationManager;
+use App\Filament\Resources\Patients\RelationManagers\PatientPrescriptionsRelationManager;
+use App\Filament\Resources\Patients\RelationManagers\PatientReferralsRelationManager;
 use App\Models\ClinicalDocument;
 use App\Models\Patient;
 use App\Models\PatientAllergy;
@@ -97,6 +100,9 @@ class RecepcionSinAccesoClinicoTest extends TestCase
             $this->assertFalse(ConditionsRelationManager::canViewForRecord($patient, ViewPatient::class));
             $this->assertFalse(MedicationsRelationManager::canViewForRecord($patient, ViewPatient::class));
             $this->assertFalse(DocumentsRelationManager::canViewForRecord($patient, ViewPatient::class));
+            $this->assertFalse(PatientPrescriptionsRelationManager::canViewForRecord($patient, ViewPatient::class));
+            $this->assertFalse(PatientClinicalOrdersRelationManager::canViewForRecord($patient, ViewPatient::class));
+            $this->assertFalse(PatientReferralsRelationManager::canViewForRecord($patient, ViewPatient::class));
 
             $visibleManagers = Livewire::test(ViewPatient::class, ['record' => $patient->getRouteKey()])
                 ->assertOk()
@@ -108,11 +114,70 @@ class RecepcionSinAccesoClinicoTest extends TestCase
             $this->assertNotContains(ConditionsRelationManager::class, $visibleManagers);
             $this->assertNotContains(MedicationsRelationManager::class, $visibleManagers);
             $this->assertNotContains(DocumentsRelationManager::class, $visibleManagers);
+            $this->assertNotContains(PatientPrescriptionsRelationManager::class, $visibleManagers);
+            $this->assertNotContains(PatientClinicalOrdersRelationManager::class, $visibleManagers);
+            $this->assertNotContains(PatientReferralsRelationManager::class, $visibleManagers);
 
             $this->get("/admin/patients/{$patient->id}")
                 ->assertOk()
                 ->assertDontSee(__('sigcm.patients.medications_tab'))
-                ->assertDontSee(__('sigcm.patients.documents_tab'));
+                ->assertDontSee(__('sigcm.patients.documents_tab'))
+                ->assertDontSee(__('sigcm.patients.clinical_orders_tab'))
+                ->assertDontSee(__('sigcm.patients.cards.chronic_conditions'))
+                ->assertDontSee(__('sigcm.patients.cards.clinical_record'))
+                ->assertDontSee(__('sigcm.patients.cards.last_consultation'));
+        });
+    }
+
+    public function test_recepcion_no_ve_datos_clinicos_concretos_en_la_ficha(): void
+    {
+        $this->transactional(function (): void {
+            $recepcion = $this->userWithRole('recepcion@sigcm.local', 'recepcion');
+            $medico = $this->userWithRole('medico@sigcm.local', 'medico');
+            $admin = $this->userWithRole('admin@sigcm.local', 'super_admin');
+
+            // Paciente 1: tiene antecedente quirúrgico, condición crónica,
+            // orden de laboratorio, interconsulta y consulta con médico.
+            $patient = Patient::query()->with(['clinicalRecord', 'conditions'])->findOrFail(1);
+            $surgicalHistory = (string) $patient->clinicalRecord?->surgical_history;
+            $conditionDisplay = (string) $patient->conditions->first()?->display;
+
+            $clinicalOrderTitle = (string) DB::connection('pgsql')
+                ->table('clinical_orders')
+                ->join('medical_consultations', 'medical_consultations.id', '=', 'clinical_orders.consultation_id')
+                ->where('medical_consultations.patient_id', $patient->id)
+                ->value('clinical_orders.title');
+
+            $referralSpecialty = (string) DB::connection('pgsql')
+                ->table('referrals')
+                ->join('medical_consultations', 'medical_consultations.id', '=', 'referrals.consultation_id')
+                ->where('medical_consultations.patient_id', $patient->id)
+                ->value('referrals.specialty_or_service');
+
+            $this->assertNotSame('', $surgicalHistory);
+            $this->assertNotSame('', $conditionDisplay);
+            $this->assertNotSame('', $clinicalOrderTitle);
+            $this->assertNotSame('', $referralSpecialty);
+
+            // Recepción: sin antecedentes, condiciones, órdenes ni interconsultas.
+            $this->actingAs($recepcion)
+                ->get("/admin/patients/{$patient->id}")
+                ->assertOk()
+                ->assertDontSee($surgicalHistory)
+                ->assertDontSee($conditionDisplay)
+                ->assertDontSee($clinicalOrderTitle)
+                ->assertDontSee($referralSpecialty)
+                ->assertDontSee(__('sigcm.actions.open_clinical_record'));
+
+            // Médico y super_admin: sí ven esos datos clínicos.
+            foreach ([$medico, $admin] as $clinicalUser) {
+                $this->flushSession();
+                $this->actingAs($clinicalUser)
+                    ->get("/admin/patients/{$patient->id}")
+                    ->assertOk()
+                    ->assertSee($surgicalHistory)
+                    ->assertSee($conditionDisplay);
+            }
         });
     }
 

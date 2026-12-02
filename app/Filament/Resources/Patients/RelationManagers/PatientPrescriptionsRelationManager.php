@@ -27,6 +27,14 @@ class PatientPrescriptionsRelationManager extends RelationManager
         return __('sigcm.clinical.prescriptions_tab');
     }
 
+    /**
+     * Las recetas son datos clínicos: recepción no las ve.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
+    }
+
     public function isReadOnly(): bool
     {
         return true;
