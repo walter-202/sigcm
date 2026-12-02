@@ -34,9 +34,18 @@ class DocumentsRelationManager extends RelationManager
         return __('sigcm.patients.documents_tab');
     }
 
+    /**
+     * Los documentos clínicos solo los consultan los roles clínicos.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return parent::canViewForRecord($ownerRecord, $pageClass)
+            && (auth()->user()?->can('viewAny', ClinicalDocument::class) ?? false);
+    }
+
     public function isReadOnly(): bool
     {
-        return ! (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false);
+        return ! (auth()->user()?->can('create', ClinicalDocument::class) ?? false);
     }
 
     public function form(Schema $schema): Schema

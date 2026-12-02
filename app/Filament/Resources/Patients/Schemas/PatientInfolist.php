@@ -31,6 +31,7 @@ class PatientInfolist
                     ->schema([
                         Section::make(__('sigcm.patients.cards.last_consultation'))
                             ->columns(2)
+                            ->visible(fn (): bool => self::canViewClinicalData())
                             ->schema([
                                 TextEntry::make('last_consultation_date')
                                     ->label(__('sigcm.fields.last_consultation_date'))
@@ -99,6 +100,7 @@ class PatientInfolist
 
                 Section::make(__('sigcm.patients.cards.clinical_record'))
                     ->description('Episodios de atención, condiciones vinculadas y antecedentes consolidados desde las consultas firmadas.')
+                    ->visible(fn (): bool => self::canViewClinicalData())
                     ->headerActions([
                         Action::make('abrirExpediente')
                             ->label(__('sigcm.actions.open_clinical_record'))
@@ -154,6 +156,15 @@ class PatientInfolist
                     ])
                     ->columnSpanFull(),
             ]);
+    }
+
+    /**
+     * Datos clínicos (última consulta, antecedentes, episodios) solo para roles
+     * clínicos. Recepción ve identificación, contacto y su próxima cita.
+     */
+    private static function canViewClinicalData(): bool
+    {
+        return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
     }
 
     private static function latestConsultation(Patient $record): ?MedicalConsultation

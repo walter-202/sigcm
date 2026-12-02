@@ -33,6 +33,8 @@ class PatientSummaryWidget extends Widget
             return [];
         }
 
+        $canViewClinicalData = auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
+
         $activeAllergies = $patient->allergies
             ->where('clinical_status', 'active')
             ->values();
@@ -48,8 +50,9 @@ class PatientSummaryWidget extends Widget
         return [
             'patient' => $patient,
             'activeAllergies' => $activeAllergies,
-            'activeConditions' => $activeConditions,
-            'recordUrl' => $recordUrl,
+            'activeConditions' => $canViewClinicalData ? $activeConditions : collect(),
+            'recordUrl' => $canViewClinicalData ? $recordUrl : null,
+            'canViewClinicalData' => $canViewClinicalData,
         ];
     }
 }

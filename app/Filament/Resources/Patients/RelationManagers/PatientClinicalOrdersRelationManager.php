@@ -27,6 +27,14 @@ class PatientClinicalOrdersRelationManager extends RelationManager
         return __('sigcm.clinical.orders_tab');
     }
 
+    /**
+     * Las órdenes clínicas e informes son datos clínicos: recepción no los ve.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
+    }
+
     public function isReadOnly(): bool
     {
         return true;
