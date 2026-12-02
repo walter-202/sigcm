@@ -75,6 +75,9 @@ return [
             'sign_now' => 'Registrar y firmar ahora',
             'amend' => 'Registrar enmienda',
         ],
+        'errors' => [
+            'doctor_required' => 'Debe indicar el médico tratante de la consulta.',
+        ],
     ],
 
     'actions' => [

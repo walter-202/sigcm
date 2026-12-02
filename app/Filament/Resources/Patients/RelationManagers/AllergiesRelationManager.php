@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Patients\RelationManagers;
 
+use App\Models\PatientAllergy;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -23,9 +24,18 @@ class AllergiesRelationManager extends RelationManager
         return __('sigcm.patients.allergies_tab');
     }
 
+    /**
+     * Recepción consulta las alergias como aviso de seguridad, en solo lectura.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return parent::canViewForRecord($ownerRecord, $pageClass)
+            && (auth()->user()?->can('viewAny', PatientAllergy::class) ?? false);
+    }
+
     public function isReadOnly(): bool
     {
-        return ! (auth()->user()?->can('update', $this->getOwnerRecord()) ?? false);
+        return ! (auth()->user()?->can('create', PatientAllergy::class) ?? false);
     }
 
     public function form(Schema $schema): Schema
