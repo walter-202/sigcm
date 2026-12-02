@@ -89,7 +89,8 @@ class MedicalConsultationForm
                             ->nullable(),
                         DateTimePicker::make('occurred_at')
                             ->label(__('sigcm.fields.occurred_at'))
-                            ->default(now())
+                            ->default(fn () => now())
+                            ->maxDate(fn () => now())
                             ->seconds(false)
                             ->required(),
                         Select::make('patient_id')
