@@ -363,20 +363,30 @@ class SigcmDatabaseService
     }
 
     /**
-     * Cancela una cita activa siempre que no haya sido completada.
+     * Cancela una cita activa siempre que no haya sido completada y guarda el motivo
+     * en `cancellation_reason` (exigido por la agenda y por el formulario).
      */
-    public function cancelarCita(Appointment $appointment, ?int $actorUserId = null): Appointment
+    public function cancelarCita(Appointment $appointment, ?int $actorUserId = null, ?string $reason = null): Appointment
     {
-        return $this->transitionAppointmentStatus(
-            appointment: $appointment,
-            targetStatus: AppointmentStatus::Cancelled,
-            allowedFrom: [
-                AppointmentStatus::Pending,
-                AppointmentStatus::Confirmed,
-                AppointmentStatus::CheckedIn,
-            ],
-            actorUserId: $actorUserId,
-        );
+        return $this->primaryConnection()->transaction(function () use ($appointment, $actorUserId, $reason): Appointment {
+            $cancelled = $this->transitionAppointmentStatus(
+                appointment: $appointment,
+                targetStatus: AppointmentStatus::Cancelled,
+                allowedFrom: [
+                    AppointmentStatus::Pending,
+                    AppointmentStatus::Confirmed,
+                    AppointmentStatus::CheckedIn,
+                    AppointmentStatus::Expired,
+                ],
+                actorUserId: $actorUserId,
+            );
+
+            if (filled($reason)) {
+                $cancelled->forceFill(['cancellation_reason' => trim((string) $reason)])->save();
+            }
+
+            return $cancelled->refresh();
+        });
     }
 
     /**
@@ -464,6 +474,14 @@ class SigcmDatabaseService
     }
 
     private function bindActorUser(?int $actorUserId): void
+    {
+        $this->bindActor($actorUserId);
+    }
+
+    /**
+     * Publica el actor de la sesión para los triggers de auditoría de PostgreSQL.
+     */
+    public function bindActor(?int $actorUserId): void
     {
         if ($actorUserId !== null && $this->isPostgres()) {
             $this->primaryConnection()->statement(

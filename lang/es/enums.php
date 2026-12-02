@@ -8,6 +8,7 @@ return [
         'completed' => 'Completada',
         'cancelled' => 'Cancelada',
         'no_show' => 'No asistió',
+        'expired' => 'Vencida',
     ],
 
     'consultation_status' => [

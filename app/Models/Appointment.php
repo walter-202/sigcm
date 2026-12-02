@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\AppointmentStatus;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -36,6 +38,34 @@ class Appointment extends Model
             'ends_at' => 'datetime',
             'status' => AppointmentStatus::class,
         ];
+    }
+
+    /**
+     * Fin del bloque más la tolerancia configurada, en la zona de la clínica.
+     */
+    public function expiryThreshold(): CarbonImmutable
+    {
+        $timezone = (string) config('app.timezone', 'America/La_Paz');
+        $graceMinutes = max(0, (int) config('sigcm.appointments.expiry_grace_minutes', 120));
+
+        return CarbonImmutable::instance($this->ends_at)
+            ->setTimezone($timezone)
+            ->addMinutes($graceMinutes);
+    }
+
+    /**
+     * Una cita sigue activa si está dentro del flujo y no superó la tolerancia.
+     */
+    public function isPastTolerance(?CarbonInterface $moment = null): bool
+    {
+        $moment ??= CarbonImmutable::now((string) config('app.timezone', 'America/La_Paz'));
+
+        return $this->status->isActive() && $moment->greaterThan($this->expiryThreshold());
+    }
+
+    public function isExpired(): bool
+    {
+        return $this->status === AppointmentStatus::Expired;
     }
 
     public function patient(): BelongsTo
