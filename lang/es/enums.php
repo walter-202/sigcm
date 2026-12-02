@@ -11,15 +11,36 @@ return [
         'expired' => 'Vencida',
     ],
 
+    'appointment_status_description' => [
+        'pending' => 'Cita agendada que aún no se confirma con el paciente.',
+        'confirmed' => 'El paciente confirmó su asistencia.',
+        'checked_in' => 'El paciente llegó y está en sala de espera.',
+        'completed' => 'La consulta se registró y la cita quedó cerrada.',
+        'cancelled' => 'La cita se anuló y el motivo quedó registrado.',
+        'no_show' => 'El paciente no acudió a la cita.',
+        'expired' => 'La cita pasó su tolerancia y ya no ocupa la agenda.',
+    ],
+
     'consultation_status' => [
         'draft' => 'Borrador',
         'signed' => 'Firmada',
+    ],
+
+    'consultation_status_description' => [
+        'draft' => 'Nota clínica editable que todavía no forma parte del expediente.',
+        'signed' => 'Consulta firmada e inmutable dentro de la historia clínica.',
     ],
 
     'episode_status' => [
         'active' => 'Activo',
         'resolved' => 'Resuelto',
         'suspended' => 'Suspendido',
+    ],
+
+    'episode_status_description' => [
+        'active' => 'Episodio clínico en seguimiento.',
+        'resolved' => 'Episodio cerrado con su desenlace registrado.',
+        'suspended' => 'Episodio pausado temporalmente, pendiente de retomar.',
     ],
 
     'prescription_status' => [
