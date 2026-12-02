@@ -36,8 +36,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-    # Las variables del proceso ganan sobre .env y sobre DB_DATABASE=:memory: de phpunit.xml,
-    # así las pruebas nunca apuntan a db_sigcm. Usuario y contraseña son literalmente
+    # La base de pruebas de phpunit.xml es db_sigcm_test; aquí solo se ajustan host,
+    # puerto y credenciales del servicio. Las variables del proceso ganan sobre .env,
+    # así que las pruebas nunca apuntan a db_sigcm. Usuario y contraseña son literalmente
     # "postgres" y "postgres" (valores desechables del contenedor trust). sql/02_*.sql ya no
     # crea el rol asistente_clinica_web con contraseña: el paso "Fijar contraseña desechable
     # del rol asistente" la genera en cada corrida y la exporta como DB_ASISTENTE_PASSWORD.
@@ -61,10 +62,14 @@ jobs:
           coverage: none
           tools: composer:v2
 
+      - name: Directorio de caché de Composer
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
       - name: Caché de Composer
         uses: actions/cache@v4
         with:
-          path: ~/.composer/cache/files
+          path: ${{ steps.composer-cache.outputs.dir }}
           key: composer-${{ runner.os }}-php8.3-${{ hashFiles('composer.lock') }}
           restore-keys: composer-${{ runner.os }}-php8.3-
 
@@ -100,7 +105,7 @@ jobs:
 
       # Sin --parallel: todas las pruebas comparten una sola base PostgreSQL.
       - name: Pest
-        run: vendor/bin/pest --compact
+        run: php artisan test --compact
 
       - name: Composer audit (no bloqueante)
         run: composer audit || true
