@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Support\Audit;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Lang;
+use Throwable;
 
 /**
  * Traduce `audit_events.changed_fields` a una lista legible «campo: antes → después».
@@ -39,6 +41,17 @@ final class AuditSummary
      * @var list<string>
      */
     private const array STATUS_KEYS = ['status', 'previous_status', 'new_status'];
+
+    /**
+     * Campos de fecha/hora que no siguen la convención `*_at` u `*_date`.
+     *
+     * @var list<string>
+     */
+    private const array EXACT_TIMESTAMP_KEYS = ['occurred_at', 'recorded_at', 'observed_at'];
+
+    public const string DATE_FORMAT = 'd/m/Y';
+
+    public const string DATE_TIME_FORMAT = 'd/m/Y H:i';
 
     /**
      * Lista de líneas «campo: antes → después» listas para mostrar.
@@ -240,6 +253,50 @@ final class AuditSummary
             return (string) __("enums.appointment_status.{$text}");
         }
 
+        if (self::isTimestamp($key, $text)) {
+            return self::formatTimestamp($text);
+        }
+
         return $text === '' ? '—' : $text;
+    }
+
+    /**
+     * Campos de fecha/hora del detalle auditado.
+     *
+     * Incluye `*_at` (starts_at, signed_at, email_verified_at, deleted_at…) y
+     * fecha de nacimiento. Los campos de auditoría conservan además el nombre
+     * exacto por si el esquema agrega columnas sin el sufijo.
+     */
+    private static function isTimestamp(string $key, string $value): bool
+    {
+        if (in_array($key, self::EXACT_TIMESTAMP_KEYS, true)) {
+            return true;
+        }
+
+        return str_ends_with($key, '_at') || str_ends_with($key, '_date');
+    }
+
+    /**
+     * Fecha y hora en `d/m/Y H:i` (o `d/m/Y` para fechas puras) de La Paz.
+     *
+     * Acepta ISO-8601 con zona y cadenas de PostgreSQL; un valor que no se puede
+     * interpretar se devuelve tal cual para no perder información.
+     */
+    private static function formatTimestamp(string $value): string
+    {
+        $hasTime = preg_match('/\d{2}:\d{2}/', $value) === 1 || str_contains($value, 'T');
+
+        try {
+            $moment = CarbonImmutable::parse($value, self::timezone())->setTimezone(self::timezone());
+        } catch (Throwable) {
+            return $value;
+        }
+
+        return $moment->format($hasTime ? self::DATE_TIME_FORMAT : self::DATE_FORMAT);
+    }
+
+    private static function timezone(): string
+    {
+        return (string) config('app.timezone', 'America/La_Paz');
     }
 }

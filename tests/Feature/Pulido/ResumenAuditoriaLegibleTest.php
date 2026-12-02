@@ -113,6 +113,43 @@ class ResumenAuditoriaLegibleTest extends TestCase
         }
     }
 
+    public function test_los_campos_datetime_se_muestran_en_d_m_y_h_i_de_la_paz(): void
+    {
+        $lineas = AuditSummary::lines([
+            'fields' => ['starts_at', 'ends_at', 'email_verified_at'],
+            'previous' => [
+                'starts_at' => '2026-12-03T09:00:00-04:00',
+                'ends_at' => '2026-12-03T09:30:00-04:00',
+                'email_verified_at' => null,
+            ],
+            'new' => [
+                'starts_at' => '2026-12-04T14:15:00-04:00',
+                'ends_at' => '2026-12-04T18:45:00Z',
+                'email_verified_at' => '2026-12-01T23:30:00+00:00',
+            ],
+        ]);
+
+        $this->assertContains('Inicio: 03/12/2026 09:00 → 04/12/2026 14:15', $lineas);
+        // 18:45 UTC es 14:45 en La Paz.
+        $this->assertContains('Fin: 03/12/2026 09:30 → 04/12/2026 14:45', $lineas);
+        $this->assertContains('Correo verificado el: — → 01/12/2026 19:30', $lineas);
+
+        $texto = implode(' ', $lineas);
+
+        $this->assertStringNotContainsString('T09:00', $texto);
+        $this->assertStringNotContainsString('2026-12-04', $texto);
+        $this->assertStringNotContainsString('Z', $texto);
+    }
+
+    public function test_una_fecha_sin_hora_conserva_el_formato_de_fecha(): void
+    {
+        $lineas = AuditSummary::lines([
+            'birth_date' => '1990-05-17',
+        ]);
+
+        $this->assertSame(['Fecha de nacimiento: 17/05/1990'], $lineas);
+    }
+
     public function test_la_bitacora_renderiza_listas_legibles_y_no_json_crudo(): void
     {
         $connection = DB::connection('pgsql');
