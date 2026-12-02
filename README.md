@@ -42,7 +42,7 @@ La migración [`0000_01_01_000000_install_sigcm_base_schema.php`](database/migra
 
 El repositorio no contiene contraseñas de producción. Las cuentas y citas de demostración solo se siembran con `APP_ENV=local` o `testing`.
 
-- **Local / pruebas:** `php artisan migrate` y `php artisan db:seed` crean roles, permisos, las tres cuentas demo y citas demo.
+- **Local / pruebas:** `php artisan migrate` y `php artisan db:seed` crean roles, permisos, las tres cuentas demo y citas demo. `DemoMedicoVinculadoSeeder` vincula además `medico@sigcm.local` con un perfil de `doctors`, para que esa cuenta pueda registrar y firmar consultas propias; si quieres repetir solo ese paso: `php artisan db:seed --class=DemoMedicoVinculadoSeeder`.
 - **Producción (`docker/entrypoint.sh`):** en cada arranque corre `php artisan db:seed --class=RolesAndPermissionsSeeder --force` (idempotente, sin usuarios). Si existen `ADMIN_EMAIL` y `ADMIN_PASSWORD` en el entorno, corre además `php artisan sigcm:create-admin --no-interaction`, que crea el `super_admin` solo si ese correo no existe y nunca cambia contraseñas ni reactiva cuentas.
 - **Admin inicial a mano:** `php artisan sigcm:create-admin --email=admin@ejemplo.test` pide la contraseña de forma oculta (mínimo 12 caracteres).
 - **Rol PostgreSQL `asistente_clinica_web`:** `sql/02_*.sql` lo crea sin contraseña. Fíjala una vez como administrador de la base y define el mismo valor en `DB_ASISTENTE_PASSWORD` (sin esa variable la conexión `pgsql_asistente` falla al autenticar; no hay contraseña por defecto):
@@ -75,14 +75,75 @@ clinica/
 └── .ai/rules/                       # Reglas de arquitectura por área (Laravel Boost)
 ```
 
-## Calidad y pruebas
+## Pruebas
 
-La suite usa **PostgreSQL 17** real (no SQLite): las pruebas leen los datos demo de `php artisan db:seed`. En CI se ejecuta contra una base desechable (`db_sigcm_test`); localmente apunta a tu propia base de pruebas con `DB_DATABASE`.
+La suite usa **PostgreSQL 17 real** (no SQLite) porque las pruebas ejercitan
+triggers, restricciones de exclusión y procedimientos almacenados. Cada prueba
+lee las cuentas y citas demo de `php artisan db:seed`; las escrituras se hacen
+dentro de transacciones que se revierten al final, así que la base no cambia.
+
+### La base de pruebas debe terminar en `_test`
+
+`phpunit.xml` declara `DB_CONNECTION=pgsql` y `DB_DATABASE=db_sigcm_test`, y
+`tests/TestCase.php` **aborta la ejecución** si la conexión resuelve a una base
+que no termina en `_test`. Es la salvaguarda que impide que un `.env` heredado
+de producción haga correr la suite contra la base real.
+
+Crea una base desechable y apunta a ella solo en la corrida de pruebas (sin
+exportar `APP_ENV`):
+
+```bash
+# Como administrador de PostgreSQL
+createdb db_sigcm_test
+
+# Migraciones y datos demo sobre la base de pruebas
+DB_DATABASE=db_sigcm_test php artisan migrate --force
+DB_DATABASE=db_sigcm_test php artisan db:seed --force
+```
+
+Si el servicio PostgreSQL escucha en otro puerto o usa otro usuario, añade las
+variables en la misma línea (`DB_HOST=… DB_PORT=… DB_USERNAME=… DB_PASSWORD=…`).
+El rol `asistente_clinica_web` se crea durante la migración sin contraseña:
+fíjala con `ALTER ROLE` y expórtala como `DB_ASISTENTE_PASSWORD` para que la
+conexión `pgsql_asistente` autentique (ver *Credenciales y arranque*).
+
+### Correr pruebas filtradas
+
+```bash
+# Un archivo completo
+DB_DATABASE=db_sigcm_test php artisan test --compact tests/Feature/Pulido
+
+# Un caso por nombre
+DB_DATABASE=db_sigcm_test php artisan test --compact --filter=KpiCargaHoraria
+
+# Varios archivos
+DB_DATABASE=db_sigcm_test php artisan test --compact \
+    tests/Feature/Pulido tests/Feature/Auditoria
+```
+
+También puedes invocar PHPUnit directamente con la misma base:
+`DB_DATABASE=db_sigcm_test vendor/bin/phpunit tests/Feature/Pulido`.
+
+### Cuenta administradora inicial
+
+En local o pruebas las cuentas demo ya existen. Para crear un `super_admin`
+propio (por ejemplo en una base nueva) usa el comando interactivo, que pide la
+contraseña de forma oculta y exige al menos 12 caracteres:
+
+```bash
+php artisan sigcm:create-admin --email=admin@ejemplo.test
+```
+
+El comando no cambia contraseñas, no reactiva cuentas existentes ni duplica
+usuarios: si el correo ya existe, solo lo informa. En entornos desatendidos
+puede recibir la contraseña por `ADMIN_PASSWORD` (o `--password`), nunca escrita
+en el repositorio.
+
+### Calidad
 
 ```bash
 vendor/bin/pint --dirty --format agent          # estilo de código (Pint)
 vendor/bin/phpstan analyse --no-progress        # estática (Larastan nivel 5 + baseline)
-vendor/bin/pest --compact --filter=NombreTest   # pruebas (Pest 4 sobre PHPUnit)
 composer audit                                  # vulnerabilidades de dependencias
 ```
 
