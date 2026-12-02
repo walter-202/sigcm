@@ -53,7 +53,7 @@ class AuditServiceProvider extends ServiceProvider
         // Las tablas pivote de Spatie (model_has_roles, role_has_permissions) se
         // escriben sin pasar por un modelo, así que el actor se fija al autenticarse.
         Event::listen([Login::class, Authenticated::class], function (Login|Authenticated $event): void {
-            AuditActorSession::bind($event->user?->getAuthIdentifier());
+            AuditActorSession::bind($event->user->getAuthIdentifier());
         });
     }
 }
