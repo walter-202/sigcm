@@ -62,6 +62,37 @@ class MensajeFueraDeHorarioTest extends TestCase
         });
     }
 
+    public function test_el_mensaje_concuerda_con_las_etiquetas_inicio_y_fin(): void
+    {
+        $this->inRollback(function (): void {
+            $this->applyQaWeek();
+
+            $mensaje = $this->mensajeAlAgendar('2026-12-07 13:00:00');
+
+            $this->assertStringStartsWith('El campo «Inicio» está fuera del horario de atención', $mensaje);
+            $this->assertStringNotContainsString('La inicio', $mensaje);
+            $this->assertStringNotContainsString('La fin', $mensaje);
+
+            $mensajeFin = $this->mensajeAlValidarFin('2026-12-07 13:30:00');
+
+            $this->assertStringStartsWith('El campo «Fin» está fuera del horario de atención', $mensajeFin);
+            $this->assertStringNotContainsString('La fin', $mensajeFin);
+        });
+    }
+
+    public function test_el_dia_cerrado_concuerda_con_la_etiqueta_del_campo(): void
+    {
+        $this->inRollback(function (): void {
+            $this->applyQaWeek();
+
+            // Domingo 06/12/2026 está cerrado.
+            $mensaje = $this->mensajeAlAgendar('2026-12-06 09:00:00');
+
+            $this->assertStringStartsWith('El campo «Inicio» cae fuera del horario de atención', $mensaje);
+            $this->assertStringNotContainsString('La inicio', $mensaje);
+        });
+    }
+
     private function mensajeAlAgendar(string $inicio): string
     {
         try {
@@ -71,6 +102,17 @@ class MensajeFueraDeHorarioTest extends TestCase
         }
 
         $this->fail("Se esperaba el rechazo por horario para {$inicio}.");
+    }
+
+    private function mensajeAlValidarFin(string $fin): string
+    {
+        try {
+            AppointmentSchedulePolicy::for()->assertEndIsSchedulable($fin);
+        } catch (InvalidArgumentException $exception) {
+            return $exception->getMessage();
+        }
+
+        $this->fail("Se esperaba el rechazo por horario para el fin {$fin}.");
     }
 
     private function applyQaWeek(): void

@@ -112,7 +112,7 @@ final class AppointmentSchedulePolicy
 
         if ($openings === []) {
             throw new InvalidArgumentException(__('sigcm.schedule.errors.not_a_business_day', [
-                'field' => mb_strtolower($fieldLabel),
+                'field' => $fieldLabel,
                 'days' => $provider->summary(),
             ]));
         }
@@ -130,7 +130,7 @@ final class AppointmentSchedulePolicy
             ->implode(' y ');
 
         throw new InvalidArgumentException(__('sigcm.schedule.errors.outside_business_hours', [
-            'field' => mb_strtolower($fieldLabel),
+            'field' => $fieldLabel,
             'ranges' => $ranges,
         ]));
     }

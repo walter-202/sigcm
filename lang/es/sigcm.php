@@ -239,7 +239,6 @@ return [
             'schedule_readonly' => 'El horario se cambia con el botón Reprogramar para conservar el historial y el motivo.',
             'status_readonly' => 'El estado no se edita aquí. Usa las acciones del flujo o la corrección auditada.',
             'slot_helper' => 'Duración estándar del bloque: :minutes minutos.',
-            'business_hours_summary' => 'Días :days de :opens a :closes',
             'business_hours_helper' => 'Horario de atención: :summary.',
             'past_helper' => 'No se agendan citas en el pasado.',
             'always_closed' => 'Sin horario configurado: no se agendan citas.',
@@ -255,8 +254,8 @@ return [
         'errors' => [
             'start_after_end' => 'La fecha de fin debe ser posterior a la fecha de inicio.',
             'start_in_past' => 'No se puede agendar una cita en el pasado. La fecha mínima es :date.',
-            'not_a_business_day' => 'La :field cae fuera del horario de atención (:days).',
-            'outside_business_hours' => 'La :field está fuera del horario de atención (:ranges).',
+            'not_a_business_day' => 'El campo «:field» cae fuera del horario de atención (:days).',
+            'outside_business_hours' => 'El campo «:field» está fuera del horario de atención (:ranges).',
             'patient_overlap' => 'El paciente ya tiene otra cita activa en ese horario.',
             'doctor_inactive' => 'El médico seleccionado está inactivo y no puede recibir citas.',
             'patient_inactive' => 'El paciente seleccionado está inactivo y no puede agendarse.',
