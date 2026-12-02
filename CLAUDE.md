@@ -159,10 +159,10 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Regla de oro: un issue = un PR
 1. Un PR cierra exactamente un issue (`Refs #N` en el cuerpo; **no** uses `Closes #N`: el cierre lo decide el orquestador/Walter).
-2. Rama: `agent/<modelo>/<issue>-<slug>`, donde `<modelo>` es `grok` o `deepseek`. Ejemplo: `agent/deepseek/52-filament-5-12-4`. Siempre desde `main` actualizado.
+2. Rama: `agent/<modelo>/<issue>-<slug>`, donde `<modelo>` es `grok` o `deepseek`. Ejemplo: `agent/deepseek/52-filament-5-12-4`. Siempre desde la rama base que indique tu prompt (normalmente `orq/integracion`, que el orquestador mantiene al día con lo ya aprobado).
 3. No toques archivos que el prompt de la tarea no lista. Si necesitas uno más, dilo en el PR y por qué; no lo cambies "de paso". Dos agentes nunca editan el mismo archivo a la vez: el orquestador ordena las tareas para eso.
 4. PR chico: apunta a ≤ 400 líneas de diff sin contar `composer.lock` ni archivos generados. Si no cabe, para y propón dividir.
-5. Abre el PR como **draft**, hacia `main`. No mergees, no cierres ni reabras issues, no hagas force-push a ramas ajenas, no toques `main`.
+5. Abre el PR como **draft**, hacia la rama base de tu prompt (normalmente `orq/integracion`; **nunca** hacia `main`). No mergees, no cierres ni reabras issues, no hagas force-push a ramas ajenas, no toques `main`.
 6. Máximo **2 rondas** de correcciones por PR. Si la segunda ronda falla, el orquestador divide la tarea.
 
 ## Cómo correr pruebas (solo lo relacionado, rápido)
@@ -176,7 +176,7 @@ vendor/bin/phpstan analyse --no-progress app/Domain app/Infrastructure   # solo 
 vendor/bin/pint --dirty --format agent                                # siempre antes de commitear
 ```
 
-- **No corras la suite completa ni `--parallel`**: la corre el CI. Si el CI no existe aún, no la corras igual; di en el PR qué corriste y qué no.
+- La suite actual (43 pruebas, ~6 s) puedes correrla entera mientras siga por debajo de 60 s. Cuando pase de 60 s, corre solo lo filtrado y deja la suite completa y `--parallel` al CI. Di en el PR qué corriste y qué no.
 - Límite de tiempo: si un comando pasa de **3 minutos**, cancélalo y repórtalo en el PR; no lo reintentes en bucle.
 - No ejecutes `migrate:fresh`, `db:wipe` ni `db:seed` contra una base que no sea tuya. Usa una base de pruebas propia.
 - Si tu entorno no tiene PostgreSQL 17, no simules: escribe en el PR "no pude correr X por Y".

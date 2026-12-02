@@ -1,4 +1,4 @@
-<!-- Un issue = un PR. Usa "Refs #N" (no "Closes #N"). Rama: agent/<modelo>/<issue>-<slug>. Abre el PR como draft. -->
+<!-- Un issue = un PR. Usa "Refs #N" (no "Closes #N"). Rama: agent/<modelo>/<issue>-<slug>. Abre el PR como draft hacia la rama base de tu prompt (nunca main). -->
 
 ## Issue
 Refs #
