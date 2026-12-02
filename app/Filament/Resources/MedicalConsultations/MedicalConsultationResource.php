@@ -4,6 +4,7 @@ namespace App\Filament\Resources\MedicalConsultations;
 
 use App\Enums\ConsultationStatus;
 use App\Enums\EpisodeStatus;
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\MedicalConsultations\Pages\CreateMedicalConsultation;
 use App\Filament\Resources\MedicalConsultations\Pages\EditMedicalConsultation;
 use App\Filament\Resources\MedicalConsultations\Pages\ListMedicalConsultations;
@@ -41,16 +42,26 @@ class MedicalConsultationResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedClipboardDocumentCheck;
 
-    protected static ?string $modelLabel = 'Consulta Médica';
+    protected static ?string $modelLabel = null;
 
-    protected static ?string $pluralModelLabel = 'Consultas Médicas';
-
-    protected static ?int $navigationSort = 3;
+    protected static ?string $pluralModelLabel = null;
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('sigcm.nav.clinical_management');
+        return NavigationGroup::ClinicalCare;
     }
+
+    public static function getModelLabel(): string
+    {
+        return __('panel.resources.medical_consultation');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('panel.resources.medical_consultations');
+    }
+
+    protected static ?int $navigationSort = 3;
 
     public static function getNavigationLabel(): string
     {

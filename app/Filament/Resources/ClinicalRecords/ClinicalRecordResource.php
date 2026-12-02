@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ClinicalRecords;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\ClinicalRecords\Pages\EditClinicalRecord;
 use App\Filament\Resources\ClinicalRecords\Pages\ListClinicalRecords;
 use App\Filament\Resources\ClinicalRecords\Pages\ViewClinicalRecord;
@@ -27,16 +28,26 @@ class ClinicalRecordResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedFolderOpen;
 
-    protected static ?string $modelLabel = 'Historia Clínica';
+    protected static ?string $modelLabel = null;
 
-    protected static ?string $pluralModelLabel = 'Historias Clínicas';
-
-    protected static ?int $navigationSort = 5;
+    protected static ?string $pluralModelLabel = null;
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('sigcm.nav.clinical_management');
+        return NavigationGroup::ClinicalCare;
     }
+
+    public static function getModelLabel(): string
+    {
+        return __('panel.resources.clinical_record');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('panel.resources.clinical_records');
+    }
+
+    protected static ?int $navigationSort = 5;
 
     public static function getNavigationLabel(): string
     {

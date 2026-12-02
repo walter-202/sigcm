@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
@@ -29,6 +30,11 @@ class UserResource extends Resource
 
     protected static ?int $navigationSort = 11;
 
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return NavigationGroup::Security;
+    }
+
     public static function getModelLabel(): string
     {
         return __('sigcm.users.singular');
@@ -37,11 +43,6 @@ class UserResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return __('sigcm.users.plural');
-    }
-
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return __('sigcm.nav.security_admin');
     }
 
     public static function getNavigationLabel(): string
