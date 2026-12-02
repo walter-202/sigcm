@@ -19,28 +19,32 @@ jobs:
     services:
       postgres:
         image: postgres:17
+        # POSTGRES_PASSWORD es obligatorio para arrancar la imagen, pero con
+        # POSTGRES_HOST_AUTH_METHOD=trust el contenedor acepta cualquier contraseña en
+        # localhost. Es un valor literal desechable, a propósito sin secretos.
         env:
           POSTGRES_DB: db_sigcm_test
-          POSTGRES_USER: sigcm_ci
-          POSTGRES_PASSWORD: sigcm_ci_desechable
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U sigcm_ci -d db_sigcm_test"
+          --health-cmd "pg_isready -d db_sigcm_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
 
     # Las variables del proceso ganan sobre .env y sobre DB_DATABASE=:memory: de phpunit.xml,
-    # así las pruebas nunca apuntan a db_sigcm. DB_ASISTENTE_* sale de .env.example porque
-    # sql/02_*.sql crea el rol asistente_clinica_web con esa contraseña fija.
+    # así las pruebas nunca apuntan a db_sigcm. Usuario y contraseña son literalmente
+    # "postgres" y "postgres" (valores desechables del contenedor trust); además sql/02_*.sql
+    # toma DB_ASISTENTE_PASSWORD de .env.example, que ya está versionado.
     env:
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
       DB_PORT: 5432
       DB_DATABASE: db_sigcm_test
-      DB_USERNAME: sigcm_ci
-      DB_PASSWORD: sigcm_ci_desechable
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
 
     steps:
       - name: Checkout
