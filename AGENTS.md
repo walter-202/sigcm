@@ -146,3 +146,70 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Run `vendor/bin/phpunit` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
 </laravel-boost-guidelines>
+
+# Reglas de orquestación y arquitectura de sigcm (prioridad sobre las guías genéricas de arriba)
+
+> Esta sección está fuera del bloque `<laravel-boost-guidelines>` a propósito: `boost:update` solo reescribe lo que está dentro de esas etiquetas. No la muevas dentro.
+> Si un issue pide cambiar dependencias, crear carpetas base o documentación, el issue lo autoriza y tiene prioridad sobre "no cambies dependencias / no crees docs" de arriba. Fuera de lo que pide el issue, siguen vigentes.
+
+## Quién hace qué
+- **Walter Aguilar** es el dueño: decide qué se mergea a `main`.
+- **Orquestador** (otro agente): prepara los issues, revisa cada PR, lo levanta en un entorno local con PostgreSQL 17, recorre la UI por rol con capturas y te manda correcciones como comentarios del PR.
+- **Tú (agente de implementación)**: implementas **un** issue, con pruebas filtradas, y abres un PR. No haces QA visual ni suites largas.
+
+## Regla de oro: un issue = un PR
+1. Un PR cierra exactamente un issue (`Refs #N` en el cuerpo; **no** uses `Closes #N`: el cierre lo decide el orquestador/Walter).
+2. Rama: `agent/<modelo>/<issue>-<slug>`, donde `<modelo>` es `grok` o `deepseek`. Ejemplo: `agent/deepseek/52-filament-5-12-4`. Siempre desde `main` actualizado.
+3. No toques archivos que el prompt de la tarea no lista. Si necesitas uno más, dilo en el PR y por qué; no lo cambies "de paso". Dos agentes nunca editan el mismo archivo a la vez: el orquestador ordena las tareas para eso.
+4. PR chico: apunta a ≤ 400 líneas de diff sin contar `composer.lock` ni archivos generados. Si no cabe, para y propón dividir.
+5. Abre el PR como **draft**, hacia `main`. No mergees, no cierres ni reabras issues, no hagas force-push a ramas ajenas, no toques `main`.
+6. Máximo **2 rondas** de correcciones por PR. Si la segunda ronda falla, el orquestador divide la tarea.
+
+## Cómo correr pruebas (solo lo relacionado, rápido)
+Las pruebas de este repo usan PostgreSQL 17 real (`config(['database.default' => 'pgsql'])` dentro de las pruebas, con transacción). Corre **solo** lo que toca tu cambio:
+
+```bash
+php artisan test --compact tests/Feature/NombreDeLaPrueba.php        # un archivo
+php artisan test --compact --filter=NombreDelTest                     # un test
+vendor/bin/pest --compact tests/Unit/Domain tests/Arch               # dominio puro y arquitectura (milisegundos)
+vendor/bin/phpstan analyse --no-progress app/Domain app/Infrastructure   # solo si existe phpstan.neon
+vendor/bin/pint --dirty --format agent                                # siempre antes de commitear
+```
+
+- **No corras la suite completa ni `--parallel`**: la corre el CI. Si el CI no existe aún, no la corras igual; di en el PR qué corriste y qué no.
+- Límite de tiempo: si un comando pasa de **3 minutos**, cancélalo y repórtalo en el PR; no lo reintentes en bucle.
+- No ejecutes `migrate:fresh`, `db:wipe` ni `db:seed` contra una base que no sea tuya. Usa una base de pruebas propia.
+- Si tu entorno no tiene PostgreSQL 17, no simules: escribe en el PR "no pude correr X por Y".
+- No imprimas ni pegues `.env`, contraseñas, tokens ni salidas de `php artisan env`.
+
+## Convenciones de arquitectura (de `docs/arquitectura` y la guía de arquitectura)
+- Código (clases, métodos, columnas) en **inglés**; mensajes y textos de UI en **español** por `lang/es/*.php` (`__('sigcm.…')`). Nada de `->label('texto fijo')` en recursos nuevos.
+- Capas: `app/Domain/<Contexto>` (PHP puro, sin Laravel ni Filament), `app/Application` (Actions invocables: verbo en español + entidad, `ReservarCita`, `FirmarConsulta`), `app/Infrastructure` (adaptadores, repositorios, PostgreSQL), `app/Queries` (lecturas para widgets y tablas), `app/Filament` (solo pantallas).
+- **Sin `DB::` ni lógica de negocio en `app/Filament`**: los métodos `configure()` de `Schemas/` y `Tables/` solo arman componentes y llaman Actions/Queries. No agregues más llamadas a `SigcmDatabaseService`; es un servicio que se está partiendo (#54).
+- Resources con el patrón `Schemas/<X>Form.php`, `Schemas/<X>Infolist.php`, `Tables/<X>Table.php`, `Pages/`, `RelationManagers/`.
+- DTO `final readonly` y `declare(strict_types=1)` en código nuevo. Enums con `HasLabel` y `HasColor` (y `HasIcon` si la UI lo usa).
+- Todo modelo que aparece en un Resource o RelationManager lleva su Policy (compatible con Shield). Permisos nuevos se registran con Shield, no con `if ($user->hasRole(...))` en las pantallas.
+- Fechas: se guardan y calculan en **UTC**; se muestran en `America/La_Paz` (`d/m/Y H:i`). Nada de `now()` sin pensar en zona.
+- Base de datos: no quites ni debilites FK `RESTRICT`, el `EXCLUDE gist` de citas, los triggers de auditoría ni la inmutabilidad de consultas firmadas. Cambios de esquema solo con migración nueva y reversible; nunca edites una migración ya aplicada.
+- Plugins reutilizables `booking-slots/*` (privados): `booking-slots/core` (`BookingSlots\Core`, PHP puro), `booking-slots/filament` (`BookingSlots\Filament`, plugin de agenda) y `booking-slots/filament-kit` (`BookingSlots\FilamentKit`, kit de UI). Se consumen por Composer con `@dev` y repositorio `path`. **No metas lógica específica de sigcm dentro de esos paquetes**: se inyecta con contratos (`ScheduleProvider`, `OccupancyProvider`, `HolidayProvider`, `ConflictDetector`) y closures del plugin.
+- Preferir lo nativo de Filament v5 antes que un paquete de terceros. No agregues paquetes de Composer/npm que el issue no mencione.
+
+## Lista de "no hacer"
+- No tocar `main` ni mergear. No cerrar ni reabrir issues.
+- No commitear `.env`, claves, tokens, volcados de base de datos reales ni capturas con datos personales o contraseñas.
+- No imprimir secretos en logs, comentarios del PR o la descripción.
+- No cambiar versiones de Laravel/Filament/Livewire/PHP ni agregar paquetes fuera de lo que pide el issue.
+- No desactivar ni saltar pruebas, reglas de Pint/Larastan ni `strict_types` para que "pase".
+- No usar `--no-verify`, `git push --force` sobre ramas que no sean tuyas, ni reescribir historia publicada.
+- No tocar puertos ni procesos de otros servicios en el equipo; no levantar servidores en 8069, 8072, 8085, 8090, 5432, 8110, 5183.
+- No eliminar datos clínicos: la historia clínica se conserva (archivar/anular, nunca borrar).
+- No mezclar refactor y cambio de comportamiento en el mismo PR.
+
+## Definición de hecho (todo debe cumplirse)
+- [ ] Los criterios de aceptación del issue se cumplen uno por uno (cítalos en el PR con ✅/❌).
+- [ ] Pruebas nuevas o ajustadas para lo que cambió, en español, y pasan: lista el comando exacto que corriste.
+- [ ] `vendor/bin/pint --dirty --format agent` sin cambios pendientes.
+- [ ] Sin `DB::` nuevo en `app/Filament`, sin textos fijos en español dentro del PHP de la UI.
+- [ ] Sin archivos fuera de los listados en la tarea (o justificados en el PR).
+- [ ] Sin secretos ni datos personales en el diff.
+- [ ] La descripción del PR usa la plantilla (`.github/pull_request_template.md`) y dice **cómo verificar a mano** en la UI: ruta, rol y datos de prueba.
