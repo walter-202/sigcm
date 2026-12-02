@@ -11,14 +11,16 @@ return [
 
         /*
         | Minutos de tolerancia después de `ends_at` antes de considerar vencida una
-        | cita que sigue activa. Si el centro necesita otra ventana, se ajusta aquí
-        | (o con SIGCM_APPOINTMENT_EXPIRY_GRACE_MINUTES) sin tocar el código.
+        | cita que sigue activa. Decisión de Walter para SIGCM: 60 minutos.
+        | Sobrescribible con SIGCM_APPOINTMENT_EXPIRY_GRACE_MINUTES.
         */
-        'expiry_grace_minutes' => (int) env('SIGCM_APPOINTMENT_EXPIRY_GRACE_MINUTES', 120),
+        'expiry_grace_minutes' => (int) env('SIGCM_APPOINTMENT_EXPIRY_GRACE_MINUTES', 60),
 
         /*
-        | Horario de atención del centro. `days` usa ISO-8601 (1 = lunes, 7 = domingo).
-        | Se valida en el formulario de citas y en la reprogramación.
+        | Horario de atención POR DEFECTO. El horario real se administra desde
+        | la pantalla «Horario de atención» (permiso Shield View:HorarioAtencionPage)
+        | y se guarda en `clinic_settings`; estos valores solo aplican mientras no
+        | exista configuración guardada. `days` usa ISO-8601 (1 = lunes).
         */
         'business_hours' => [
             'days' => [1, 2, 3, 4, 5, 6],

@@ -6,6 +6,7 @@ namespace App\Support\Appointments;
 
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
+use App\Support\Appointments\Contracts\ClinicHoursProvider;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
@@ -40,7 +41,7 @@ final class AppointmentSchedulePolicy
 
     public function toleranceMinutes(): int
     {
-        return max(0, (int) config('sigcm.appointments.expiry_grace_minutes', 120));
+        return max(0, (int) config('sigcm.appointments.expiry_grace_minutes', 60));
     }
 
     public function allowsPastScheduling(): bool
@@ -48,32 +49,34 @@ final class AppointmentSchedulePolicy
         return (bool) config('sigcm.appointments.allow_past_scheduling', false);
     }
 
+    public function clinicHours(): ClinicHoursProvider
+    {
+        // El carril de `booking-slots` puede registrar su propia implementación
+        // (horarios por médico/sede) y esta se usa sin cambiar la validación.
+        if (app()->bound(ClinicHoursProvider::class)) {
+            return app(ClinicHoursProvider::class);
+        }
+
+        return app(SettingsClinicHoursProvider::class);
+    }
+
     /**
-     * @return array{days: array<int, int>, opens_at: string, closes_at: string}
+     * @return array<int, list<array{opens_at: string, closes_at: string}>>
      */
     public function businessHours(): array
     {
-        $days = (array) config('sigcm.appointments.business_hours.days', [1, 2, 3, 4, 5, 6]);
+        $week = [];
 
-        return [
-            'days' => array_values(array_unique(array_map('intval', $days))),
-            'opens_at' => (string) config('sigcm.appointments.business_hours.opens_at', '07:00'),
-            'closes_at' => (string) config('sigcm.appointments.business_hours.closes_at', '20:00'),
-        ];
+        foreach (range(1, 7) as $day) {
+            $week[$day] = $this->clinicHours()->openingsFor($day);
+        }
+
+        return $week;
     }
 
     public function businessHoursSummary(): string
     {
-        $hours = $this->businessHours();
-        $names = collect($hours['days'])
-            ->map(static fn (int $day): string => (string) __('sigcm.schedule.weekdays_short.'.$day))
-            ->implode(', ');
-
-        return __('sigcm.schedule.form.business_hours_summary', [
-            'days' => $names,
-            'opens' => $hours['opens_at'],
-            'closes' => $hours['closes_at'],
-        ]);
+        return $this->clinicHours()->summary();
     }
 
     public function assertEndsAfterStart(CarbonInterface|string $start, CarbonInterface|string $end): void
@@ -104,25 +107,33 @@ final class AppointmentSchedulePolicy
     public function assertWithinBusinessHours(CarbonInterface|string $moment, string $fieldLabel): void
     {
         $moment = $this->toLocal($moment);
-        $hours = $this->businessHours();
+        $provider = $this->clinicHours();
+        $openings = $provider->openingsFor($moment->isoWeekday());
 
-        if (! in_array($moment->isoWeekday(), $hours['days'], true)) {
+        if ($openings === []) {
             throw new InvalidArgumentException(__('sigcm.schedule.errors.not_a_business_day', [
                 'field' => mb_strtolower($fieldLabel),
-                'days' => $this->businessHoursSummary(),
+                'days' => $provider->summary(),
             ]));
         }
 
-        $opens = $moment->setTimeFromTimeString($hours['opens_at']);
-        $closes = $moment->setTimeFromTimeString($hours['closes_at']);
+        $time = $moment->format('H:i');
 
-        if ($moment->lessThan($opens) || $moment->greaterThan($closes)) {
-            throw new InvalidArgumentException(__('sigcm.schedule.errors.outside_business_hours', [
-                'field' => mb_strtolower($fieldLabel),
-                'opens' => $hours['opens_at'],
-                'closes' => $hours['closes_at'],
-            ]));
+        foreach ($openings as $opening) {
+            if ($time >= $opening['opens_at'] && $time <= $opening['closes_at']) {
+                return;
+            }
         }
+
+        $ranges = collect($openings)
+            ->map(static fn (array $opening): string => "{$opening['opens_at']}–{$opening['closes_at']}")
+            ->implode(', ');
+
+        throw new InvalidArgumentException(__('sigcm.schedule.errors.outside_business_hours', [
+            'field' => mb_strtolower($fieldLabel),
+            'opens' => $ranges,
+            'closes' => $ranges,
+        ]));
     }
 
     public function assertPatientHasNoOverlap(

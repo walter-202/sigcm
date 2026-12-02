@@ -19,11 +19,14 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Livewire\Livewire;
+use Tests\Feature\Agenda\Concerns\CleansClinicSchedule;
 use Tests\TestCase;
 use Throwable;
 
 class CitasFormularioYFlujoTest extends TestCase
 {
+    use CleansClinicSchedule;
+
     private User $recepcion;
 
     protected function setUp(): void
@@ -32,6 +35,8 @@ class CitasFormularioYFlujoTest extends TestCase
 
         config(['database.default' => 'pgsql']);
         DB::purge('pgsql');
+
+        $this->resetClinicSchedule();
 
         Carbon::setTestNow(Carbon::parse('2026-12-02 09:00:00', 'America/La_Paz'));
 

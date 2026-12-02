@@ -215,6 +215,7 @@ return [
             'business_hours_summary' => 'Días :days de :opens a :closes',
             'business_hours_helper' => 'Horario de atención: :summary.',
             'past_helper' => 'No se agendan citas en el pasado.',
+            'always_closed' => 'Sin horario configurado: no se agendan citas.',
             'starts_at_after_or_equal' => 'El campo inicio debe ser una fecha y hora posterior o igual a :date.',            'correct_status' => 'Corregir estado',
             'correct_status_heading' => 'Corrección auditada del estado de la cita',
             'correct_status_desc' => 'La corrección queda registrada en la bitácora de auditoría con tu usuario y el motivo indicado.',
@@ -239,6 +240,24 @@ return [
             'past_tolerance' => 'La cita superó la tolerancia de atención y ya no puede atenderse.',
             'expired_needs_correction' => 'La cita está vencida: corrígela a confirmada o en sala antes de atenderla.',
         ],
+    ],
+
+    'clinic_settings' => [
+        'nav' => 'Horario de atención',
+        'title' => 'Horario de atención de la clínica',
+        'subtitle' => 'Define los días y tramos en que se pueden agendar citas.',
+        'section' => 'Horario semanal',
+        'section_desc' => 'Activa cada día y agrega uno o varios tramos. Un día sin tramos queda cerrado y no admite citas.',
+        'week' => 'Días y tramos',
+        'is_open' => 'Se atiende este día',
+        'openings' => 'Tramos de atención',
+        'opens_at' => 'Apertura',
+        'closes_at' => 'Cierre',
+        'add_range' => 'Agregar tramo',
+        'save' => 'Guardar horario',
+        'saved' => 'Horario de atención actualizado.',
+        'invalid_range' => 'Cada tramo debe cerrar después de abrir.',
+        'range_required' => 'Agrega al menos un tramo para :day o desactiva el día.',
     ],
 
     'clinical' => [

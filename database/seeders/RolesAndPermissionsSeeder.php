@@ -38,6 +38,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role',
         'View:SigcmStatsOverviewWidget',
         'View:BitacoraAuditoriaPage',
+        'View:HorarioAtencionPage',
     ];
 
     /**

@@ -10,10 +10,13 @@ use App\Models\Patient;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Tests\Feature\Agenda\Concerns\CleansClinicSchedule;
 use Tests\TestCase;
 
 class CitasVencidasTest extends TestCase
 {
+    use CleansClinicSchedule;
+
     private User $recepcion;
 
     protected function setUp(): void
@@ -22,6 +25,8 @@ class CitasVencidasTest extends TestCase
 
         config(['database.default' => 'pgsql']);
         DB::purge('pgsql');
+
+        $this->resetClinicSchedule();
 
         $this->recepcion = User::query()->where('email', 'recepcion@sigcm.local')->firstOrFail();
     }
