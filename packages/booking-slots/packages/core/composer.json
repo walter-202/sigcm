@@ -1,0 +1,39 @@
+{
+    "name": "booking-slots/core",
+    "description": "Motor de disponibilidad por slots en PHP puro (horarios, feriados, capacidad, zona horaria). Sin Laravel ni Filament.",
+    "keywords": ["scheduling", "slots", "availability", "booking", "agenda"],
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "nesbot/carbon": "^3.8",
+        "psr/clock": "^1.0"
+    },
+    "require-dev": {
+        "pestphp/pest": "^3.7|^4.0",
+        "pestphp/pest-plugin-arch": "^3.0|^4.0",
+        "phpstan/phpstan": "^2.1",
+        "laravel/pint": "^1.20"
+    },
+    "autoload": {
+        "psr-4": { "BookingSlots\\Core\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "BookingSlots\\Core\\Tests\\": "tests/" }
+    },
+    "scripts": {
+        "test": "pest",
+        "analyse": "phpstan analyse",
+        "lint": "pint",
+        "test:lint": "pint --test"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": { "pestphp/pest-plugin": true }
+    },
+    "extra": {
+        "branch-alias": { "dev-main": "0.1.x-dev" }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

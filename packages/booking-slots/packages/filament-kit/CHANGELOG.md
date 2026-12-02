@@ -1,0 +1,4 @@
+# Changelog
+
+## Sin publicar
+- Esqueleto.

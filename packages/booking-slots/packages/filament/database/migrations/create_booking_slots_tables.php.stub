@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+// Opcional: tablas genéricas para apps que no tienen las suyas. sigcm y clinic usan sus tablas actuales vía adaptadores.
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('scheduling_rules', function (Blueprint $table): void {
+            $table->id();
+            $table->nullableMorphs('tenant');
+            $table->morphs('resource');
+            $table->unsignedTinyInteger('day_of_week');
+            $table->time('start_time');
+            $table->time('end_time');
+            $table->unsignedSmallInteger('slot_minutes')->nullable();
+            $table->unsignedSmallInteger('capacity')->default(1);
+            $table->date('valid_from')->nullable();
+            $table->date('valid_until')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('scheduling_exceptions', function (Blueprint $table): void {
+            $table->id();
+            $table->nullableMorphs('tenant');
+            $table->nullableMorphs('resource');
+            $table->string('kind', 20);
+            $table->date('date');
+            $table->date('date_to')->nullable();
+            $table->time('start_time')->nullable();
+            $table->time('end_time')->nullable();
+            $table->string('reason')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('scheduling_exceptions');
+        Schema::dropIfExists('scheduling_rules');
+    }
+};
