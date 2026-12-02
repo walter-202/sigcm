@@ -50,15 +50,6 @@ final class AuditSummary
     private const array EXACT_TIMESTAMP_KEYS = ['occurred_at', 'recorded_at', 'observed_at'];
 
     /**
-     * Claves técnicas del trigger que sí se muestran, con etiqueta propia.
-     *
-     * @var array<string, string>
-     */
-    private const array TRIGGER_CONTEXT_KEYS = [
-        'system_actor' => 'sigcm.ui.audit.fields.system_actor',
-    ];
-
-    /**
      * Claves que solo acompañan a un id para mostrar su nombre legible; no se
      * listan por separado.
      *
