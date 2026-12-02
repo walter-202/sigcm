@@ -111,7 +111,7 @@ class PrescriptionsRelationManager extends RelationManager
                     ->formatStateUsing(fn (string $state): string => __("enums.prescription_status.{$state}")),
                 TextEntry::make('issued_at')
                     ->label(__('sigcm.fields.issued_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->placeholder(__('enums.prescription_status.draft')),
                 TextEntry::make('supersedes_prescription_id')
                     ->label(__('sigcm.fields.supersedes_prescription'))
@@ -160,7 +160,7 @@ class PrescriptionsRelationManager extends RelationManager
                     ->color('info'),
                 TextColumn::make('issued_at')
                     ->label(__('sigcm.fields.issued_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->placeholder(__('enums.prescription_status.draft')),
                 TextColumn::make('notes')
                     ->label(__('sigcm.fields.notes'))

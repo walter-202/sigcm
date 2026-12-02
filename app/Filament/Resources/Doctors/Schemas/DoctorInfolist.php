@@ -37,10 +37,10 @@ class DoctorInfolist
                             ->boolean(),
                         TextEntry::make('created_at')
                             ->label(__('sigcm.fields.registered_at'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                         TextEntry::make('updated_at')
                             ->label(__('sigcm.fields.date_time'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                     ]),
             ]);
     }

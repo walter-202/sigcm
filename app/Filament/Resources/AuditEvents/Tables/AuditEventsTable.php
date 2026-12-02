@@ -64,7 +64,7 @@ class AuditEventsTable
                     }),
                 TextColumn::make('occurred_at')
                     ->label(__('sigcm.fields.date_time'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
             ])
             ->defaultSort('id', 'desc')

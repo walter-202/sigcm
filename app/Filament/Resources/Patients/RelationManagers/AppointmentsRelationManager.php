@@ -55,11 +55,11 @@ class AppointmentsRelationManager extends RelationManager
                     ->sortable(),
                 TextColumn::make('starts_at')
                     ->label(__('sigcm.fields.starts_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('ends_at')
                     ->label(__('sigcm.fields.ends_at'))
-                    ->dateTime('H:i'),
+                    ->time(),
                 TextColumn::make('doctor.full_name')
                     ->label(__('sigcm.fields.doctor'))
                     ->searchable(['first_names', 'last_names']),

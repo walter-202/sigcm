@@ -138,7 +138,7 @@ class PatientInfolist
                                     ->formatStateUsing(fn ($state): string => $state instanceof EpisodeStatus ? $state->getLabel() : (string) $state),
                                 TextEntry::make('opened_at')
                                     ->label(__('sigcm.fields.opened_at'))
-                                    ->dateTime('d/m/Y H:i'),
+                                    ->dateTime(),
                                 TextEntry::make('linked_conditions')
                                     ->label(__('sigcm.patients.conditions_tab'))
                                     ->state(fn (CareEpisode $record): string => $record->conditions->isEmpty()

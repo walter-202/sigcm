@@ -32,7 +32,7 @@ class MedicalConsultationsTable
                     ->searchable(),
                 TextColumn::make('occurred_at')
                     ->label(__('sigcm.fields.occurred_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('status')
                     ->label(__('sigcm.fields.status'))
@@ -40,7 +40,7 @@ class MedicalConsultationsTable
                     ->sortable(),
                 TextColumn::make('signed_at')
                     ->label(__('sigcm.fields.signed_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->placeholder(__('enums.consultation_status.draft'))
                     ->sortable(),
             ])

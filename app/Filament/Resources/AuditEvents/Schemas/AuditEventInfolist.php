@@ -34,7 +34,7 @@ class AuditEventInfolist
                             }),
                         TextEntry::make('occurred_at')
                             ->label(__('sigcm.fields.date_time'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                         TextEntry::make('entity_name')
                             ->label(__('sigcm.fields.entity'))
                             ->state(fn (AuditEvent $record): string => $record->entity_label)

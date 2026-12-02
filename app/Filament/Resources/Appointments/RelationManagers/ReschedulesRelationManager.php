@@ -37,22 +37,22 @@ class ReschedulesRelationManager extends RelationManager
                     ->label(__('sigcm.fields.changed_by')),
                 TextEntry::make('previous_start')
                     ->label(__('sigcm.fields.previous_start'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
                 TextEntry::make('previous_end')
                     ->label(__('sigcm.fields.previous_end'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
                 TextEntry::make('new_start')
                     ->label(__('sigcm.fields.new_start'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
                 TextEntry::make('new_end')
                     ->label(__('sigcm.fields.new_end'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
                 TextEntry::make('reason')
                     ->label(__('sigcm.fields.reason'))
                     ->columnSpanFull(),
                 TextEntry::make('created_at')
                     ->label(__('sigcm.fields.registered_at'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
             ]);
     }
 
@@ -70,18 +70,18 @@ class ReschedulesRelationManager extends RelationManager
                     ->searchable(),
                 TextColumn::make('previous_start')
                     ->label(__('sigcm.fields.previous_start'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('new_start')
                     ->label(__('sigcm.fields.new_start'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('reason')
                     ->label(__('sigcm.fields.reason'))
                     ->limit(50),
                 TextColumn::make('created_at')
                     ->label(__('sigcm.fields.date'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
             ])
             ->defaultSort('id', 'desc')

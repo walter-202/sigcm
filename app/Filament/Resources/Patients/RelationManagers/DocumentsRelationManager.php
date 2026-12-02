@@ -113,7 +113,7 @@ class DocumentsRelationManager extends RelationManager
                     ->label(__('sigcm.fields.uploaded_by')),
                 TextColumn::make('uploaded_at')
                     ->label(__('sigcm.fields.date'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
             ])
             ->defaultSort('id', 'desc')

@@ -37,10 +37,10 @@ class AppointmentInfolist
                             ->url(fn (Appointment $record): string => DoctorResource::getUrl('view', ['record' => $record->doctor_id])),
                         TextEntry::make('starts_at')
                             ->label(__('sigcm.fields.starts_at'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                         TextEntry::make('ends_at')
                             ->label(__('sigcm.fields.ends_at'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                         TextEntry::make('createdByUser.name')
                             ->label(__('sigcm.fields.created_by'))
                             ->placeholder('-'),
