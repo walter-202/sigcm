@@ -37,8 +37,13 @@ php artisan config:clear --ansi
 echo "==> Ejecutando migraciones y esquemas SQL de SIGCM (PostgreSQL)..."
 php artisan migrate --force --ansi
 
-echo "==> Ejecutando seeders de roles y usuarios de demostración..."
-php artisan db:seed --force --ansi
+echo "==> Sincronizando roles y permisos (sin cuentas ni datos de demostración)..."
+php artisan db:seed --class=RolesAndPermissionsSeeder --force --ansi
+
+if [ -n "${ADMIN_EMAIL}" ] && [ -n "${ADMIN_PASSWORD}" ]; then
+    echo "==> Verificando la cuenta super_admin inicial (solo se crea si no existe)..."
+    php artisan sigcm:create-admin --no-interaction --ansi
+fi
 
 php artisan config:cache --ansi
 php artisan route:cache --ansi

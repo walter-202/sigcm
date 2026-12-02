@@ -106,7 +106,7 @@ return [
             'port' => env('DB_PORT', '5432'),
             'database' => env('DB_DATABASE') === ':memory:' ? 'db_sigcm' : env('DB_DATABASE', 'db_sigcm'),
             'username' => env('DB_ASISTENTE_USERNAME', 'asistente_clinica_web'),
-            'password' => env('DB_ASISTENTE_PASSWORD', 'ClinicaSecure2026!'),
+            'password' => env('DB_ASISTENTE_PASSWORD'),
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,

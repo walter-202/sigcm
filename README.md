@@ -38,6 +38,19 @@ Los scripts de base de datos se mantienen separados en la carpeta [`sql/`](sql):
 
 La migración [`0000_01_01_000000_install_sigcm_base_schema.php`](database/migrations/0000_01_01_000000_install_sigcm_base_schema.php) ejecuta ambos archivos automáticamente en orden cuando `php artisan migrate` corre sobre una base PostgreSQL nueva.
 
+## Credenciales y arranque
+
+El repositorio no contiene contraseñas de producción. Las cuentas y citas de demostración solo se siembran con `APP_ENV=local` o `testing`.
+
+- **Local / pruebas:** `php artisan migrate` y `php artisan db:seed` crean roles, permisos, las tres cuentas demo y citas demo.
+- **Producción (`docker/entrypoint.sh`):** en cada arranque corre `php artisan db:seed --class=RolesAndPermissionsSeeder --force` (idempotente, sin usuarios). Si existen `ADMIN_EMAIL` y `ADMIN_PASSWORD` en el entorno, corre además `php artisan sigcm:create-admin --no-interaction`, que crea el `super_admin` solo si ese correo no existe y nunca cambia contraseñas ni reactiva cuentas.
+- **Admin inicial a mano:** `php artisan sigcm:create-admin --email=admin@ejemplo.test` pide la contraseña de forma oculta (mínimo 12 caracteres).
+- **Rol PostgreSQL `asistente_clinica_web`:** `sql/02_*.sql` lo crea sin contraseña. Fíjala una vez como administrador de la base y define el mismo valor en `DB_ASISTENTE_PASSWORD` (sin esa variable la conexión `pgsql_asistente` falla al autenticar; no hay contraseña por defecto):
+
+```bash
+echo "ALTER ROLE asistente_clinica_web PASSWORD :'pwd';" | psql "$DATABASE_URL" -v pwd="$DB_ASISTENTE_PASSWORD"
+```
+
 ## Estructura y Arquitectura del Proyecto
 
 ```text
@@ -55,7 +68,7 @@ clinica/
 ├── database/
 │   ├── migrations/                  # Instalación base + sesiones/cache/jobs + Spatie
 │   ├── factories/                   # Factories de prueba
-│   └── seeders/                     # Usuario admin Filament y citas iniciales
+│   └── seeders/                     # Roles/permisos (todos los entornos) y demo (solo local/testing)
 ├── resources/views/filament/        # Vistas Blade y estilos de soporte del panel
 ├── lang/es/                         # Localización en español (Laravel + Shield)
 ├── tests/Feature/                   # Pruebas automatizadas PHPUnit contra db_sigcm
