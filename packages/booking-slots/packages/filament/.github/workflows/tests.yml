@@ -1,0 +1,98 @@
+name: tests
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'packages/filament/**'
+      - '.github/workflows/filament-tests.yml'
+  pull_request:
+    paths:
+      - 'packages/filament/**'
+      - '.github/workflows/filament-tests.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: filament-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }} · Laravel ${{ matrix.laravel }} · Filament ${{ matrix.filament }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+        laravel: ['12.*', '13.*']
+        filament: ['^5.12']
+        include:
+          - laravel: '12.*'
+            testbench: '^10.0'
+          - laravel: '13.*'
+            testbench: '^11.0'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, xml, curl, zip, intl, sqlite3, bcmath
+          coverage: none
+
+      - name: Instalar Composer
+        uses: ramsey/composer-install@v3
+        with:
+          working-directory: packages/filament
+          dependency-versions: lowest
+          composer-options: --no-interaction --prefer-dist
+
+      - name: Fijar Laravel y Testbench de la matriz
+        working-directory: packages/filament
+        run: >
+          composer require --no-interaction --no-update
+          "laravel/framework:${{ matrix.laravel }}"
+          "orchestra/testbench:${{ matrix.testbench }}"
+          "filament/filament:${{ matrix.filament }}"
+
+      - name: Actualizar dependencias
+        working-directory: packages/filament
+        run: composer update --no-interaction --prefer-dist --with-all-dependencies
+
+      - name: Pruebas
+        working-directory: packages/filament
+        run: composer test
+
+  static:
+    name: Pint y Larastan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, curl, zip, intl, sqlite3, bcmath
+          coverage: none
+
+      - name: Instalar dependencias
+        uses: ramsey/composer-install@v3
+        with:
+          working-directory: packages/filament
+          composer-options: --no-interaction --prefer-dist
+
+      - name: Pint
+        working-directory: packages/filament
+        run: ./vendor/bin/pint --test
+
+      - name: Larastan
+        working-directory: packages/filament
+        run: ./vendor/bin/phpstan analyse --no-progress
