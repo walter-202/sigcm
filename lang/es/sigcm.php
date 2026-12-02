@@ -542,6 +542,9 @@ return [
                 'care_episodes' => 'Episodios de atención y planes de cuidado',
             ],
         ],
+        'defaults' => [
+            'episode_title' => 'Episodio clínico ambulatorio',
+        ],
         'sections' => [
             'professional_information' => 'Información profesional',
             'record_opening_readonly' => 'Apertura del expediente longitudinal (Solo lectura)',

@@ -49,7 +49,7 @@ class CreateMedicalConsultation extends CreateRecord
                 ->schema([
                     TextInput::make('episode_title')
                         ->label(__('sigcm.fields.episode_title'))
-                        ->default('Episodio clínico ambulatorio')
+                        ->default(__('sigcm.ui.defaults.episode_title'))
                         ->required()
                         ->maxLength(180),
                 ])
@@ -60,11 +60,11 @@ class CreateMedicalConsultation extends CreateRecord
                     try {
                         $service->registrarYFirmarConsultaSegura([
                             ...$formState,
-                            'episode_title' => $data['episode_title'] ?? 'Episodio clínico ambulatorio',
+                            'episode_title' => $data['episode_title'] ?? __('sigcm.ui.defaults.episode_title'),
                         ], Auth::id());
 
                         Notification::make()
-                            ->title('Consulta registrada y firmada')
+                            ->title(__('sigcm.ui.notifications.consultation_signed'))
                             ->success()
                             ->send();
 
@@ -78,7 +78,7 @@ class CreateMedicalConsultation extends CreateRecord
                             : MedicalConsultationResource::getUrl('index'));
                     } catch (Throwable $exception) {
                         Notification::make()
-                            ->title('No se pudo registrar y firmar la consulta')
+                            ->title(__('sigcm.ui.notifications.consultation_sign_failed'))
                             ->body($service->formatDatabaseException($exception))
                             ->danger()
                             ->persistent()
@@ -143,7 +143,7 @@ class CreateMedicalConsultation extends CreateRecord
             return parent::handleRecordCreation($data);
         } catch (QueryException $exception) {
             Notification::make()
-                ->title('Error de integridad en consulta médica')
+                ->title(__('sigcm.ui.notifications.integrity_error_consultation'))
                 ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
                 ->danger()
                 ->persistent()
