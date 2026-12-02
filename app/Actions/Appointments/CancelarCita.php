@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Actions\Appointments;
 
+use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Services\SigcmDatabaseService;
+use App\Support\Appointments\AppointmentAuditTrail;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
  * Cancela una cita activa exigiendo y guardando el motivo, dentro de una
  * transacción propia para que un rechazo del trigger no aborte la conexión.
+ * El motivo queda en `cancellation_reason` y en la bitácora de auditoría.
  */
 final class CancelarCita
 {
@@ -26,9 +29,19 @@ final class CancelarCita
         }
 
         return DB::transaction(function () use ($appointment, $actorUserId, $reason): Appointment {
+            $previousStatus = $appointment->currentStatus();
+
             $cancelled = $this->service->cancelarCita($appointment, $actorUserId);
 
             $cancelled->forceFill(['cancellation_reason' => $reason])->save();
+
+            AppointmentAuditTrail::recordReason(
+                $cancelled,
+                $actorUserId,
+                $previousStatus,
+                AppointmentStatus::Cancelled,
+                $reason,
+            );
 
             return $cancelled->refresh();
         });

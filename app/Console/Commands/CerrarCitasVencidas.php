@@ -16,7 +16,8 @@ use Throwable;
  *
  * Una cita `pending`, `confirmed` o `checked_in` cuyo `ends_at` más la tolerancia
  * ya pasó deja de ocupar la agenda y pasa a `expired`. El cambio lo registra el
- * trigger de auditoría de `appointments` con actor nulo (proceso del sistema).
+ * trigger de auditoría de `appointments` con actor nulo (proceso del sistema),
+ * sin atribuirlo al usuario que creó la cita.
  */
 class CerrarCitasVencidas extends Command
 {
@@ -48,6 +49,10 @@ class CerrarCitasVencidas extends Command
         foreach ($query->pluck('id') as $appointmentId) {
             try {
                 DB::transaction(function () use ($appointmentId, $threshold): void {
+                    // El vencimiento es un proceso del sistema: que la bitácora no lo
+                    // atribuya al usuario que creó la cita.
+                    DB::statement("SELECT set_config('app.system_actor', '1', true)");
+
                     $appointment = Appointment::query()->lockForUpdate()->find((int) $appointmentId);
 
                     if (! $appointment instanceof Appointment) {

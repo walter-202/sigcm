@@ -7,6 +7,7 @@ namespace App\Actions\Appointments;
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Services\SigcmDatabaseService;
+use App\Support\Appointments\AppointmentAuditTrail;
 use App\Support\Appointments\AppointmentStatusPolicy;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -60,6 +61,8 @@ final class CorregirEstadoCita
                     ? $reason
                     : $locked->cancellationReason(),
             ])->save();
+
+            AppointmentAuditTrail::recordReason($locked, $actorUserId, $current, $targetStatus, $reason);
 
             return $locked->refresh();
         });

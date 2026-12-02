@@ -88,7 +88,9 @@ final class AppointmentSchedulePolicy
         $start = $this->toLocal($start);
 
         if (! $allowHistorical && ! $this->allowsPastScheduling() && $start->lessThan($this->now())) {
-            throw new InvalidArgumentException(__('sigcm.schedule.errors.start_in_past'));
+            throw new InvalidArgumentException(__('sigcm.schedule.errors.start_in_past', [
+                'date' => $this->now()->format('d/m/Y H:i'),
+            ]));
         }
 
         $this->assertWithinBusinessHours($start, __('sigcm.fields.starts_at'));

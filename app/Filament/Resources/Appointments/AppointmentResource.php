@@ -120,7 +120,7 @@ class AppointmentResource extends Resource
             ->icon(Heroicon::OutlinedClipboardDocumentCheck)
             ->color('primary')
             ->visible(fn (Appointment $record): bool => $record->medicalConsultation === null
-                && $record->status->isActive()
+                && $record->currentStatus()->isActive()
                 && ! $record->isPastTolerance()
                 && (Auth::user()?->can('create', MedicalConsultation::class) ?? false))
             ->action(function (Appointment $record, SigcmDatabaseService $service): mixed {
@@ -181,7 +181,7 @@ class AppointmentResource extends Resource
             ->icon(Heroicon::OutlinedXCircle)
             ->color('danger')
             ->requiresConfirmation()
-            ->visible(fn (Appointment $record): bool => $record->status->isActive())
+            ->visible(fn (Appointment $record): bool => $record->currentStatus()->isActive())
             ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
             ->schema([
                 Textarea::make('reason')

@@ -7,18 +7,23 @@ use App\Models\Appointment;
 use App\Models\AuditEvent;
 use App\Models\Doctor;
 use App\Models\Patient;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class CitasVencidasTest extends TestCase
 {
+    private User $recepcion;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         config(['database.default' => 'pgsql']);
         DB::purge('pgsql');
+
+        $this->recepcion = User::query()->where('email', 'recepcion@sigcm.local')->firstOrFail();
     }
 
     protected function tearDown(): void
@@ -123,6 +128,37 @@ class CitasVencidasTest extends TestCase
             $this->artisan('sigcm:cerrar-citas-vencidas', ['--dry-run' => true])->assertSuccessful();
 
             $this->assertSame(AppointmentStatus::Confirmed, $appointment->fresh()?->status);
+        });
+    }
+
+    public function test_el_vencimiento_automatico_se_audita_como_sistema(): void
+    {
+        $this->inRollback(function (): void {
+            Carbon::setTestNow(Carbon::parse('2026-12-02 18:00:00', 'America/La_Paz'));
+
+            // La cita la creó recepción, pero el vencimiento lo hace el sistema.
+            $appointment = Appointment::factory()->create([
+                'patient_id' => Patient::factory(),
+                'doctor_id' => Doctor::factory(),
+                'created_by_user_id' => $this->recepcion->id,
+                'starts_at' => '2026-12-01 10:00:00-04',
+                'ends_at' => '2026-12-01 10:30:00-04',
+                'status' => AppointmentStatus::Confirmed,
+            ]);
+
+            $this->artisan('sigcm:cerrar-citas-vencidas')->assertSuccessful();
+
+            $this->assertSame(AppointmentStatus::Expired, $appointment->fresh()?->status);
+
+            $audit = AuditEvent::query()
+                ->where('entity_name', 'appointments')
+                ->where('entity_id', $appointment->id)
+                ->where('operation', 'UPDATE')
+                ->get()
+                ->first(fn (AuditEvent $event): bool => ($event->changed_fields['new_status'] ?? null) === 'expired');
+
+            $this->assertNotNull($audit);
+            $this->assertNull($audit->actor_user_id, 'El vencimiento no debe atribuirse al creador de la cita.');
         });
     }
 

@@ -215,7 +215,7 @@ return [
             'business_hours_summary' => 'Días :days de :opens a :closes',
             'business_hours_helper' => 'Horario de atención: :summary.',
             'past_helper' => 'No se agendan citas en el pasado.',
-            'correct_status' => 'Corregir estado',
+            'starts_at_after_or_equal' => 'El campo inicio debe ser una fecha y hora posterior o igual a :date.',            'correct_status' => 'Corregir estado',
             'correct_status_heading' => 'Corrección auditada del estado de la cita',
             'correct_status_desc' => 'La corrección queda registrada en la bitácora de auditoría con tu usuario y el motivo indicado.',
             'correct_status_reason' => 'Motivo de la corrección',
@@ -226,7 +226,7 @@ return [
         ],
         'errors' => [
             'start_after_end' => 'La fecha de fin debe ser posterior a la fecha de inicio.',
-            'start_in_past' => 'No se puede agendar una cita en el pasado.',
+            'start_in_past' => 'No se puede agendar una cita en el pasado. La fecha mínima es :date.',
             'not_a_business_day' => 'La :field cae fuera del horario de atención (:days).',
             'outside_business_hours' => 'La :field está fuera del horario de atención (:opens a :closes).',
             'patient_overlap' => 'El paciente ya tiene otra cita activa en ese horario.',

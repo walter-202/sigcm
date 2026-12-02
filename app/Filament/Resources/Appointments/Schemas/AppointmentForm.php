@@ -64,6 +64,11 @@ class AppointmentForm
                             ->minDate(fn (mixed $record): mixed => self::isExisting($record)
                                 ? null
                                 : self::createPolicy()->minStartDate())
+                            ->validationMessages([
+                                'after_or_equal' => __('sigcm.schedule.form.starts_at_after_or_equal', [
+                                    'date' => self::formattedMinimumStart(),
+                                ]),
+                            ])
                             ->helperText(fn (mixed $record): string => self::isExisting($record)
                                 ? __('sigcm.schedule.form.schedule_readonly')
                                 : self::scheduleHelperText())
@@ -168,5 +173,14 @@ class AppointmentForm
             : __('sigcm.schedule.form.business_hours_helper', [
                 'summary' => $policy->businessHoursSummary(),
             ]).' '.__('sigcm.schedule.form.past_helper');
+    }
+
+    /**
+     * Fecha mínima legible en el mensaje de validación (d/m/Y H:i en La Paz),
+     * en lugar del ISO crudo que arma la regla `after_or_equal`.
+     */
+    private static function formattedMinimumStart(): string
+    {
+        return self::createPolicy()->now()->format('d/m/Y H:i');
     }
 }

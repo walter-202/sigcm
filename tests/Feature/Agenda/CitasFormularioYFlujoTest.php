@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Agenda;
 
+use App\Actions\Appointments\CancelarCita;
 use App\Actions\Appointments\CorregirEstadoCita;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\Pages\CreateAppointment;
@@ -9,6 +10,7 @@ use App\Filament\Resources\Appointments\Pages\EditAppointment;
 use App\Filament\Resources\Appointments\Pages\ViewAppointment;
 use App\Models\Appointment;
 use App\Models\AppointmentReschedule;
+use App\Models\AuditEvent;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\User;
@@ -238,6 +240,90 @@ class CitasFormularioYFlujoTest extends TestCase
                 ->assertActionHidden('reprogramar');
 
             $this->assertSame(AppointmentStatus::Pending, $appointment->fresh()?->status);
+        });
+    }
+
+    public function test_cancelar_desde_la_ficha_registra_el_motivo_en_la_bitacora(): void
+    {
+        $this->inRollback(function (): void {
+            $appointment = $this->makeAppointment();
+
+            app(CancelarCita::class)->handle(
+                appointment: $appointment,
+                actorUserId: $this->recepcion->id,
+                reason: 'El paciente reprograma para la próxima semana',
+            );
+
+            $appointment->refresh();
+            $this->assertSame(AppointmentStatus::Cancelled, $appointment->status);
+            $this->assertSame('El paciente reprograma para la próxima semana', $appointment->cancellation_reason);
+
+            $audit = AuditEvent::query()
+                ->where('entity_name', 'appointments')
+                ->where('entity_id', $appointment->id)
+                ->get()
+                ->first(fn (AuditEvent $event): bool => ($event->changed_fields['reason'] ?? null) === 'El paciente reprograma para la próxima semana');
+
+            $this->assertNotNull($audit, 'El motivo de cancelación debe quedar en audit_events.');
+            $this->assertSame('pending', $audit->changed_fields['previous_status']);
+            $this->assertSame('cancelled', $audit->changed_fields['new_status']);
+            $this->assertSame($this->recepcion->id, $audit->actor_user_id);
+        });
+    }
+
+    public function test_corregir_estado_guarda_el_motivo_en_la_bitacora(): void
+    {
+        $this->inRollback(function (): void {
+            $expired = $this->makeAppointment([
+                'status' => AppointmentStatus::Expired,
+                'starts_at' => '2026-12-01 09:00:00-04',
+                'ends_at' => '2026-12-01 09:30:00-04',
+            ]);
+
+            app(CorregirEstadoCita::class)->handle(
+                appointment: $expired,
+                actorUserId: $this->recepcion->id,
+                targetStatus: AppointmentStatus::Confirmed,
+                reason: 'La paciente llegó tarde y sí se atendió',
+            );
+
+            $this->assertSame(AppointmentStatus::Confirmed, $expired->fresh()?->status);
+
+            $audit = AuditEvent::query()
+                ->where('entity_name', 'appointments')
+                ->where('entity_id', $expired->id)
+                ->get()
+                ->first(fn (AuditEvent $event): bool => ($event->changed_fields['reason'] ?? null) === 'La paciente llegó tarde y sí se atendió');
+
+            $this->assertNotNull($audit, 'El motivo de la corrección debe quedar en audit_events.');
+            $this->assertSame('expired', $audit->changed_fields['previous_status']);
+            $this->assertSame('confirmed', $audit->changed_fields['new_status']);
+            $this->assertSame($this->recepcion->id, $audit->actor_user_id);
+        });
+    }
+
+    public function test_el_error_de_fecha_pasada_muestra_fecha_legible(): void
+    {
+        $this->inRollback(function (): void {
+            $this->actingAs($this->recepcion);
+
+            // Carbon::setTestNow en setUp fija "ahora" en 02/12/2026 09:00 (La Paz).
+            $component = Livewire::test(CreateAppointment::class)
+                ->fillForm([
+                    'patient_id' => 2,
+                    'doctor_id' => 2,
+                    'starts_at' => '2026-11-29 03:00:00',
+                    'ends_at' => '2026-11-29 03:30:00',
+                    'status' => AppointmentStatus::Pending->value,
+                ])
+                ->call('create')
+                ->assertHasFormErrors(['starts_at']);
+
+            $errors = $component->errors()->get('data.starts_at');
+            $message = implode(' ', $errors);
+
+            $this->assertStringContainsString('02/12/2026 09:00', $message);
+            $this->assertDoesNotMatchRegularExpression('/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/', $message, 'No debe filtrarse un ISO crudo.');
         });
     }
 
