@@ -35,7 +35,7 @@ class PatientInfolist
                             ->schema([
                                 TextEntry::make('last_consultation_date')
                                     ->label(__('sigcm.fields.last_consultation_date'))
-                                    ->state(fn (Patient $record): string => self::latestConsultation($record)?->occurred_at?->format('d/m/Y H:i') ?? 'Sin consultas registradas'),
+                                    ->state(fn (Patient $record): string => self::latestConsultation($record)?->occurred_at?->format('d/m/Y H:i') ?? __('sigcm.ui.infolist.placeholders.no_consultations')),
                                 TextEntry::make('last_consultation_status')
                                     ->label(__('sigcm.fields.status'))
                                     ->badge()
@@ -68,7 +68,7 @@ class PatientInfolist
                             ->schema([
                                 TextEntry::make('next_appointment_date')
                                     ->label(__('sigcm.fields.next_appointment_date'))
-                                    ->state(fn (Patient $record): string => self::nextAppointment($record)?->starts_at?->format('d/m/Y H:i') ?? 'Sin citas activas'),
+                                    ->state(fn (Patient $record): string => self::nextAppointment($record)?->starts_at?->format('d/m/Y H:i') ?? __('sigcm.ui.infolist.placeholders.no_active_appointments')),
                                 TextEntry::make('next_appointment_status')
                                     ->label(__('sigcm.fields.status'))
                                     ->badge()
@@ -99,7 +99,7 @@ class PatientInfolist
                     ->columnSpanFull(),
 
                 Section::make(__('sigcm.patients.cards.clinical_record'))
-                    ->description('Episodios de atención, condiciones vinculadas y antecedentes consolidados desde las consultas firmadas.')
+                    ->description(__('sigcm.ui.infolist.placeholders.patient_clinical_summary'))
                     ->visible(fn (): bool => self::canViewClinicalData())
                     ->headerActions([
                         Action::make('abrirExpediente')
@@ -114,16 +114,16 @@ class PatientInfolist
                     ->schema([
                         TextEntry::make('clinicalRecord.medical_history')
                             ->label(__('sigcm.fields.medical_history'))
-                            ->placeholder('Sin antecedentes registrados'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_history_medical')),
                         TextEntry::make('clinicalRecord.surgical_history')
                             ->label(__('sigcm.fields.surgical_history'))
-                            ->placeholder('Sin antecedentes quirúrgicos'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_history_surgical')),
                         TextEntry::make('clinicalRecord.family_history')
                             ->label(__('sigcm.fields.family_history'))
-                            ->placeholder('Sin antecedentes familiares'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_history_family')),
                         TextEntry::make('clinicalRecord.social_history')
                             ->label(__('sigcm.fields.social_history'))
-                            ->placeholder('Sin antecedentes sociales'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_history_social')),
                         RepeatableEntry::make('clinicalRecord.careEpisodes')
                             ->label(__('sigcm.patients.cards.recent_activity'))
                             ->columns(3)
@@ -142,7 +142,7 @@ class PatientInfolist
                                 TextEntry::make('linked_conditions')
                                     ->label(__('sigcm.patients.conditions_tab'))
                                     ->state(fn (CareEpisode $record): string => $record->conditions->isEmpty()
-                                        ? 'Sin condiciones asociadas'
+                                        ? __('sigcm.ui.infolist.placeholders.no_linked_conditions')
                                         : $record->conditions->map(fn (PatientCondition $c): string => ($c->code ? "{$c->code} · " : '').$c->display)->implode(', ')),
                                 TextEntry::make('linked_consultations')
                                     ->label(__('sigcm.fields.consultation'))
@@ -151,7 +151,7 @@ class PatientInfolist
                                         : $record->consultations->map(fn (MedicalConsultation $c): string => "#{$c->id} ({$c->pivot?->relation_type})")->implode(', '))
                                     ->columnSpan(2),
                             ])
-                            ->placeholder('La historia clínica se abrirá automáticamente al firmar la primera consulta.')
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.record_opens_on_sign'))
                             ->columnSpanFull(),
                     ])
                     ->columnSpanFull(),

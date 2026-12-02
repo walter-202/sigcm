@@ -31,11 +31,11 @@ class DoctorsTable
                     ->label(__('sigcm.fields.specialty'))
                     ->badge()
                     ->color('info')
-                    ->placeholder('Medicina general')
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.general_medicine'))
                     ->searchable(),
                 TextColumn::make('user.email')
                     ->label(__('sigcm.fields.actor'))
-                    ->placeholder('Sin cuenta')
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.no_account'))
                     ->searchable(),
                 TextColumn::make('appointments_count')
                     ->label(__('sigcm.nav.appointments'))

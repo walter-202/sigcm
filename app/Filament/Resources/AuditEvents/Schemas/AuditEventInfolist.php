@@ -14,7 +14,7 @@ class AuditEventInfolist
     {
         return $schema
             ->components([
-                Section::make('Detalle del evento de auditoría')
+                Section::make(__('sigcm.ui.infolist.sections.audit_detail'))
                     ->columns(3)
                     ->columnSpanFull()
                     ->schema([
@@ -47,10 +47,10 @@ class AuditEventInfolist
                             ->label(__('sigcm.fields.actor'))
                             ->state(fn (AuditEvent $record): string => $record->actor
                                 ? "{$record->actor->name} ({$record->actor->email})"
-                                : 'Sistema / Proceso interno'),
+                                : __('sigcm.ui.audit.system_actor')),
                     ]),
 
-                Section::make('Metadatos registrados')
+                Section::make(__('sigcm.ui.infolist.sections.audit_metadata'))
                     ->columnSpanFull()
                     ->schema([
                         TextEntry::make('changed_fields')

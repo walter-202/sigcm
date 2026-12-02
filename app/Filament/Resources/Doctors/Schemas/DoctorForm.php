@@ -14,7 +14,7 @@ class DoctorForm
     {
         return $schema
             ->components([
-                Section::make('Información profesional')
+                Section::make(__('sigcm.ui.sections.professional_information'))
                     ->columns(2)
                     ->columnSpanFull()
                     ->schema([

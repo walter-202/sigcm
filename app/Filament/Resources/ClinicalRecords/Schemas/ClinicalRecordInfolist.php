@@ -12,7 +12,7 @@ class ClinicalRecordInfolist
     {
         return $schema
             ->components([
-                Section::make('Expediente clínico')
+                Section::make(__('sigcm.ui.infolist.sections.clinical_record'))
                     ->columns(2)
                     ->columnSpanFull()
                     ->schema([
@@ -31,24 +31,24 @@ class ClinicalRecordInfolist
                             ->dateTime(),
                     ]),
 
-                Section::make('Antecedentes longitudinales')
+                Section::make(__('sigcm.ui.infolist.sections.longitudinal_history'))
                     ->columnSpanFull()
                     ->schema([
                         TextEntry::make('medical_history')
                             ->label(__('sigcm.fields.medical_history'))
-                            ->placeholder('Sin registros')
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_records'))
                             ->columnSpanFull(),
                         TextEntry::make('surgical_history')
                             ->label(__('sigcm.fields.surgical_history'))
-                            ->placeholder('Sin registros')
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_records'))
                             ->columnSpanFull(),
                         TextEntry::make('family_history')
                             ->label(__('sigcm.fields.family_history'))
-                            ->placeholder('Sin registros')
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_records'))
                             ->columnSpanFull(),
                         TextEntry::make('social_history')
                             ->label(__('sigcm.fields.social_history'))
-                            ->placeholder('Sin registros')
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_records'))
                             ->columnSpanFull(),
                     ]),
             ]);

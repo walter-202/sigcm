@@ -468,6 +468,87 @@ return [
         'account_active' => 'Acceso habilitado',
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Textos de interfaz (infolists, tablas, relation managers, avisos)
+    |--------------------------------------------------------------------------
+    |
+    | Cadenas que antes vivían en duro dentro de app/Filament/Resources y del
+    | tablero. El texto es idéntico al que ya se mostraba: mover, no reescribir.
+    |
+    */
+    'ui' => [
+        'audit' => [
+            'system_actor' => 'Sistema',
+        ],
+        'infolist' => [
+            'sections' => [
+                'audit_detail' => 'Detalle del evento de auditoría',
+                'audit_metadata' => 'Metadatos registrados',
+                'clinical_record' => 'Expediente clínico',
+                'longitudinal_history' => 'Antecedentes longitudinales',
+                'professional_profile' => 'Perfil del profesional',
+            ],
+            'placeholders' => [
+                'no_records' => 'Sin registros',
+                'no_condition' => 'Sin condiciones vinculadas.',
+                'no_care_plans' => 'Sin planes de cuidado registrados.',
+                'no_reports' => 'Sin informes recibidos aún.',
+                'no_episode' => 'Sin episodio vinculado',
+                'no_appointment' => 'Sin cita',
+                'no_user' => 'Sin usuario vinculado',
+                'no_account' => 'Sin cuenta',
+                'in_progress' => 'En curso',
+                'pending_signature' => 'Pendiente de firma',
+                'no_vitals' => 'Sin signos vitales registrados.',
+                'no_diagnoses' => 'Sin diagnósticos codificados.',
+                'direct_care' => 'Atención directa',
+                'general_record' => 'Expediente general',
+                'general_medicine' => 'Medicina general',
+                'no_history_medical' => 'Sin antecedentes registrados',
+                'no_history_surgical' => 'Sin antecedentes quirúrgicos',
+                'no_history_family' => 'Sin antecedentes familiares',
+                'no_history_social' => 'Sin antecedentes sociales',
+                'record_opens_on_sign' => 'La historia clínica se abrirá automáticamente al firmar la primera consulta.',
+                'patient_clinical_summary' => 'Episodios de atención, condiciones vinculadas y antecedentes consolidados desde las consultas firmadas.',
+                'no_code' => 'Sin código',
+                'no_consultations' => 'Sin consultas registradas',
+                'no_active_appointments' => 'Sin citas activas',
+                'no_linked_conditions' => 'Sin condiciones asociadas',
+            ],
+            'certainties' => [
+                'confirmed' => 'Confirmado',
+                'ruled_out' => 'Descartado',
+                'presumptive' => 'Presuntivo',
+            ],
+        ],
+        'notifications' => [
+            'consultation_signed' => 'Consulta registrada y firmada',
+            'consultation_sign_failed' => 'No se pudo registrar y firmar la consulta',
+            'integrity_error_consultation' => 'Error de integridad en consulta médica',
+            'prescription_issued' => 'Receta emitida',
+            'prescription_issue_failed' => 'No se pudo emitir la receta',
+            'prescription_replaced' => 'Receta sustituida por REC-#:id (borrador)',
+            'prescription_replace_failed' => 'No se pudo sustituir la receta',
+            'report_registered' => 'Informe diagnóstico registrado',
+            'report_register_failed' => 'No se pudo registrar el informe',
+            'report_reviewed' => 'Informe marcado como revisado',
+            'follow_up_scheduled' => 'Cita de control programada',
+            'follow_up_schedule_failed' => 'No se pudo programar la cita de control',
+            'care_plan_registered' => 'Plan de cuidados registrado',
+        ],
+        'relation_managers' => [
+            'titles' => [
+                'care_episodes' => 'Episodios de atención y planes de cuidado',
+            ],
+        ],
+        'sections' => [
+            'professional_information' => 'Información profesional',
+            'record_opening_readonly' => 'Apertura del expediente longitudinal (Solo lectura)',
+            'longitudinal_history' => 'Antecedentes longitudinales del paciente',
+        ],
+    ],
+
     'users' => [
         'singular' => 'Usuario',
         'plural' => 'Usuarios',
