@@ -41,7 +41,7 @@ class SigcmF6AuditChartsAndRbacTest extends TestCase
             ->get("/admin/audit-events/{$sampleEvent->id}")
             ->assertOk()
             ->assertSee('Detalle del evento de auditoría')
-            ->assertSee($sampleEvent->entity_name);
+            ->assertSee($sampleEvent->entity_label);
 
         Livewire::test(ListAuditEvents::class)
             ->assertOk()

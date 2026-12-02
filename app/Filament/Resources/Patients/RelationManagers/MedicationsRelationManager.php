@@ -18,6 +18,10 @@ class MedicationsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Medicación habitual';
+
+    protected static ?string $pluralModelLabel = 'Medicaciones habituales';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.medications_tab');

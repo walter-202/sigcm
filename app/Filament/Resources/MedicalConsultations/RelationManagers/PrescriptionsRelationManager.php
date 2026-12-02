@@ -30,6 +30,10 @@ class PrescriptionsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Receta médica';
+
+    protected static ?string $pluralModelLabel = 'Recetas médicas';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.prescriptions_tab');

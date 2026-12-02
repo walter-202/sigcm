@@ -31,6 +31,10 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Plan de seguimiento';
+
+    protected static ?string $pluralModelLabel = 'Planes de seguimiento';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.follow_ups_tab');

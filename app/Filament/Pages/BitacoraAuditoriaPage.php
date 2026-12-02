@@ -11,6 +11,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Lang;
 use Throwable;
 use UnitEnum;
 
@@ -95,9 +96,18 @@ class BitacoraAuditoriaPage extends Page
     {
         $service = app(SigcmDatabaseService::class);
 
+        $eventos = collect($service->getEventosBitacoraSupervisor())
+            ->map(function (object $evento): object {
+                $entityKey = "sigcm.audit.entities.{$evento->entity_name}";
+                $evento->entity_label = Lang::has($entityKey) ? __($entityKey) : (string) $evento->entity_name;
+
+                return $evento;
+            })
+            ->all();
+
         return [
             'dclCheck' => $service->probarAccesoRestringidoBitacora(),
-            'eventos' => $service->getEventosBitacoraSupervisor(),
+            'eventos' => $eventos,
             'asistenteUser' => (string) config('database.connections.pgsql_asistente.username', 'asistente_clinica_web'),
         ];
     }

@@ -25,6 +25,10 @@ class AppointmentsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Cita médica';
+
+    protected static ?string $pluralModelLabel = 'Citas médicas';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.appointments_tab');
@@ -66,6 +70,9 @@ class AppointmentsRelationManager extends RelationManager
                 TextColumn::make('status')
                     ->label(__('sigcm.fields.status'))
                     ->badge()
+                    ->formatStateUsing(fn (AppointmentStatus|string $state): string => $state instanceof AppointmentStatus
+                        ? $state->getLabel()
+                        : __("enums.appointment_status.{$state}"))
                     ->sortable(),
                 TextColumn::make('reschedules_count')
                     ->label(__('sigcm.fields.reschedules_count'))

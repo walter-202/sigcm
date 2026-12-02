@@ -19,6 +19,10 @@ class ConditionsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Condición';
+
+    protected static ?string $pluralModelLabel = 'Condiciones';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.conditions_tab');

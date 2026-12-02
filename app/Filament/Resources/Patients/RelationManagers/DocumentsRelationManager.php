@@ -25,6 +25,10 @@ class DocumentsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Documento clínico';
+
+    protected static ?string $pluralModelLabel = 'Documentos clínicos';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.documents_tab');
@@ -87,6 +91,7 @@ class DocumentsRelationManager extends RelationManager
                 TextColumn::make('document_type')
                     ->label(__('sigcm.fields.document_type_doc'))
                     ->badge()
+                    ->formatStateUsing(fn (string $state): string => str($state)->replace('_', ' ')->ucfirst()->toString())
                     ->searchable(),
                 TextColumn::make('consultation_id')
                     ->label(__('sigcm.fields.consultation'))

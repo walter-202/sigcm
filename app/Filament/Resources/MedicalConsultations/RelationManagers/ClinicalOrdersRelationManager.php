@@ -34,6 +34,10 @@ class ClinicalOrdersRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Orden clínica';
+
+    protected static ?string $pluralModelLabel = 'Órdenes clínicas';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.orders_tab');

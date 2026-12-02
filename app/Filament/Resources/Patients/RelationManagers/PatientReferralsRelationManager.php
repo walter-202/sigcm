@@ -17,6 +17,10 @@ class PatientReferralsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
+    protected static ?string $modelLabel = 'Interconsulta';
+
+    protected static ?string $pluralModelLabel = 'Interconsultas';
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.referrals_tab');
@@ -48,7 +52,13 @@ class PatientReferralsRelationManager extends RelationManager
                     ->limit(45),
                 TextColumn::make('status')
                     ->label(__('sigcm.fields.status'))
-                    ->badge(),
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'accepted' => 'Aceptada',
+                        'completed' => 'Completada',
+                        'cancelled' => 'Cancelada',
+                        default => 'Solicitada',
+                    }),
                 TextColumn::make('requested_at')
                     ->label(__('sigcm.fields.requested_at'))
                     ->dateTime('d/m/Y H:i'),
