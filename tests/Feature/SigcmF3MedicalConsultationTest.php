@@ -45,13 +45,15 @@ class SigcmF3MedicalConsultationTest extends TestCase
     public function test_flujo_completo_de_borrador_signos_diagnosticos_firma_y_enmienda(): void
     {
         $medico = User::query()->where('email', 'medico@sigcm.local')->firstOrFail();
-        $doctor = Doctor::query()->orderBy('id')->firstOrFail();
+        $doctor = $medico->doctor ?? Doctor::query()->orderBy('id')->firstOrFail();
         $patient = Patient::query()->orderBy('id')->firstOrFail();
         $connection = DB::connection('pgsql');
         $connection->beginTransaction();
 
         try {
-            $doctor->update(['user_id' => $medico->id]);
+            if ($medico->doctor === null) {
+                $doctor->update(['user_id' => $medico->id]);
+            }
 
             $this->actingAs($medico);
 

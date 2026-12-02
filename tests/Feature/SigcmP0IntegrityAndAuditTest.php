@@ -217,11 +217,15 @@ class SigcmP0IntegrityAndAuditTest extends TestCase
     }
 
     /**
-     * Vincula la cuenta médica demo con el primer perfil médico disponible para
-     * poder verificar la autoría de borradores (#5).
+     * Devuelve el perfil de la cuenta médica demo, vinculándolo si la base no
+     * trae ya el vínculo del seeder demo (#5).
      */
     private function linkedDoctorIdFor(User $medico): int
     {
+        if ($medico->doctor !== null) {
+            return (int) $medico->doctor->getKey();
+        }
+
         $doctor = Doctor::query()->orderBy('id')->firstOrFail();
         $doctor->update(['user_id' => $medico->id]);
 

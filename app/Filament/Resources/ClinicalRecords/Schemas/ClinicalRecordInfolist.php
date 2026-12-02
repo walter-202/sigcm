@@ -28,7 +28,7 @@ class ClinicalRecordInfolist
                             ->color('success'),
                         TextEntry::make('opened_at')
                             ->label(__('sigcm.fields.opened_at'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                     ]),
 
                 Section::make('Antecedentes longitudinales')

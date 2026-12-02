@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\AuditEvents\Schemas;
 
 use App\Models\AuditEvent;
-use Filament\Infolists\Components\KeyValueEntry;
+use App\Support\Audit\AuditSummary;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -34,7 +34,7 @@ class AuditEventInfolist
                             }),
                         TextEntry::make('occurred_at')
                             ->label(__('sigcm.fields.date_time'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                         TextEntry::make('entity_name')
                             ->label(__('sigcm.fields.entity'))
                             ->state(fn (AuditEvent $record): string => $record->entity_label)
@@ -53,25 +53,12 @@ class AuditEventInfolist
                 Section::make('Metadatos registrados')
                     ->columnSpanFull()
                     ->schema([
-                        KeyValueEntry::make('changed_fields')
+                        TextEntry::make('changed_fields')
                             ->label(__('sigcm.fields.changed_fields'))
-                            ->keyLabel(__('sigcm.fields.attribute'))
-                            ->valueLabel(__('sigcm.fields.value'))
-                            ->state(function (AuditEvent $record): array {
-                                return collect($record->changed_fields ?? [])
-                                    ->mapWithKeys(function (mixed $value, string $key): array {
-                                        if (is_array($value)) {
-                                            return [$key => json_encode($value, JSON_UNESCAPED_UNICODE) ?: '-'];
-                                        }
-
-                                        if (is_bool($value)) {
-                                            return [$key => $value ? 'Sí' : 'No'];
-                                        }
-
-                                        return [$key => $value === null ? '-' : (string) $value];
-                                    })
-                                    ->all();
-                            })
+                            ->state(fn (AuditEvent $record): string => implode("\n", AuditSummary::lines($record->changed_fields)))
+                            ->listWithLineBreaks()
+                            ->bulleted()
+                            ->placeholder('—')
                             ->columnSpanFull(),
                     ]),
             ]);

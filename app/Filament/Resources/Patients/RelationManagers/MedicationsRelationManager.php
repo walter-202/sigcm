@@ -110,7 +110,7 @@ class MedicationsRelationManager extends RelationManager
                     }),
                 TextColumn::make('recorded_at')
                     ->label(__('sigcm.fields.recorded_at'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
             ])
             ->defaultSort('id', 'desc')
             ->headerActions([

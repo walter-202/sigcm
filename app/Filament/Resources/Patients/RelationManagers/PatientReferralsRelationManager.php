@@ -69,7 +69,7 @@ class PatientReferralsRelationManager extends RelationManager
                     }),
                 TextColumn::make('requested_at')
                     ->label(__('sigcm.fields.requested_at'))
-                    ->dateTime('d/m/Y H:i'),
+                    ->dateTime(),
             ])
             ->defaultSort('referrals.id', 'desc')
             ->recordActions([

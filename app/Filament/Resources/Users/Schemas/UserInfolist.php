@@ -43,10 +43,10 @@ class UserInfolist
                             ->placeholder('-'),
                         TextEntry::make('created_at')
                             ->label(__('sigcm.fields.created_at'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                         TextEntry::make('updated_at')
                             ->label(__('sigcm.fields.date_time'))
-                            ->dateTime('d/m/Y H:i'),
+                            ->dateTime(),
                     ]),
             ]);
     }

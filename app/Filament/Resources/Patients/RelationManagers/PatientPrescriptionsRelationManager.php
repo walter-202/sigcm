@@ -70,7 +70,7 @@ class PatientPrescriptionsRelationManager extends RelationManager
                     ->color('info'),
                 TextColumn::make('issued_at')
                     ->label(__('sigcm.fields.issued_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->placeholder(__('enums.prescription_status.draft')),
                 TextColumn::make('notes')
                     ->label(__('sigcm.fields.notes'))

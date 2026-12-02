@@ -126,7 +126,7 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                     ->tooltip(fn (FollowUpPlan $record): string => (string) $record->goal),
                 TextColumn::make('due_at')
                     ->label(__('sigcm.fields.due_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
                 TextColumn::make('status')
                     ->label(__('sigcm.fields.status'))

@@ -32,7 +32,7 @@ class ClinicalRecordsTable
                     ->sortable(),
                 TextColumn::make('opened_at')
                     ->label(__('sigcm.fields.opened_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
             ])
             ->defaultSort('id', 'desc')

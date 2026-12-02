@@ -119,7 +119,7 @@ class ConditionsRelationManager extends RelationManager
                     }),
                 TextColumn::make('onset_date')
                     ->label(__('sigcm.fields.onset_date'))
-                    ->date('d/m/Y')
+                    ->date()
                     ->placeholder('-'),
             ])
             ->defaultSort('id', 'desc')

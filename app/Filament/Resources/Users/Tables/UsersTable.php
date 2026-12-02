@@ -49,7 +49,7 @@ class UsersTable
                     ->sortable(),
                 TextColumn::make('created_at')
                     ->label(__('sigcm.fields.created_at'))
-                    ->dateTime('d/m/Y H:i')
+                    ->dateTime()
                     ->sortable(),
             ])
             ->defaultSort('id')
