@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Lang;
 
 /**
  * @property string|null $entity_name
+ * @property array<string, mixed>|null $changed_fields
  * @property-read string $entity_label
  */
 #[Fillable([
