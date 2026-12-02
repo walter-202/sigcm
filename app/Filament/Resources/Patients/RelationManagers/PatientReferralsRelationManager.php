@@ -17,10 +17,6 @@ class PatientReferralsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $modelLabel = 'Interconsulta';
-
-    protected static ?string $pluralModelLabel = 'Interconsultas';
-
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.referrals_tab');
@@ -32,6 +28,16 @@ class PatientReferralsRelationManager extends RelationManager
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
+    }
+
+    public static function getModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.referral');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.referrals');
     }
 
     public function isReadOnly(): bool

@@ -18,10 +18,6 @@ class PatientPrescriptionsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $modelLabel = 'Receta médica';
-
-    protected static ?string $pluralModelLabel = 'Recetas médicas';
-
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.prescriptions_tab');
@@ -33,6 +29,16 @@ class PatientPrescriptionsRelationManager extends RelationManager
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
+    }
+
+    public static function getModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.prescription');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.prescriptions');
     }
 
     public function isReadOnly(): bool

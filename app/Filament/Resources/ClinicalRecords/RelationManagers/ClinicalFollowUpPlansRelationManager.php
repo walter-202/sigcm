@@ -110,7 +110,7 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                     ->sortable(),
                 TextColumn::make('episode.title')
                     ->label(__('sigcm.fields.episode'))
-                    ->placeholder('Sin episodio vinculado')
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.no_episode'))
                     ->limit(30),
                 TextColumn::make('originating_consultation_id')
                     ->label(__('sigcm.fields.originating_consultation'))
@@ -152,7 +152,7 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                     ->url(fn (FollowUpPlan $record): ?string => $record->appointment_id
                         ? AppointmentResource::getUrl('view', ['record' => $record->appointment_id])
                         : null)
-                    ->placeholder('Sin cita'),
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.no_appointment')),
                 TextColumn::make('resulting_consultation_id')
                     ->label(__('sigcm.fields.resulting_consultation'))
                     ->badge()
@@ -161,7 +161,7 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                     ->url(fn (FollowUpPlan $record): ?string => $record->resulting_consultation_id
                         ? MedicalConsultationResource::getUrl('view', ['record' => $record->resulting_consultation_id])
                         : null)
-                    ->placeholder('Pendiente'),
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.pending')),
             ])
             ->defaultSort('id', 'desc')
             ->headerActions([
@@ -224,10 +224,10 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                                 ]);
                             });
 
-                            Notification::make()->title('Cita de control programada')->success()->send();
+                            Notification::make()->title(__('sigcm.ui.notifications.follow_up_scheduled'))->success()->send();
                         } catch (Throwable $exception) {
                             Notification::make()
-                                ->title('No se pudo programar la cita de control')
+                                ->title(__('sigcm.ui.notifications.follow_up_schedule_failed'))
                                 ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
                                 ->danger()
                                 ->send();

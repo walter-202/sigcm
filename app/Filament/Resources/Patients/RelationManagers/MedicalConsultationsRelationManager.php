@@ -19,13 +19,19 @@ class MedicalConsultationsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $modelLabel = 'Consulta médica';
-
-    protected static ?string $pluralModelLabel = 'Consultas médicas';
-
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.consultations_tab');
+    }
+
+    public static function getModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.consultation');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.consultations');
     }
 
     public function isReadOnly(): bool
@@ -63,7 +69,7 @@ class MedicalConsultationsRelationManager extends RelationManager
                     ->label(__('sigcm.fields.episode'))
                     ->badge()
                     ->color('info')
-                    ->placeholder('Sin episodio'),
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.no_episode')),
                 TextColumn::make('diagnoses_count')
                     ->label(__('sigcm.fields.diagnoses_entries'))
                     ->counts('diagnoses')

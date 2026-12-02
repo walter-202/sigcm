@@ -24,6 +24,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -33,11 +34,16 @@ class CareEpisodesRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $title = 'Episodios de atención y planes de cuidado';
+    protected static ?string $title = null;
 
     protected static ?string $modelLabel = 'Episodio';
 
     protected static ?string $pluralModelLabel = 'Episodios';
+
+    public static function getTitle(Model $ownerRecord, string $pageClass): string
+    {
+        return (string) __('sigcm.ui.relation_managers.titles.care_episodes');
+    }
 
     public function isReadOnly(): bool
     {
@@ -85,7 +91,7 @@ class CareEpisodesRelationManager extends RelationManager
                 TextEntry::make('closed_at')
                     ->label(__('sigcm.fields.closed_at'))
                     ->dateTime()
-                    ->placeholder('En curso'),
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.in_progress')),
                 RepeatableEntry::make('conditions')
                     ->label(__('sigcm.patients.conditions_tab'))
                     ->columns(2)
@@ -93,7 +99,7 @@ class CareEpisodesRelationManager extends RelationManager
                         TextEntry::make('code')->label(__('sigcm.fields.code'))->badge(),
                         TextEntry::make('display')->label(__('sigcm.fields.display')),
                     ])
-                    ->placeholder('Sin condiciones vinculadas.')
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.no_condition'))
                     ->columnSpanFull(),
                 RepeatableEntry::make('carePlans')
                     ->label(__('sigcm.clinical.manage_care_plan'))
@@ -110,7 +116,7 @@ class CareEpisodesRelationManager extends RelationManager
                             ])
                             ->columnSpanFull(),
                     ])
-                    ->placeholder('Sin planes de cuidado registrados.')
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.no_care_plans'))
                     ->columnSpanFull(),
             ]);
     }
@@ -154,7 +160,7 @@ class CareEpisodesRelationManager extends RelationManager
                 TextColumn::make('closed_at')
                     ->label(__('sigcm.fields.closed_at'))
                     ->dateTime()
-                    ->placeholder('Activo')
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.active'))
                     ->sortable(),
             ])
             ->defaultSort('id', 'desc')
@@ -227,7 +233,7 @@ class CareEpisodesRelationManager extends RelationManager
                             }
                         });
 
-                        Notification::make()->title('Plan de cuidados registrado')->success()->send();
+                        Notification::make()->title(__('sigcm.ui.notifications.care_plan_registered'))->success()->send();
                     }),
             ]);
     }
