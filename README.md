@@ -75,6 +75,19 @@ clinica/
 └── .ai/rules/                       # Reglas de arquitectura por área (Laravel Boost)
 ```
 
+## Calidad y pruebas
+
+La suite usa **PostgreSQL 17** real (no SQLite): las pruebas leen los datos demo de `php artisan db:seed`. En CI se ejecuta contra una base desechable (`db_sigcm_test`); localmente apunta a tu propia base de pruebas con `DB_DATABASE`.
+
+```bash
+vendor/bin/pint --dirty --format agent          # estilo de código (Pint)
+vendor/bin/phpstan analyse --no-progress        # estática (Larastan nivel 5 + baseline)
+vendor/bin/pest --compact --filter=NombreTest   # pruebas (Pest 4 sobre PHPUnit)
+composer audit                                  # vulnerabilidades de dependencias
+```
+
+`tests/Arch/ArchitectureTest.php` valida las reglas de arquitectura (dominio puro, `strict_types`, enums, sin `dd`/`dump`, modelos sin Filament). El workflow `.github/workflows/ci.yml` corre Pint, Larastan, la suite completa y `composer audit` en cada PR.
+
 ## Documentación de Arquitectura de Datos
 
 - [Modelo entidad–relación v1: conceptual Peter Chen y lógico Mermaid](docs/arquitectura/modelo-entidad-relacion-v1.md).
