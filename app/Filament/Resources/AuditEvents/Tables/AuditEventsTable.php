@@ -5,6 +5,7 @@ namespace App\Filament\Resources\AuditEvents\Tables;
 use App\Filament\Pages\BitacoraAuditoriaPage;
 use App\Models\AuditEvent;
 use App\Models\User;
+use App\Support\Audit\AuditSummary;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
@@ -57,8 +58,10 @@ class AuditEventsTable
                     ->searchable(),
                 TextColumn::make('changed_fields')
                     ->label(__('sigcm.fields.summary'))
-                    ->formatStateUsing(fn (mixed $state): string => is_array($state) ? (json_encode($state, JSON_UNESCAPED_UNICODE) ?: '{}') : (string) $state)
-                    ->limit(55)
+                    ->formatStateUsing(fn (mixed $state): string => AuditSummary::inline($state))
+                    ->wrap()
+                    ->limit(120)
+                    ->listWithLineBreaks(false)
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->whereRaw('changed_fields::text ILIKE ?', ["%{$search}%"]);
                     }),
