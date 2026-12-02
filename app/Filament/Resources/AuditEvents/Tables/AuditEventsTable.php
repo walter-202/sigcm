@@ -58,10 +58,11 @@ class AuditEventsTable
                     ->searchable(),
                 TextColumn::make('changed_fields')
                     ->label(__('sigcm.fields.summary'))
-                    ->formatStateUsing(fn (mixed $state): string => AuditSummary::inline($state))
+                    // `state()` entrega un único string: con `formatStateUsing` el
+                    // arreglo del cast se recorre y se ve el JSON crudo en la celda.
+                    ->state(fn (AuditEvent $record): string => AuditSummary::inline($record->changed_fields))
                     ->wrap()
                     ->limit(120)
-                    ->listWithLineBreaks(false)
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->whereRaw('changed_fields::text ILIKE ?', ["%{$search}%"]);
                     }),

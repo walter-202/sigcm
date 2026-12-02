@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Pulido;
 
+use App\Filament\Resources\AuditEvents\Pages\ListAuditEvents;
 use App\Models\AuditEvent;
 use App\Models\User;
 use App\Support\Audit\AuditSummary;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
@@ -63,6 +65,52 @@ class ResumenAuditoriaLegibleTest extends TestCase
         $this->assertStringNotContainsString('otro-token', $texto);
         $this->assertStringNotContainsString('remember_token', $texto);
         $this->assertStringContainsString('Nombre: Anterior → Nuevo', $texto);
+    }
+
+    public function test_la_tabla_de_auditoria_muestra_el_resumen_y_no_el_json_crudo(): void
+    {
+        $connection = DB::connection('pgsql');
+        $connection->beginTransaction();
+
+        try {
+            $admin = User::query()->where('email', 'admin@sigcm.local')->firstOrFail();
+
+            $evento = AuditEvent::query()->create([
+                'actor_user_id' => $admin->id,
+                'entity_name' => 'users',
+                'entity_id' => 98,
+                'operation' => 'UPDATE',
+                'changed_fields' => [
+                    'fields' => ['name', 'password'],
+                    'previous' => ['name' => 'Nombre Anterior', 'password' => '$2y$12$hashviejo'],
+                    'new' => ['name' => 'Nombre Nuevo', 'password' => '$2y$12$hashnuevo'],
+                    'db_user' => 'sigcm_app',
+                ],
+                'occurred_at' => '2026-12-02 10:00:00-04:00',
+            ]);
+
+            $this->actingAs($admin);
+
+            $component = Livewire::test(ListAuditEvents::class)
+                ->assertOk()
+                ->assertCanSeeTableRecords([$evento]);
+
+            $component
+                ->assertSee('Nombre: Nombre Anterior → Nombre Nuevo')
+                ->assertSee('Contraseña: ••••')
+                ->assertDontSee('$2y$')
+                ->assertDontSee('0: name')
+                ->assertDontSee('&quot;fields&quot;', false);
+
+            $html = (string) $component->html();
+
+            // El nombre técnico del campo no debe aparecer como contenido de la celda.
+            $this->assertStringNotContainsString('>password<', $html);
+            $this->assertStringNotContainsString('0: name', $html);
+            $this->assertStringNotContainsString('$2y$', $html);
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     public function test_la_bitacora_renderiza_listas_legibles_y_no_json_crudo(): void
