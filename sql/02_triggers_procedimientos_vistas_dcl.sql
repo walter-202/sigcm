@@ -1461,10 +1461,9 @@ BEGIN
             CREATE ROLE rol_asistente_clinica NOLOGIN;
         END IF;
 
+        -- Sin contraseña literal y sin resetearla: el despliegue la fija aparte (ver README, "Credenciales y arranque").
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'asistente_clinica_web') THEN
-            CREATE USER asistente_clinica_web WITH PASSWORD 'ClinicaSecure2026!';
-        ELSE
-            ALTER USER asistente_clinica_web WITH PASSWORD 'ClinicaSecure2026!';
+            CREATE ROLE asistente_clinica_web LOGIN;
         END IF;
 
         EXECUTE format('GRANT CONNECT ON DATABASE %I TO rol_asistente_clinica', current_database());
