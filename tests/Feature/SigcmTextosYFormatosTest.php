@@ -11,7 +11,6 @@ use App\Models\Patient;
 use App\Models\User;
 use App\Services\SigcmDatabaseService;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Number;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -85,17 +84,21 @@ class SigcmTextosYFormatosTest extends TestCase
         }
     }
 
-    public function test_el_escritorio_muestra_las_horas_con_coma_decimal(): void
+    public function test_el_escritorio_muestra_la_carga_horaria_en_horas_y_minutos_sin_punto_decimal(): void
     {
         $admin = User::query()->where('email', 'admin@sigcm.local')->firstOrFail();
 
-        $horas = app(SigcmDatabaseService::class)->getDashboardSummary()['cursor']['horas_agenda'];
+        $horas = (float) app(SigcmDatabaseService::class)->getDashboardSummary()['cursor']['horas_agenda'];
+        $totalMinutos = (int) round($horas * 60);
+        $esperado = intdiv($totalMinutos, 60).' h'.($totalMinutos % 60 === 0 ? '' : ' '.str_pad((string) ($totalMinutos % 60), 2, '0', STR_PAD_LEFT).' min');
 
         $this->actingAs($admin)
             ->get('/admin')
             ->assertOk()
-            ->assertSee(Number::format((float) $horas, 2, locale: 'es'));
+            ->assertSee($esperado);
 
-        $this->assertStringContainsString(',', Number::format((float) $horas, 2, locale: 'es'));
+        // La tarjeta no debe volver al formato decimal con punto ni con coma.
+        $this->assertStringNotContainsString('13.75 h', $esperado);
+        $this->assertStringNotContainsString(',75', $esperado);
     }
 }
