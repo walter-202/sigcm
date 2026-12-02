@@ -232,7 +232,7 @@ return [
             'start_after_end' => 'La fecha de fin debe ser posterior a la fecha de inicio.',
             'start_in_past' => 'No se puede agendar una cita en el pasado. La fecha mínima es :date.',
             'not_a_business_day' => 'La :field cae fuera del horario de atención (:days).',
-            'outside_business_hours' => 'La :field está fuera del horario de atención (:opens a :closes).',
+            'outside_business_hours' => 'La :field está fuera del horario de atención (:ranges).',
             'patient_overlap' => 'El paciente ya tiene otra cita activa en ese horario.',
             'doctor_inactive' => 'El médico seleccionado está inactivo y no puede recibir citas.',
             'patient_inactive' => 'El paciente seleccionado está inactivo y no puede agendarse.',
