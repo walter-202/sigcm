@@ -253,11 +253,15 @@ class ConsultaFirmaMedicoTest extends TestCase
     }
 
     /**
-     * La cuenta demo `medico@sigcm.local` no viene vinculada a un perfil médico;
-     * se vincula uno existente para poder probar la regla de autoría.
+     * Devuelve el perfil médico de la cuenta, vinculándolo si aún no lo tiene.
+     * El seeder demo ya trae el vínculo; aquí se tolera una base sin sembrar.
      */
     private function doctorFor(User $user): Doctor
     {
+        if ($user->doctor !== null) {
+            return $user->doctor;
+        }
+
         $doctor = Doctor::query()->orderBy('id')->firstOrFail();
 
         $doctor->update(['user_id' => $user->id]);

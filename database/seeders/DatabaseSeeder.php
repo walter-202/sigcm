@@ -70,6 +70,9 @@ class DatabaseSeeder extends Seeder
         );
         $recepcionUser->syncRoles([$recepcionRole]);
 
+        // Sin perfil médico vinculado la cuenta demo no puede registrar ni firmar consultas.
+        $this->call(DemoMedicoVinculadoSeeder::class);
+
         if (DB::connection()->getDriverName() === 'pgsql' && Schema::hasTable('appointments')) {
             $activeAppointments = (int) DB::table('appointments')
                 ->whereIn('status', ['pending', 'confirmed', 'checked_in'])
