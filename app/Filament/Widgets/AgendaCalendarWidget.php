@@ -39,6 +39,9 @@ class AgendaCalendarWidget extends CalendarWidget
 
     protected ?string $locale = 'es';
 
+    // La agenda muestra y recibe horas en la zona de la app (America/La_Paz), sin depender del navegador.
+    protected bool $useFilamentTimezone = true;
+
     protected bool $eventClickEnabled = true;
 
     protected bool $dateClickEnabled = true;
