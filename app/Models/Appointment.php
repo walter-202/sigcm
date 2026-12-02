@@ -48,7 +48,7 @@ class Appointment extends Model
         $timezone = (string) config('app.timezone', 'America/La_Paz');
         $graceMinutes = max(0, (int) config('sigcm.appointments.expiry_grace_minutes', 120));
 
-        return CarbonImmutable::instance($this->ends_at)
+        return CarbonImmutable::instance($this->endMoment())
             ->setTimezone($timezone)
             ->addMinutes($graceMinutes);
     }
@@ -60,12 +60,44 @@ class Appointment extends Model
     {
         $moment ??= CarbonImmutable::now((string) config('app.timezone', 'America/La_Paz'));
 
-        return $this->status->isActive() && $moment->greaterThan($this->expiryThreshold());
+        return $this->currentStatus()->isActive() && $moment->greaterThan($this->expiryThreshold());
     }
 
     public function isExpired(): bool
     {
-        return $this->status === AppointmentStatus::Expired;
+        return $this->currentStatus() === AppointmentStatus::Expired;
+    }
+
+    public function currentStatus(): AppointmentStatus
+    {
+        $status = $this->getAttribute('status');
+
+        return $status instanceof AppointmentStatus ? $status : AppointmentStatus::from((string) $status);
+    }
+
+    public function startMoment(): CarbonImmutable
+    {
+        return CarbonImmutable::parse($this->getAttribute('starts_at'));
+    }
+
+    public function endMoment(): CarbonImmutable
+    {
+        return CarbonImmutable::parse($this->getAttribute('ends_at'));
+    }
+
+    public function patientIdentifier(): int
+    {
+        return (int) $this->getAttribute('patient_id');
+    }
+
+    /**
+     * Motivo de cancelación conservado en la cita.
+     */
+    public function cancellationReason(): ?string
+    {
+        $reason = $this->getAttribute('cancellation_reason');
+
+        return $reason === null ? null : (string) $reason;
     }
 
     public function patient(): BelongsTo

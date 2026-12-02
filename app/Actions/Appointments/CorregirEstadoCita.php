@@ -39,7 +39,7 @@ final class CorregirEstadoCita
             $this->service->bindActor($actorUserId);
 
             $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
-            $current = $locked->status;
+            $current = $locked->currentStatus();
 
             if (! $current->isTerminal()) {
                 throw new InvalidArgumentException(__('sigcm.schedule.errors.invalid_transition', [
@@ -58,7 +58,7 @@ final class CorregirEstadoCita
                 'status' => $targetStatus,
                 'cancellation_reason' => $targetStatus === AppointmentStatus::Cancelled
                     ? $reason
-                    : $locked->cancellation_reason,
+                    : $locked->cancellationReason(),
             ])->save();
 
             return $locked->refresh();

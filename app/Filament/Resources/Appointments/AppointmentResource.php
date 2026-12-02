@@ -224,7 +224,7 @@ class AppointmentResource extends Resource
             ->label(__('sigcm.actions.reschedule'))
             ->icon(Heroicon::OutlinedCalendarDays)
             ->color('warning')
-            ->visible(fn (Appointment $record): bool => ! $record->status->isTerminal())
+            ->visible(fn (Appointment $record): bool => ! $record->currentStatus()->isTerminal())
             ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
             ->modalHeading(__('sigcm.actions.reschedule'))
             ->modalDescription(__('sigcm.schedule.form.schedule_readonly'))

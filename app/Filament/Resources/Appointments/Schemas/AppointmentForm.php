@@ -118,7 +118,7 @@ class AppointmentForm
                         Textarea::make('cancellation_reason')
                             ->label(__('sigcm.fields.cancellation_reason'))
                             ->rows(2)
-                            ->visible(fn (mixed $record): bool => self::toAppointment($record)?->status === AppointmentStatus::Cancelled)
+                            ->visible(fn (mixed $record): bool => self::toAppointment($record)?->currentStatus() === AppointmentStatus::Cancelled)
                             ->disabled()
                             ->dehydrated(false)
                             ->columnSpanFull(),

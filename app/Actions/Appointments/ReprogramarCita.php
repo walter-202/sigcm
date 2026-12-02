@@ -39,7 +39,7 @@ final class ReprogramarCita
         $policy->assertStartIsSchedulable($start);
         $policy->assertEndsAfterStart($start, $end);
         $policy->assertEndIsSchedulable($end);
-        $policy->assertPatientHasNoOverlap((int) $appointment->patient_id, $start, $end);
+        $policy->assertPatientHasNoOverlap($appointment->patientIdentifier(), $start, $end);
 
         DB::transaction(function () use ($appointment, $actorUserId, $start, $end, $reason): void {
             $this->service->reprogramarCitaSegura(

@@ -56,7 +56,7 @@ class EditAppointment extends EditRecord
             ->label(__('sigcm.schedule.form.correct_status'))
             ->icon(Heroicon::OutlinedArrowPathRoundedSquare)
             ->color('warning')
-            ->visible(fn (Appointment $record): bool => (new AppointmentStatusPolicy)->correctionsFrom($record->status) !== [])
+            ->visible(fn (Appointment $record): bool => (new AppointmentStatusPolicy)->correctionsFrom($record->currentStatus()) !== [])
             ->modalHeading(__('sigcm.schedule.form.correct_status_heading'))
             ->modalDescription(__('sigcm.schedule.form.correct_status_desc'))
             ->fillForm(fn (): array => ['status' => null, 'reason' => null])

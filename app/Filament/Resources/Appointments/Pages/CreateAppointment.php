@@ -73,13 +73,13 @@ class CreateAppointment extends CreateRecord
         $patient = Patient::query()->find($data['patient_id'] ?? null);
         $doctor = Doctor::query()->find($data['doctor_id'] ?? null);
 
-        if ($patient === null || ! $patient->is_active) {
+        if (! $patient instanceof Patient || ! (bool) $patient->getAttribute('is_active')) {
             throw ValidationException::withMessages([
                 'data.patient_id' => __('sigcm.schedule.errors.patient_inactive'),
             ]);
         }
 
-        if ($doctor === null || ! $doctor->is_active) {
+        if (! $doctor instanceof Doctor || ! (bool) $doctor->getAttribute('is_active')) {
             throw ValidationException::withMessages([
                 'data.doctor_id' => __('sigcm.schedule.errors.doctor_inactive'),
             ]);

@@ -48,7 +48,7 @@ final class AppointmentStatusPolicy
 
     public function canTransition(Appointment $appointment, AppointmentStatus $target): bool
     {
-        return in_array($target, $this->allowedTransitionsFrom($appointment->status), true);
+        return in_array($target, $this->allowedTransitionsFrom($appointment->currentStatus()), true);
     }
 
     public function assertTransitionAllowed(Appointment $appointment, AppointmentStatus $target): void
@@ -58,7 +58,7 @@ final class AppointmentStatusPolicy
         }
 
         throw new InvalidArgumentException(__('sigcm.schedule.errors.invalid_transition', [
-            'from' => $appointment->status->getLabel(),
+            'from' => $appointment->currentStatus()->getLabel(),
             'to' => $target->getLabel(),
         ]));
     }
@@ -82,7 +82,7 @@ final class AppointmentStatusPolicy
      */
     public function correctionOptions(Appointment $appointment): array
     {
-        return collect($this->correctionsFrom($appointment->status))
+        return collect($this->correctionsFrom($appointment->currentStatus()))
             ->mapWithKeys(static fn (AppointmentStatus $status): array => [$status->value => $status->getLabel()])
             ->all();
     }

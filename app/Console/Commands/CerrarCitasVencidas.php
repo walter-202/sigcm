@@ -48,9 +48,13 @@ class CerrarCitasVencidas extends Command
         foreach ($query->pluck('id') as $appointmentId) {
             try {
                 DB::transaction(function () use ($appointmentId, $threshold): void {
-                    $appointment = Appointment::query()->lockForUpdate()->find($appointmentId);
+                    $appointment = Appointment::query()->lockForUpdate()->find((int) $appointmentId);
 
-                    if ($appointment === null || ! $appointment->status->isActive() || $appointment->ends_at->greaterThan($threshold)) {
+                    if (! $appointment instanceof Appointment) {
+                        return;
+                    }
+
+                    if (! $appointment->currentStatus()->isActive() || $appointment->endMoment()->greaterThan($threshold)) {
                         return;
                     }
 
