@@ -13,6 +13,7 @@ enum AppointmentStatus: string implements HasColor, HasLabel
     case Completed = 'completed';
     case Cancelled = 'cancelled';
     case NoShow = 'no_show';
+    case Expired = 'expired';
 
     public function getLabel(): string
     {
@@ -27,7 +28,49 @@ enum AppointmentStatus: string implements HasColor, HasLabel
             self::CheckedIn => 'primary',
             self::Completed => 'success',
             self::Cancelled => 'danger',
-            self::NoShow => 'gray',
+            self::NoShow, self::Expired => 'gray',
         };
+    }
+
+    /**
+     * Estados que ocupan la agenda y cuentan para el control de solapamiento.
+     */
+    public function isActive(): bool
+    {
+        return in_array($this, self::activeCases(), true);
+    }
+
+    /**
+     * Estados que ya no admiten cambios de flujo: solo corrección auditada.
+     */
+    public function isTerminal(): bool
+    {
+        return in_array($this, [self::Completed, self::Cancelled, self::NoShow, self::Expired], true);
+    }
+
+    /**
+     * Estados válidos al crear una cita: una cita no nace atendida ni cerrada.
+     *
+     * @return array<int, self>
+     */
+    public static function schedulableCases(): array
+    {
+        return [self::Pending, self::Confirmed];
+    }
+
+    /**
+     * @return array<int, self>
+     */
+    public static function activeCases(): array
+    {
+        return [self::Pending, self::Confirmed, self::CheckedIn];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function activeValues(): array
+    {
+        return array_map(static fn (self $status): string => $status->value, self::activeCases());
     }
 }

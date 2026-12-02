@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Appointments;
 
+use App\Actions\Appointments\CancelarCita;
+use App\Actions\Appointments\ReprogramarCita;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\Pages\CreateAppointment;
 use App\Filament\Resources\Appointments\Pages\EditAppointment;
@@ -18,6 +20,7 @@ use App\Services\SigcmDatabaseService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -27,6 +30,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
 
@@ -116,13 +120,20 @@ class AppointmentResource extends Resource
             ->icon(Heroicon::OutlinedClipboardDocumentCheck)
             ->color('primary')
             ->visible(fn (Appointment $record): bool => $record->medicalConsultation === null
-                && in_array($record->status, [
-                    AppointmentStatus::Pending,
-                    AppointmentStatus::Confirmed,
-                    AppointmentStatus::CheckedIn,
-                ], true)
+                && $record->currentStatus()->isActive()
+                && ! $record->isPastTolerance()
                 && (Auth::user()?->can('create', MedicalConsultation::class) ?? false))
             ->action(function (Appointment $record, SigcmDatabaseService $service): mixed {
+                if ($record->isPastTolerance()) {
+                    Notification::make()
+                        ->title(__('sigcm.schedule.errors.past_tolerance'))
+                        ->danger()
+                        ->persistent()
+                        ->send();
+
+                    return null;
+                }
+
                 if (in_array($record->status, [AppointmentStatus::Pending, AppointmentStatus::Confirmed], true)) {
                     try {
                         $service->registrarLlegadaCita($record, Auth::id());
@@ -161,6 +172,50 @@ class AppointmentResource extends Resource
     }
 
     /**
+     * Cancela la cita exigiendo y guardando el motivo (misma regla que la agenda).
+     */
+    public static function makeCancelAction(): Action
+    {
+        return Action::make('cancelarCita')
+            ->label(__('sigcm.actions.cancel'))
+            ->icon(Heroicon::OutlinedXCircle)
+            ->color('danger')
+            ->requiresConfirmation()
+            ->visible(fn (Appointment $record): bool => $record->currentStatus()->isActive())
+            ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
+            ->schema([
+                Textarea::make('reason')
+                    ->label(__('sigcm.fields.cancellation_reason'))
+                    ->rows(2)
+                    ->required()
+                    ->maxLength(300),
+            ])
+            ->action(function (Appointment $record, array $data, SigcmDatabaseService $service): void {
+                try {
+                    app(CancelarCita::class)->handle(
+                        appointment: $record,
+                        actorUserId: Auth::id(),
+                        reason: (string) $data['reason'],
+                    );
+
+                    Notification::make()
+                        ->title(__('sigcm.schedule.cancelled_ok'))
+                        ->success()
+                        ->send();
+                } catch (Throwable $exception) {
+                    Notification::make()
+                        ->title(__('sigcm.schedule.cancel_error'))
+                        ->body($exception instanceof InvalidArgumentException
+                            ? $exception->getMessage()
+                            : $service->formatDatabaseException($exception))
+                        ->danger()
+                        ->persistent()
+                        ->send();
+                }
+            });
+    }
+
+    /**
      * Acción compartida para reprogramar citas mediante sp_reprogramar_cita_segura.
      */
     public static function makeRescheduleAction(): Action
@@ -169,13 +224,10 @@ class AppointmentResource extends Resource
             ->label(__('sigcm.actions.reschedule'))
             ->icon(Heroicon::OutlinedCalendarDays)
             ->color('warning')
-            ->visible(fn (Appointment $record): bool => in_array($record->status, [
-                AppointmentStatus::Pending,
-                AppointmentStatus::Confirmed,
-                AppointmentStatus::CheckedIn,
-            ], true))
-            ->modalHeading('Reprogramar cita médica')
-            ->modalDescription('Actualiza el bloque horario verificando disponibilidad del médico y conservando el historial de cambios.')
+            ->visible(fn (Appointment $record): bool => ! $record->currentStatus()->isTerminal())
+            ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
+            ->modalHeading(__('sigcm.actions.reschedule'))
+            ->modalDescription(__('sigcm.schedule.form.schedule_readonly'))
             ->fillForm(fn (Appointment $record): array => [
                 'new_start' => $record->starts_at,
                 'new_end' => $record->ends_at,
@@ -197,9 +249,9 @@ class AppointmentResource extends Resource
             ])
             ->action(function (Appointment $record, array $data, SigcmDatabaseService $service): void {
                 try {
-                    $service->reprogramarCitaSegura(
-                        appointmentId: (int) $record->id,
-                        changedByUserId: Auth::id(),
+                    app(ReprogramarCita::class)->handle(
+                        appointment: $record,
+                        actorUserId: Auth::id(),
                         newStart: (string) $data['new_start'],
                         newEnd: (string) $data['new_end'],
                         reason: (string) $data['reason'],
@@ -208,6 +260,13 @@ class AppointmentResource extends Resource
                     Notification::make()
                         ->title(__('sigcm.schedule.rescheduled_ok'))
                         ->success()
+                        ->send();
+                } catch (InvalidArgumentException $exception) {
+                    Notification::make()
+                        ->title(__('sigcm.schedule.reschedule_error'))
+                        ->body($exception->getMessage())
+                        ->danger()
+                        ->persistent()
                         ->send();
                 } catch (Throwable $exception) {
                     Notification::make()
