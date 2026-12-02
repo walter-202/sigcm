@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Seguridad;
 
+use App\Console\Commands\CreateAdminCommand;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -86,7 +87,7 @@ class ProduccionSinCredencialesTest extends TestCase
 
         try {
             $demoAdmin = User::query()->where('email', 'admin@sigcm.local')->firstOrFail();
-            $lockedPassword = implode('-', ['hash', 'bloqueado', 'prueba']);
+            $lockedPassword = $this->contrasenaAleatoria();
             $demoAdmin->forceFill(['is_active' => false, 'password' => $lockedPassword])->save();
 
             $lockedHash = (string) DB::table('users')->where('email', 'admin@sigcm.local')->value('password');
@@ -139,7 +140,7 @@ class ProduccionSinCredencialesTest extends TestCase
         $connection->beginTransaction();
 
         try {
-            $plainPassword = 'prueba-'.bin2hex(random_bytes(8));
+            $plainPassword = $this->contrasenaAleatoria();
 
             $this->artisan('sigcm:create-admin', ['--email' => 'prueba@example.test', '--password' => $plainPassword])
                 ->doesntExpectOutputToContain($plainPassword)
@@ -160,7 +161,7 @@ class ProduccionSinCredencialesTest extends TestCase
         $connection->beginTransaction();
 
         try {
-            $originalPassword = 'original-'.bin2hex(random_bytes(8));
+            $originalPassword = $this->contrasenaAleatoria();
             $existing = User::factory()->create([
                 'email' => 'existente@example.test',
                 'password' => Hash::make($originalPassword),
@@ -170,7 +171,7 @@ class ProduccionSinCredencialesTest extends TestCase
 
             $this->artisan('sigcm:create-admin', [
                 '--email' => 'existente@example.test',
-                '--password' => 'otra-'.bin2hex(random_bytes(8)),
+                '--password' => $this->contrasenaAleatoria(),
             ])->assertSuccessful();
 
             $existing->refresh();
@@ -184,16 +185,28 @@ class ProduccionSinCredencialesTest extends TestCase
         }
     }
 
+    /**
+     * Valores efímeros de prueba: no son credenciales reales ni deben quedar como literales en el archivo.
+     */
+    private function contrasenaAleatoria(): string
+    {
+        return bin2hex(random_bytes(16));
+    }
+
     public function test_create_admin_rechaza_contrasena_corta_o_correo_invalido(): void
     {
         $connection = DB::connection('pgsql');
         $connection->beginTransaction();
 
         try {
-            $this->artisan('sigcm:create-admin', ['--email' => 'corta@example.test', '--password' => 'corta'])
-                ->assertFailed();
-            $this->artisan('sigcm:create-admin', ['--email' => 'no-es-correo', '--password' => 'suficientemente-larga'])
-                ->assertFailed();
+            $this->artisan('sigcm:create-admin', [
+                '--email' => 'corta@example.test',
+                '--password' => str_repeat('x', CreateAdminCommand::MIN_PASSWORD_LENGTH - 1),
+            ])->assertFailed();
+            $this->artisan('sigcm:create-admin', [
+                '--email' => 'no-es-correo',
+                '--password' => $this->contrasenaAleatoria(),
+            ])->assertFailed();
             $this->artisan('sigcm:create-admin', ['--email' => 'sin-clave@example.test', '--no-interaction' => true])
                 ->assertFailed();
 
