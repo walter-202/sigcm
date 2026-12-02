@@ -6,6 +6,7 @@ use App\Models\MedicalConsultation;
 use App\Models\User;
 use App\Services\SigcmDatabaseService;
 use Illuminate\Support\Facades\DB;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 use Throwable;
 
@@ -18,6 +19,29 @@ class SigcmDatabaseAndFilamentTest extends TestCase
         config(['database.default' => 'pgsql']);
         DB::purge('pgsql');
         DB::purge('pgsql_asistente');
+    }
+
+    /**
+     * Asegura que la cuenta 1 (médico sembrado) conserve el vínculo con el
+     * médico 1 y tenga el rol clínico, para poder verificar la autoría de la
+     * firma (#5) sin depender de cachés de Spatie entre clases de prueba.
+     */
+    private function linkMedicoToDoctorOne(): void
+    {
+        $connection = DB::connection('pgsql');
+
+        $connection->table('doctors')->where('id', 1)->update(['user_id' => 1]);
+        $connection->table('model_has_roles')->insertOrIgnore([
+            'role_id' => $connection->table('roles')->where('name', 'medico')->value('id'),
+            'model_type' => User::class,
+            'model_id' => 1,
+        ]);
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $medico = User::query()->findOrFail(1);
+        $medico->unsetRelation('roles');
+        $medico->unsetRelation('permissions');
     }
 
     public function test_scripts_sql_estan_consolidados_en_carpeta_sql(): void
@@ -73,6 +97,9 @@ class SigcmDatabaseAndFilamentTest extends TestCase
         try {
             $beforeAuditCount = (int) $connection->table('audit_events')->count();
             $beforeConsultationsCount = (int) $connection->table('medical_consultations')->count();
+
+            // #5: el actor debe ser el médico de la consulta; se le asigna el rol clínico.
+            $this->linkMedicoToDoctorOne();
 
             $service->registrarYFirmarConsultaSegura([
                 'patient_id' => 1,
@@ -357,6 +384,10 @@ class SigcmDatabaseAndFilamentTest extends TestCase
             ]);
 
             $draftModel = MedicalConsultation::query()->findOrFail($draftConsultationId);
+
+            // #5: firmar exige que el actor sea el médico tratante con rol clínico.
+            $this->linkMedicoToDoctorOne();
+
             $service->firmarConsultaExistente($draftModel, 1, 'Episodio de control desde borrador');
 
             $signedRow = $connection->table('medical_consultations')->where('id', $draftConsultationId)->first();

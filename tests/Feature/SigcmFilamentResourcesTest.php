@@ -13,8 +13,10 @@ use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
+use App\Policies\MedicalConsultationPolicy;
 use App\Services\SigcmDatabaseService;
 use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class SigcmFilamentResourcesTest extends TestCase
@@ -110,6 +112,13 @@ class SigcmFilamentResourcesTest extends TestCase
                 'doctor_id' => $doctor->id,
                 'chief_complaint' => 'Cefalea tensional de tres días de evolución',
             ]);
+
+            // #5: firmar a nombre de otro médico exige el permiso delegado explícito.
+            $admin->givePermissionTo(Permission::firstOrCreate([
+                'name' => MedicalConsultationPolicy::SIGN_ON_BEHALF_PERMISSION,
+                'guard_name' => 'web',
+            ]));
+            $admin->refresh();
 
             app(SigcmDatabaseService::class)->firmarConsultaExistente(
                 consultation: $draft,

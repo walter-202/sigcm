@@ -10,6 +10,7 @@ use App\Models\AuditEvent;
 use App\Models\CareEpisode;
 use App\Models\ClinicalDocument;
 use App\Models\DiagnosticReport;
+use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\PatientCondition;
@@ -184,7 +185,23 @@ class SigcmP0IntegrityAndAuditTest extends TestCase
 
             // Médico: atiende consultas y prescribe en borrador; no altera firmadas ni gestiona auditoría global
             $this->assertTrue($medico->can('create', MedicalConsultation::class));
-            $this->assertTrue($medico->can('update', $draftConsultation));
+
+            // #5: solo edita borradores propios; el borrador ajeno es de solo lectura.
+            $ownDoctorId = $this->linkedDoctorIdFor($medico);
+            $ownDraft = MedicalConsultation::factory()->create([
+                'patient_id' => $draftConsultation->patient_id,
+                'doctor_id' => $ownDoctorId,
+                'status' => 'draft',
+            ]);
+            $foreignDraft = MedicalConsultation::factory()->create([
+                'patient_id' => $draftConsultation->patient_id,
+                'doctor_id' => Doctor::query()->whereKeyNot($ownDoctorId)->value('id'),
+                'status' => 'draft',
+            ]);
+
+            $this->assertTrue($medico->can('update', $ownDraft));
+            $this->assertFalse($medico->can('update', $foreignDraft));
+
             $this->assertFalse($medico->can('update', $signedConsultation));
             $this->assertFalse($medico->can('delete', $signedConsultation));
             $this->assertTrue($medico->can('update', $draftPrescription));
@@ -197,5 +214,17 @@ class SigcmP0IntegrityAndAuditTest extends TestCase
         } finally {
             $connection->rollBack();
         }
+    }
+
+    /**
+     * Vincula la cuenta médica demo con el primer perfil médico disponible para
+     * poder verificar la autoría de borradores (#5).
+     */
+    private function linkedDoctorIdFor(User $medico): int
+    {
+        $doctor = Doctor::query()->orderBy('id')->firstOrFail();
+        $doctor->update(['user_id' => $medico->id]);
+
+        return (int) $doctor->id;
     }
 }

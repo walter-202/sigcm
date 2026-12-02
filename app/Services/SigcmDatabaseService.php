@@ -9,6 +9,8 @@ use App\Models\DiagnosticReport;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\Prescription;
+use App\Models\User;
+use App\Policies\MedicalConsultationPolicy;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -207,6 +209,8 @@ class SigcmDatabaseService
         $appointmentId = filled($data['appointment_id'] ?? null) ? (int) $data['appointment_id'] : null;
         $careEpisodeId = filled($data['care_episode_id'] ?? null) ? (int) $data['care_episode_id'] : null;
 
+        $this->assertActorCanRegisterForDoctor((int) $data['doctor_id'], $actorUserId);
+
         $this->primaryConnection()->statement(
             'CALL sp_registrar_y_firmar_consulta_segura(
                 CAST(? AS BIGINT),
@@ -254,6 +258,8 @@ class SigcmDatabaseService
             throw new InvalidArgumentException('El motivo de consulta es obligatorio antes de firmar.');
         }
 
+        $this->assertActorCanSign($consultation, $actorUserId);
+
         $this->primaryConnection()->statement(
             'CALL sp_firmar_consulta_existente(
                 CAST(? AS BIGINT),
@@ -267,6 +273,59 @@ class SigcmDatabaseService
                 $careEpisodeId,
                 filled(trim($episodeTitle)) ? trim($episodeTitle) : 'Episodio clínico ambulatorio',
             ]
+        );
+    }
+
+    /**
+     * Verifica en PHP la misma regla que aplica `sp_firmar_consulta_existente`
+     * en la base de datos: solo el médico de la consulta (o un super_admin con
+     * el permiso de firma a nombre de otro) puede firmarla.
+     */
+    public function assertActorCanSign(MedicalConsultation $consultation, ?int $actorUserId): void
+    {
+        if ($actorUserId === null) {
+            throw new InvalidArgumentException('Se requiere un usuario firmante para firmar la consulta.');
+        }
+
+        $actor = User::query()->find($actorUserId);
+
+        if ($actor === null) {
+            throw new InvalidArgumentException('El usuario firmante no existe.');
+        }
+
+        if (! MedicalConsultationPolicy::allowsSign($actor, $consultation)) {
+            throw new InvalidArgumentException(
+                "El usuario no está autorizado para firmar la consulta #{$consultation->id}: solo puede firmarla el médico tratante."
+            );
+        }
+    }
+
+    /**
+     * Impide que una cuenta registre y firme una consulta a nombre de un médico
+     * distinto al suyo, salvo el super_admin con permiso de firma delegada.
+     */
+    public function assertActorCanRegisterForDoctor(int $doctorId, ?int $actorUserId): void
+    {
+        if ($actorUserId === null) {
+            throw new InvalidArgumentException('Se requiere un usuario firmante para registrar y firmar la consulta.');
+        }
+
+        $actor = User::query()->find($actorUserId);
+
+        if ($actor === null) {
+            throw new InvalidArgumentException('El usuario firmante no existe.');
+        }
+
+        if (MedicalConsultationPolicy::doctorIdFor($actor) === $doctorId) {
+            return;
+        }
+
+        if (MedicalConsultationPolicy::hasSignOnBehalfPermission($actor)) {
+            return;
+        }
+
+        throw new InvalidArgumentException(
+            'El usuario no está autorizado para registrar y firmar una consulta a nombre de otro médico.'
         );
     }
 
