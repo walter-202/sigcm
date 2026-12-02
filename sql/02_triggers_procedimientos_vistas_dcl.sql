@@ -804,6 +804,167 @@ AFTER INSERT OR UPDATE ON patient_conditions
 FOR EACH ROW
 EXECUTE FUNCTION fn_auditoria_condiciones();
 
+-- 2.8 Auditoría extendida: clínica habitual, seguridad y RBAC (issue #8)
+-- Este bloque lo aplica también database/migrations/2026_12_02_185149_add_triggers_auditoria_clinica_y_seguridad.php
+-- sobre bases ya instaladas; mantener los marcadores auditoria-extendida si se edita.
+-- >>> auditoria-extendida
+CREATE OR REPLACE FUNCTION fn_auditoria_columnas_permitidas(p_tabla TEXT)
+RETURNS TEXT[]
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT CASE p_tabla
+        WHEN 'patient_medications' THEN ARRAY['patient_id', 'status', 'source']
+        WHEN 'clinical_orders' THEN ARRAY['consultation_id', 'order_type', 'status', 'priority']
+        WHEN 'referrals' THEN ARRAY['consultation_id', 'status']
+        WHEN 'follow_up_plans' THEN ARRAY['originating_consultation_id', 'episode_id', 'appointment_id', 'status']
+        WHEN 'care_plans' THEN ARRAY['episode_id', 'status']
+        WHEN 'care_plan_activities' THEN ARRAY['care_plan_id', 'status']
+        WHEN 'clinical_observations' THEN ARRAY['consultation_id', 'code', 'unit_code']
+        WHEN 'consultation_diagnoses' THEN ARRAY['consultation_id', 'patient_condition_id', 'certainty', 'is_primary']
+        WHEN 'users' THEN ARRAY['name', 'email', 'is_active', 'email_verified_at']
+        WHEN 'doctors' THEN ARRAY['user_id', 'professional_license', 'is_active']
+        WHEN 'roles' THEN ARRAY['name']
+        WHEN 'role_has_permissions' THEN ARRAY['role_id', 'permission_id']
+        WHEN 'model_has_roles' THEN ARRAY['role_id', 'model_type', 'model_id']
+        WHEN 'model_has_permissions' THEN ARRAY['permission_id', 'model_type', 'model_id']
+        ELSE ARRAY[]::TEXT[]
+    END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_auditoria_campos_cambiados(p_previo JSONB, p_nuevo JSONB)
+RETURNS TEXT[]
+LANGUAGE sql
+IMMUTABLE
+AS $$
+    SELECT COALESCE(array_agg(clave ORDER BY clave), ARRAY[]::TEXT[])
+    FROM jsonb_each(p_nuevo) AS nuevo(clave, valor)
+    WHERE clave NOT IN ('id', 'created_at', 'updated_at', 'remember_token')
+      AND (p_previo -> clave) IS DISTINCT FROM nuevo.valor;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_auditoria_valores(p_fila JSONB, p_columnas TEXT[])
+RETURNS JSONB
+LANGUAGE sql
+IMMUTABLE
+AS $$
+    SELECT COALESCE(jsonb_object_agg(columna, p_fila -> columna), '{}'::JSONB)
+    FROM unnest(p_columnas) AS columna
+    WHERE p_fila ? columna;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_auditoria_registro_generico()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_actor_user_id BIGINT;
+    v_fila JSONB;
+    v_previa JSONB;
+    v_operacion VARCHAR(12);
+    v_cambiados TEXT[];
+    v_columnas TEXT[];
+    v_entity_id BIGINT;
+BEGIN
+    v_actor_user_id := NULLIF(current_setting('app.current_user_id', true), '')::BIGINT;
+
+    -- La configuración de sesión puede quedar obsoleta (por ejemplo, tras un
+    -- rollback en pruebas); sin actor válido se registra como cambio del sistema.
+    IF v_actor_user_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = v_actor_user_id) THEN
+        v_actor_user_id := NULL;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        v_fila := NULL;
+        v_previa := to_jsonb(OLD);
+        v_operacion := 'DELETE';
+    ELSE
+        v_fila := to_jsonb(NEW);
+        v_previa := CASE WHEN TG_OP = 'UPDATE' THEN to_jsonb(OLD) ELSE NULL END;
+        v_operacion := TG_OP;
+    END IF;
+
+    v_columnas := fn_auditoria_columnas_permitidas(TG_TABLE_NAME);
+
+    IF v_operacion = 'UPDATE' THEN
+        v_cambiados := fn_auditoria_campos_cambiados(v_previa, v_fila);
+
+        IF COALESCE(array_length(v_cambiados, 1), 0) = 0 THEN
+            RETURN NEW;
+        END IF;
+    ELSE
+        v_cambiados := ARRAY(
+            SELECT columna
+            FROM unnest(v_columnas) AS columna
+            WHERE COALESCE(v_fila, v_previa) ? columna
+        );
+    END IF;
+
+    -- Si el propio usuario borra su cuenta, el actor desaparece con la fila y la
+    -- FK de audit_events lo impediría: el evento queda como cambio del sistema.
+    IF TG_TABLE_NAME = 'users' AND v_operacion = 'DELETE' AND v_actor_user_id = (v_previa ->> 'id')::BIGINT THEN
+        v_actor_user_id := NULL;
+    END IF;
+
+    v_entity_id := COALESCE(
+        (v_fila ->> 'id')::BIGINT,
+        (v_fila ->> 'model_id')::BIGINT,
+        (v_fila ->> 'role_id')::BIGINT,
+        (v_previa ->> 'id')::BIGINT,
+        (v_previa ->> 'model_id')::BIGINT,
+        (v_previa ->> 'role_id')::BIGINT,
+        0
+    );
+
+    INSERT INTO audit_events (actor_user_id, entity_name, entity_id, operation, changed_fields, occurred_at)
+    VALUES (
+        v_actor_user_id,
+        TG_TABLE_NAME,
+        v_entity_id,
+        v_operacion,
+        jsonb_build_object(
+            'fields', to_jsonb(v_cambiados),
+            'previous', fn_auditoria_valores(v_previa, v_columnas),
+            'new', fn_auditoria_valores(v_fila, v_columnas),
+            'db_user', CURRENT_USER
+        ),
+        CURRENT_TIMESTAMP
+    );
+
+    RETURN COALESCE(NEW, OLD);
+END;
+$$;
+
+-- La base se instala desde este script antes de que existan las tablas de
+-- Spatie Permission, así que cada trigger solo se crea si la tabla existe.
+DO $$
+DECLARE
+    v_tabla TEXT;
+BEGIN
+    FOREACH v_tabla IN ARRAY ARRAY[
+        'patient_medications', 'clinical_orders', 'referrals', 'follow_up_plans',
+        'care_plans', 'care_plan_activities', 'clinical_observations',
+        'consultation_diagnoses', 'users', 'doctors', 'roles',
+        'role_has_permissions', 'model_has_roles', 'model_has_permissions'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', v_tabla)) IS NULL THEN
+            CONTINUE;
+        END IF;
+
+        EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I', 'trg_auditoria_' || v_tabla, v_tabla);
+        EXECUTE format(
+            'CREATE TRIGGER %I AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION fn_auditoria_registro_generico()',
+            'trg_auditoria_' || v_tabla,
+            v_tabla
+        );
+    END LOOP;
+END
+$$;
+
+-- <<< auditoria-extendida
+
 -- 3. PROCEDIMIENTOS ALMACENADOS TRANSACCIONALES Y CURSOR (PL/pgSQL)
 
 -- 3.1 Registro atómico y firma de nueva consulta + apertura/vínculo de historia y episodio
