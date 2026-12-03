@@ -62,6 +62,9 @@ return [
         'test_ok' => 'Conexión correcta',
         'test_failed' => 'La prueba de conexión falló',
         'test_error' => 'No se pudo probar la conexión.',
+        'invalid_site' => 'La sede seleccionada no es válida o no está a tu cargo.',
+        'invalid_driver' => 'El banco seleccionado no es válido.',
+        'invalid_environment' => 'El ambiente seleccionado no es válido.',
     ],
 
     'audit' => [

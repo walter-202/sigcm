@@ -115,20 +115,6 @@
                     {{ __('cobros-filament::credentials.actions.test') }}
                 </x-filament::button>
             @endif
-
-            @if ($canDelete && $credential !== null)
-                <x-filament::button
-                    type="button"
-                    color="danger"
-                    icon="heroicon-o-trash"
-                    wire:click="delete"
-                    wire:confirm="{{ __('cobros-filament::credentials.confirm_delete') }}"
-                    wire:loading.attr="disabled"
-                    wire:target="delete"
-                >
-                    {{ __('cobros-filament::credentials.actions.delete') }}
-                </x-filament::button>
-            @endif
         </div>
     </form>
 </x-filament-panels::page>

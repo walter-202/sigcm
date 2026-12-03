@@ -27,6 +27,7 @@ use Walter\Cobros\Filament\CobrosPlugin;
 use Walter\Cobros\Filament\Support\CredentialPresenter;
 use Walter\Cobros\Filament\Support\CredentialRepository;
 use Walter\Cobros\Filament\Support\Permissions;
+use Walter\Cobros\Filament\Support\QrChargeAvailability;
 use Walter\Cobros\Filament\Support\SiteContext;
 use Walter\Cobros\Models\Credential;
 use Walter\Cobros\Support\GatewayThrottle;
@@ -221,11 +222,7 @@ class CobrosCredentials extends Page
     {
         abort_unless(Permissions::updateCredentials(Auth::user()), 403);
 
-        if ($this->siteId === null) {
-            $this->notifyError(__('cobros-filament::credentials.messages.site_required'));
-
-            return;
-        }
+        $this->assertValidSelection();
 
         $schema = CredentialPresenter::schema($this->driver);
         $existing = $this->resolveCredential();
@@ -323,12 +320,7 @@ class CobrosCredentials extends Page
         $this->testMessage = null;
         $this->testOk = null;
 
-        if ($this->siteId === null) {
-            $this->testOk = false;
-            $this->testMessage = (string) __('cobros-filament::credentials.messages.site_required');
-
-            return;
-        }
+        $this->assertValidSelection();
 
         $gateway = $this->gateway();
 
@@ -404,32 +396,47 @@ class CobrosCredentials extends Page
                 ->icon(Heroicon::OutlinedArrowLeft)
                 ->color('gray')
                 ->url(fn (): string => ChargeResource::getUrl('index')),
+            $this->deleteAction(),
         ];
     }
 
     /**
-     * Confirmación de borrado: la vista la monta con `wire:confirm`.
+     * Eliminar es una acción de Filament con confirmación **validada en el
+     * servidor** (S2): invocarla por Livewire sin pasar por el modal no borra
+     * nada.
      */
-    public function delete(): void
+    public function deleteAction(): Action
     {
-        abort_unless(Permissions::deleteCredentials(Auth::user()), 403);
+        return Action::make('deleteCredential')
+            ->label(__('cobros-filament::credentials.actions.delete'))
+            ->icon(Heroicon::OutlinedTrash)
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading(__('cobros-filament::credentials.actions.delete'))
+            ->modalDescription(__('cobros-filament::credentials.confirm_delete'))
+            ->modalSubmitActionLabel(__('cobros-filament::credentials.actions.delete'))
+            ->visible(fn (): bool => Permissions::deleteCredentials(Auth::user()) && $this->resolveCredential() instanceof Credential)
+            ->authorize(fn (): bool => Permissions::deleteCredentials(Auth::user()))
+            ->action(function (): void {
+                $this->assertValidSelection();
 
-        $credential = $this->resolveCredential();
+                $credential = $this->resolveCredential();
 
-        if (! $credential instanceof Credential) {
-            $this->notifyError(__('cobros-filament::credentials.messages.no_credential'));
+                if (! $credential instanceof Credential) {
+                    $this->notifyError(__('cobros-filament::credentials.messages.no_credential'));
 
-            return;
-        }
+                    return;
+                }
 
-        app(CredentialRepository::class)->delete($credential);
+                app(CredentialRepository::class)->delete($credential);
 
-        $this->loadCredential();
+                $this->loadCredential();
 
-        Notification::make()
-            ->title(__('cobros-filament::credentials.messages.deleted'))
-            ->success()
-            ->send();
+                Notification::make()
+                    ->title(__('cobros-filament::credentials.messages.deleted'))
+                    ->success()
+                    ->send();
+            });
     }
 
     private function resolveCredential(): ?Credential
@@ -455,15 +462,47 @@ class CobrosCredentials extends Page
      */
     private function driverOptions(): array
     {
+        $drivers = (array) config('cobros-filament.drivers', ['baneco' => null, 'fake' => null]);
+
         $options = [];
 
-        foreach ((array) config('cobros-filament.drivers', ['baneco' => null, 'fake' => null]) as $driver => $label) {
+        foreach ($drivers as $driver => $label) {
+            // El banco falso no se ofrece fuera de local/testing (S3): evita
+            // ofrecer un cobro que marcaría pagos sin dinero real.
+            if ($driver === 'fake' && ! QrChargeAvailability::fakeDriverAllowed()) {
+                continue;
+            }
+
             $options[(string) $driver] = is_string($label)
                 ? $label
                 : (string) __('cobros-filament::credentials.drivers.'.$driver);
         }
 
         return $options;
+    }
+
+    /**
+     * Valida sede, banco y ambiente antes de cualquier lectura o escritura (S1).
+     *
+     * Los tres son propiedades públicas de Livewire y el navegador puede
+     * enviarlas alteradas; no se confía en ellas.
+     */
+    private function assertValidSelection(): void
+    {
+        $siteOptions = app(SiteContext::class)->options();
+        $environment = $this->environment;
+
+        if ($this->siteId === null || ! array_key_exists($this->siteId, $siteOptions)) {
+            abort(422, (string) __('cobros-filament::credentials.messages.invalid_site'));
+        }
+
+        if (! array_key_exists($this->driver, $this->driverOptions())) {
+            abort(422, (string) __('cobros-filament::credentials.messages.invalid_driver'));
+        }
+
+        if (! in_array($environment, ['production', 'sandbox'], true)) {
+            abort(422, (string) __('cobros-filament::credentials.messages.invalid_environment'));
+        }
     }
 
     private function updatedByName(?Credential $credential): ?string

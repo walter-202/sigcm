@@ -58,14 +58,15 @@
             >
                 {{ __('cobros-filament::qr.regenerate') }}
             </x-filament::button>
+        @endif
 
+        @if ($canVoid)
             <x-filament::button
                 color="danger"
                 icon="heroicon-o-x-circle"
-                wire:click="voidPayment"
-                wire:confirm="{{ __('cobros-filament::qr.confirm_void') }}"
+                wire:click="confirmVoid"
                 wire:loading.attr="disabled"
-                wire:target="voidPayment"
+                wire:target="confirmVoid"
             >
                 {{ __('cobros-filament::qr.void') }}
             </x-filament::button>

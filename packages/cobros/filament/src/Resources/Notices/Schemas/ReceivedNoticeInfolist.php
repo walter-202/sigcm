@@ -8,6 +8,7 @@ use Filament\Infolists\Components\KeyValueEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Str;
 use Walter\Cobros\Enums\WebhookVerdict;
 use Walter\Cobros\Filament\Support\SiteContext;
 use Walter\Cobros\Models\WebhookCall;
@@ -53,7 +54,7 @@ class ReceivedNoticeInfolist
                             ->placeholder(__('cobros-filament::notices.pending')),
                         TextEntry::make('error')
                             ->label(__('cobros-filament::notices.fields.error'))
-                            ->placeholder('—')
+                            ->state(fn (WebhookCall $record): string => self::sanitizedError($record))
                             ->columnSpanFull(),
                     ]),
 
@@ -69,7 +70,48 @@ class ReceivedNoticeInfolist
     }
 
     /**
-     * Payload tal como lo guardó el núcleo: ya viene redactado.
+     * Claves del aviso que la UI puede pintar.
+     *
+     * El núcleo redacta con una lista negra; aquí se aplica una **lista blanca**
+     * para no depender de que esa lista negra conozca todos los nombres que usa
+     * cada banco (`payerName`, `documentNumber`, `email`, `phone`, cuenta…).
+     *
+     * @var list<string>
+     */
+    public const array VISIBLE_KEYS = [
+        'qrId',
+        'qr_id',
+        'transactionId',
+        'transaction_id',
+        'amount',
+        'currency',
+        'status',
+        'statusQrCode',
+        'status_qr_code',
+        'responseCode',
+        'response_code',
+        'reference',
+        'payment',
+    ];
+
+    /**
+     * Claves visibles dentro de `payment[]` (mismas que arriba, sin anidar).
+     *
+     * @var list<string>
+     */
+    public const array VISIBLE_PAYMENT_KEYS = [
+        'amount',
+        'currency',
+        'status',
+        'transactionId',
+        'transaction_id',
+        'reference',
+        'paymentDate',
+        'payment_date',
+    ];
+
+    /**
+     * Payload filtrado por lista blanca, ya como texto para la vista.
      *
      * @return array<string, string>
      */
@@ -78,10 +120,44 @@ class ReceivedNoticeInfolist
         /** @var array<string, mixed> $payload */
         $payload = (array) $record->getAttribute('payload_redacted');
 
-        return collect($payload)
-            ->map(fn (mixed $value, string $key): string => is_scalar($value) || $value === null
+        $visible = array_intersect_key($payload, array_flip(self::VISIBLE_KEYS));
+
+        $clean = [];
+
+        foreach ($visible as $key => $value) {
+            if ($key === 'payment' && is_array($value)) {
+                $clean['payment'] = (string) json_encode(
+                    array_intersect_key($value, array_flip(self::VISIBLE_PAYMENT_KEYS)),
+                    JSON_UNESCAPED_UNICODE,
+                );
+
+                continue;
+            }
+
+            $clean[$key] = is_scalar($value) || $value === null
                 ? (string) ($value ?? '—')
-                : (json_encode($value, JSON_UNESCAPED_UNICODE) ?: '—'))
-            ->all();
+                : (json_encode($value, JSON_UNESCAPED_UNICODE) ?: '—');
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Error del aviso, saneado y truncado: nunca se pinta la respuesta cruda del
+     * banco ni una traza con credenciales.
+     */
+    private static function sanitizedError(WebhookCall $record): string
+    {
+        $error = (string) ($record->getAttribute('error') ?? '');
+
+        if (trim($error) === '') {
+            return '—';
+        }
+
+        $clean = Str::of($error)
+            ->replaceMatches('/(password|secret|token|authorization|api[_-]?key)\s*[:=]\s*\S+/i', '$1: [redacted]')
+            ->toString();
+
+        return Str::limit($clean, 200);
     }
 }

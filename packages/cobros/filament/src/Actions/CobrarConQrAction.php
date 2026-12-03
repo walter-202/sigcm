@@ -10,6 +10,7 @@ use Filament\Schemas\Components\Livewire;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
+use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Exceptions\ChargeNotPayable;
 use Walter\Cobros\Filament\Livewire\QrChargePanel;
 use Walter\Cobros\Filament\Support\Permissions;
@@ -21,12 +22,15 @@ use Walter\Cobros\Support\ChargeFlow;
 /**
  * Acción «Cobrar con QR», reutilizable desde cualquier pantalla de cobro.
  *
- * El contenido del modal es el componente Livewire {@see QrChargePanel}, que:
- * - muestra el QR y el monto del pago local;
- * - sondea (`wire:poll.3s`) el **estado local** del pago, nunca al banco;
- * - se cierra solo y avisa con un toast cuando el pago pasa a completado;
- * - «Regenerar» anula el QR viejo con anulación estricta y no crea otro si el
- *   banco no confirma la anulación.
+ * Reglas (SIG-COB-50, ronda 1):
+ * - **Sin efectos al evaluar el esquema**: el pago se crea o reutiliza una sola
+ *   vez al montar la acción (`mountUsing`), y el `paymentId` queda en los
+ *   argumentos de la acción montada. Re-renderizar el padre (por ejemplo, al
+ *   completarse el pago) ya no puede crear un segundo QR.
+ * - `start()` solo corre con `QrChargeAvailability` OK (cobro abierto con saldo,
+ *   credencial activa, driver QR real): nunca sobre un cobro pagado.
+ * - El contenido del modal es {@see QrChargePanel}, que sondea el **estado
+ *   local** del pago y avisa una sola vez al completarse.
  */
 class CobrarConQrAction extends Action
 {
@@ -47,8 +51,18 @@ class CobrarConQrAction extends Action
             ->modalCancelActionLabel(__('cobros-filament::qr.close'))
             ->visible(fn (Charge $record): bool => self::isVisibleFor($record))
             ->authorize(fn (Charge $record): bool => self::isVisibleFor($record))
-            // No hay formulario que enviar: todo el contenido es el panel QR.
-            ->schema(fn (Charge $record): array => $this->modalSchema($record))
+            ->mountUsing(function (Charge $record, Action $action): void {
+                // Único punto con efectos: al abrir el modal se reutiliza el pago
+                // pendiente o se crea uno. El resultado queda en los argumentos,
+                // así que `schema()` solo lee.
+                $payment = $this->pendingPayment($record) ?? $this->start($record);
+
+                $action->arguments([
+                    ...$action->getArguments(),
+                    'paymentId' => $payment instanceof Payment ? (int) $payment->getKey() : null,
+                ]);
+            })
+            ->schema(fn (Charge $record, Action $action): array => $this->modalSchema($action))
             ->action(fn (): null => null)
             ->extraAttributes(['class' => 'cobros-qr-action']);
     }
@@ -86,44 +100,56 @@ class CobrarConQrAction extends Action
         return null;
     }
 
+    /**
+     * @throws ChargeNotPayable
+     */
     public function startOrFail(Charge $record): Payment
     {
+        $availability = QrChargeAvailability::for($record);
+
+        if (! $availability->isAvailable()) {
+            throw ChargeNotPayable::because((string) $availability->reason());
+        }
+
         return app(ChargeFlow::class)->startQr(
             charge: $record,
-            driver: QrChargeAvailability::for($record)->driver(),
+            driver: $availability->driver(),
         );
     }
 
     /**
-     * Esquema del modal: el cobro puede tener ya un pago QR pendiente; si no,
-     * se crea al abrirlo.
+     * Esquema del modal: solo lectura de los argumentos de la acción montada.
      *
      * @return array<int, Livewire>
      */
-    protected function modalSchema(Charge $record): array
+    protected function modalSchema(Action $action): array
     {
-        $payment = $this->pendingPayment($record) ?? $this->start($record);
+        $paymentId = $action->getArguments()['paymentId'] ?? null;
 
-        if (! $payment instanceof Payment) {
-            // Sin pago no hay panel: se muestra la notificación de error que ya
-            // emitió `start()`.
+        if (! is_int($paymentId)) {
             return [];
         }
 
         return [
-            Livewire::make(QrChargePanel::class, ['paymentId' => (int) $payment->getKey()])
-                ->key('cobros-qr-panel-'.$payment->getKey()),
+            Livewire::make(QrChargePanel::class, ['paymentId' => $paymentId])
+                ->key('cobros-qr-panel-'.$paymentId),
         ];
     }
 
     /**
      * Último pago QR no cerrado del cobro (se reutiliza al reabrir el modal).
+     *
+     * Nunca devuelve un pago `completed`/`cancelled`: en ese caso hay que crear
+     * uno nuevo solo si el cobro sigue pagable (lo decide `start()`).
      */
     public function pendingPayment(Charge $record): ?Payment
     {
         $payment = $record->payments()
             ->where('method', 'qr')
-            ->whereIn('status', ['processing', 'requires_review'])
+            ->whereIn('status', [
+                PaymentStatus::Processing->value,
+                PaymentStatus::RequiresReview->value,
+            ])
             ->orderByDesc('id')
             ->first();
 

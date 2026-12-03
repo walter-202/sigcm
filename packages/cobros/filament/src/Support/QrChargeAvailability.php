@@ -72,21 +72,50 @@ final class QrChargeAvailability
         return $this->driverName;
     }
 
+    /**
+     * ¿El driver `fake` está permitido en este entorno?
+     *
+     * El banco falso cobra de inmediato y sin dinero real: en producción no debe
+     * ofrecerse ni aceptarse aunque exista una credencial `fake` guardada. Se
+     * puede habilitar explícitamente con `COBROS_FAKE_ENABLED=true`.
+     */
+    public static function fakeDriverAllowed(): bool
+    {
+        if ((bool) config('cobros-filament.allow_fake', false)) {
+            return true;
+        }
+
+        return app()->environment(['local', 'testing']);
+    }
+
     private static function activeQrCredential(int $siteId): ?Credential
     {
         $configured = config('cobros-filament.qr_driver');
 
-        return Credential::query()
+        $credentials = Credential::query()
             ->withoutGlobalScope('cobros_tenant')
             ->where((string) config('cobros.tenant.column', 'site_id'), $siteId)
             ->where('is_active', true)
             ->when(filled($configured), fn ($query) => $query->where('driver', $configured))
+            ->when(! self::fakeDriverAllowed(), fn ($query) => $query->where('driver', '!=', 'fake'))
             ->orderByRaw("case when driver = 'baneco' then 0 else 1 end")
-            ->first();
+            ->get();
+
+        foreach ($credentials as $credential) {
+            if ($credential instanceof Credential) {
+                return $credential;
+            }
+        }
+
+        return null;
     }
 
     private static function driverSupportsQr(string $driver): bool
     {
+        if ($driver === 'fake' && ! self::fakeDriverAllowed()) {
+            return false;
+        }
+
         try {
             $gateway = Cobros::driver($driver);
         } catch (\Throwable) {

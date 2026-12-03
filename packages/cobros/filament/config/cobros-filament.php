@@ -55,5 +55,18 @@ return [
 
     'qr_driver' => env('COBROS_QR_DRIVER'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Driver «fake»
+    |--------------------------------------------------------------------------
+    |
+    | El banco falso cobra al instante y sin dinero real. Solo se ofrece en
+    | `local`/`testing`; en cualquier otro entorno se ignora aunque exista una
+    | credencial `fake`, salvo que se habilite aquí de forma explícita.
+    |
+    */
+
+    'allow_fake' => (bool) env('COBROS_FAKE_ENABLED', false),
+
     'qr_poll_seconds' => (int) env('COBROS_QR_POLL_SECONDS', 3),
 ];

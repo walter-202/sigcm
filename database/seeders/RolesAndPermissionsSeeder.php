@@ -49,6 +49,10 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:Payment', 'View:Payment', 'Create:Payment', 'Update:Payment', 'Verify:Payment', 'Delete:Payment',
         'ViewAny:CashSession', 'View:CashSession', 'Create:CashSession', 'Update:CashSession', 'Delete:CashSession',
         'ViewAny:CobrosReport', 'View:CobrosReport',
+        // Pantallas del paquete de cobros (SIG-COB-50). Credenciales: solo
+        // administración. Avisos: lectura para quien opera la sede.
+        'ViewAny:CobrosCredential', 'Update:CobrosCredential', 'Delete:CobrosCredential', 'Test:CobrosCredential',
+        'ViewAny:CobrosNotice', 'View:CobrosNotice',
         // Modelos clínicos y de agenda con Policy propia (#57).
         'ViewAny:PatientAllergy', 'View:PatientAllergy', 'Create:PatientAllergy', 'Update:PatientAllergy',
         'ViewAny:PatientCondition', 'View:PatientCondition', 'Create:PatientCondition', 'Update:PatientCondition',
@@ -113,6 +117,9 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:Charge', 'View:Charge', 'Create:Charge', 'Update:Charge',
         'ViewAny:Payment', 'View:Payment', 'Create:Payment', 'Update:Payment',
         'ViewAny:CashSession', 'View:CashSession', 'Create:CashSession', 'Update:CashSession',
+        // Avisos de pago recibidos: solo lectura, filtrados por sede. No incluye
+        // credenciales (administración de secretos).
+        'ViewAny:CobrosNotice', 'View:CobrosNotice',
     ];
 
     public function run(): void
