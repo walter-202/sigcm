@@ -34,6 +34,18 @@ final class AuditExportRecorder
             return;
         }
 
+        // Idempotente: `completed_at` puede tocarse más de una vez y el evento
+        // debe quedar registrado una sola vez por export.
+        $alreadyRegistered = AuditEvent::query()
+            ->where('entity_name', self::EXPORTED_ENTITY)
+            ->where('entity_id', $export->getKey())
+            ->where('operation', self::OPERATION)
+            ->exists();
+
+        if ($alreadyRegistered) {
+            return;
+        }
+
         AuditEvent::query()->create([
             'actor_user_id' => $actorUserId,
             'entity_name' => self::EXPORTED_ENTITY,

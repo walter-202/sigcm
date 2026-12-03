@@ -30,11 +30,15 @@ class AdminPanelProvider extends PanelProvider
 {
     public function boot(): void
     {
-        // Cada export de la bitácora deja su evento EXPORT en audit_events.
-        // Aquí y no en register(): el despachador de eventos de Eloquent se
-        // enlaza cuando arrancan los proveedores de base de datos.
-        Export::created(function (Export $export): void {
-            AuditExportRecorder::register($export);
+        // La exportación de la bitácora queda registrada en audit_events cuando el
+        // export se completa, no cuando se crea: si se registra en `created`, el
+        // evento nuevo entra en la tabla antes de que el job lea los datos y, con
+        // el recorte a `total_rows`, desplaza al evento más antiguo del archivo
+        // (el CSV de N eventos perdía el id 1).
+        Export::updated(function (Export $export): void {
+            if ($export->wasChanged('completed_at') && $export->completed_at !== null) {
+                AuditExportRecorder::register($export);
+            }
         });
     }
 

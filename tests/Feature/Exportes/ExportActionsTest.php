@@ -17,6 +17,7 @@ use Filament\Actions\Exports\ExportDispatcher;
 use Filament\Actions\Exports\Models\Export;
 use Filament\Actions\Testing\ExportFake;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -71,7 +72,7 @@ class ExportActionsTest extends TestCase
         $this->assertSame(PatientExporter::class, Export::query()->firstOrFail()->exporter);
     }
 
-    public function test_la_exportacion_de_la_bitacora_registra_un_evento_export(): void
+    public function test_la_exportacion_de_la_bitacora_registra_un_evento_export_al_completarse(): void
     {
         $this->actingAsEmail('admin@sigcm.local');
 
@@ -94,6 +95,13 @@ class ExportActionsTest extends TestCase
         $export = Export::query()->latest('id')->firstOrFail();
 
         $this->assertSame(AuditEventExporter::class, $export->exporter);
+
+        // Al despachar todavía no hay evento: el registro ocurre al completarse.
+        $this->assertSame($eventsBefore, AuditEvent::query()->count());
+
+        $export->completed_at = now();
+        $export->save();
+
         $this->assertSame($eventsBefore + 1, AuditEvent::query()->count());
 
         $event = AuditEvent::query()->latest('id')->firstOrFail();
@@ -104,7 +112,73 @@ class ExportActionsTest extends TestCase
         $this->assertSame($export->total_rows, $event->changed_fields['row_count']);
         $this->assertSame('audit_events', $event->changed_fields['exported_entity']);
 
+        // Guardar de nuevo sin cambiar `completed_at` no duplica el evento.
+        $export->successful_rows = $export->total_rows;
+        $export->save();
+
+        $this->assertSame($eventsBefore + 1, AuditEvent::query()->count());
+
         $fake->assertDispatched(AuditEventExporter::class);
+    }
+
+    public function test_el_export_de_la_bitacora_no_desplaza_el_evento_mas_antiguo_y_registra_un_solo_export(): void
+    {
+        $admin = $this->actingAsEmail('admin@sigcm.local');
+
+        $connection = DB::connection('pgsql');
+        $connection->beginTransaction();
+
+        try {
+            $existing = AuditEvent::query()->count();
+
+            for ($i = 1; $i <= 15; $i++) {
+                AuditEvent::query()->create([
+                    'actor_user_id' => $admin->getKey(),
+                    'entity_name' => 'patients',
+                    'entity_id' => $i,
+                    'operation' => 'UPDATE',
+                    'changed_fields' => ['reason' => "evento-{$i}"],
+                    'occurred_at' => now()->subMinutes(15 - $i),
+                ]);
+            }
+
+            $total = $existing + 15;
+
+            // Conjunto exacto que el job habría exportado antes de completar.
+            $beforeCompletion = AuditEvent::query()->orderBy('id')->limit($total)->pluck('id')->all();
+
+            $this->assertCount($total, $beforeCompletion);
+            $this->assertSame(AuditEvent::query()->orderBy('id')->value('id'), $beforeCompletion[0]);
+
+            $export = app(Export::class);
+            $export->user()->associate($admin);
+            $export->exporter = AuditEventExporter::class;
+            $export->file_disk = 'local';
+            $export->total_rows = $total;
+            $export->save();
+
+            $export->completed_at = now();
+            $export->save();
+
+            // El evento EXPORT se suma al final y no desplaza a ninguno de los N
+            // que ya estaban dentro del export (antes se perdía el id 1).
+            $this->assertSame($total + 1, AuditEvent::query()->count());
+            $this->assertSame(
+                $beforeCompletion,
+                AuditEvent::query()->orderBy('id')->limit($total)->pluck('id')->all(),
+            );
+
+            $this->assertSame(
+                1,
+                AuditEvent::query()
+                    ->where('entity_name', AuditExportRecorder::EXPORTED_ENTITY)
+                    ->where('entity_id', $export->getKey())
+                    ->where('operation', AuditExportRecorder::OPERATION)
+                    ->count(),
+            );
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     public function test_medico_y_recepcion_no_pueden_exportar_la_bitacora(): void
