@@ -510,10 +510,22 @@ final class BanecoGatewayTest extends TestCase
         $this->gateway()->cancelQr('QR-1', $this->context());
     }
 
-    public function test_el_health_check_no_lanza_y_detecta_configuracion_invalida(): void
+    public function test_el_health_check_autentica_contra_el_banco_y_no_expone_el_token(): void
     {
+        $this->fakeBanco();
+
         $ok = $this->gateway()->healthCheck($this->context());
+
         $this->assertTrue($ok->ok);
+        $this->assertStringNotContainsString('TOKEN', $ok->message);
+        $this->assertStringNotContainsString('TOKEN', json_encode($ok->details) ?: '');
+
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'authenticate'));
+    }
+
+    public function test_el_health_check_detecta_configuracion_invalida_sin_llamar_al_banco(): void
+    {
+        Http::fake();
 
         $bad = $this->gateway()->healthCheck($this->contextFor(baseUrl: 'http://inseguro.example'));
         $this->assertFalse($bad->ok);
@@ -523,5 +535,20 @@ final class BanecoGatewayTest extends TestCase
             $this->contextFor(baseUrl: 'https://apimktdesa.baneco.com.bo/ApiGateway', production: true),
         );
         $this->assertFalse($desaProduction->ok);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_el_health_check_reporta_credenciales_rechazadas_sin_texto_del_banco(): void
+    {
+        Http::fake([
+            '*/authenticate' => Http::response(['responseCode' => 1, 'message' => 'Usuario o clave inválidos'], 401),
+        ]);
+
+        $result = $this->gateway()->healthCheck($this->context());
+
+        $this->assertFalse($result->ok);
+        $this->assertStringNotContainsString('Usuario o clave inválidos', $result->message);
+        $this->assertStringContainsString('rechazó', $result->message);
     }
 }

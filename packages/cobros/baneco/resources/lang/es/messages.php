@@ -22,6 +22,15 @@ return [
         'cancel_not_confirmed' => 'El banco no confirmó la anulación del QR; no se generó uno nuevo.',
     ],
 
+    'health' => [
+        'authenticated' => 'Autenticación correcta contra el banco.',
+        'desa_ok' => 'Autenticación correcta contra el ambiente DESA de Baneco (pruebas).',
+        'auth_failed' => 'El banco rechazó el usuario o la contraseña del comercio.',
+        'unreachable' => 'No se pudo contactar al banco: revisa la URL y la conectividad.',
+        'rejected' => 'El banco respondió con un error de negocio al autenticar. Revisa la configuración del comercio.',
+        'failed' => 'No se pudo probar la conexión con el banco.',
+    ],
+
     'webhook' => [
         'unsigned' => 'Aviso sin firma: se consultará el estado del cobro.',
         'secret_missing' => 'El aviso trae firma pero el comercio no tiene secreto configurado; se consultará el estado.',

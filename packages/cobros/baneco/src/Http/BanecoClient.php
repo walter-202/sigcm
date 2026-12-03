@@ -82,6 +82,17 @@ final class BanecoClient
     }
 
     /**
+     * Autentica contra el banco y devuelve el token (para operar o para una
+     * prueba de conexión). El llamador nunca debe mostrar ni registrar el token.
+     */
+    public function authenticate(GatewayContext $context, bool $forceRefresh = false): string
+    {
+        $baseUrl = BanecoEndpoint::resolve($context);
+
+        return $this->token($baseUrl, $context, $forceRefresh);
+    }
+
+    /**
      * Consulta el estado de un QR.
      *
      * @return array<string, mixed>

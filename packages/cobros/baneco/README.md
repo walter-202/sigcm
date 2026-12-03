@@ -141,10 +141,25 @@ sin sede y no dispara consulta. Tampoco se encola el poll de un pago ajeno.
 
 ```bash
 composer install
-DB_DATABASE=db_sigcm_test DB_USERNAME=postgres DB_PASSWORD=postgres vendor/bin/phpunit
+vendor/bin/phpunit          # SQLite :memory: (por defecto)
 vendor/bin/phpstan analyse --memory-limit=1G
 vendor/bin/pint --test
 ```
+
+Contra PostgreSQL, con una base **propia** terminada en `_test` (nunca
+`db_sigcm`/`db_sigcm_test` ni el puerto 5432 compartido):
+
+```bash
+DB_CONNECTION=pgsql \
+DB_PORT=5441 \
+DB_DATABASE=db_cobros_baneco_test \
+DB_USERNAME=<rol> \
+DB_PASSWORD=<clave> \
+vendor/bin/phpunit
+```
+
+Sin `DB_DATABASE`, el nombre por defecto en PostgreSQL es
+`db_cobros_baneco_test`. La suite migra y vacía esa base.
 
 Usa `Http::fake` con las URLs y formas reales: ninguna prueba toca el banco real
 ni necesita credenciales. La suite cubre el contrato del núcleo

@@ -9,7 +9,7 @@ use Illuminate\Support\Carbon;
 use Walter\Cobros\Baneco\Exceptions\BanecoRejected;
 use Walter\Cobros\Baneco\Http\BanecoClient;
 use Walter\Cobros\Baneco\Support\BanecoAmount;
-use Walter\Cobros\Baneco\Support\BanecoEndpoint;
+use Walter\Cobros\Baneco\Support\BanecoHealthCheck;
 use Walter\Cobros\Baneco\Support\BanecoMessages;
 use Walter\Cobros\Baneco\Support\BanecoStatus;
 use Walter\Cobros\Contracts\CancelsQrCharges;
@@ -79,19 +79,16 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
         ];
     }
 
+    /**
+     * Prueba de conexión **real**: autentica contra el ambiente configurado.
+     *
+     * Antes solo validaba la URL; una contraseña equivocada se reportaba como
+     * OK. El token se descarta en el acto y los fallos se traducen a textos
+     * propios de SIGCM (nunca el mensaje crudo del banco).
+     */
     public function healthCheck(GatewayContext $context): HealthCheckResult
     {
-        try {
-            $baseUrl = BanecoEndpoint::resolve($context);
-        } catch (\Throwable $exception) {
-            return HealthCheckResult::fail($exception->getMessage());
-        }
-
-        if (! $context->isProduction() && BanecoEndpoint::isDesa($baseUrl)) {
-            return HealthCheckResult::ok('Configurado contra el ambiente DESA de Baneco.');
-        }
-
-        return HealthCheckResult::ok('Configuración de Baneco válida.');
+        return (new BanecoHealthCheck($this->client))->run($context);
     }
 
     /**

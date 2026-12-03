@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3d06e855527cdaac8510f7257805e2a5",
+    "content-hash": "2a5c1c5e4937a97cde8dfeb6e17b0dfd",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -9488,15 +9488,21 @@
         },
         {
             "name": "walter-202/cobros-baneco",
-            "version": "dev-cursor/cobros-core",
+            "version": "dev-cursor/cobros-ui",
             "dist": {
                 "type": "path",
                 "url": "packages/cobros/baneco",
-                "reference": "1295058fba0573c76542daa744eb72a023b7539f"
+                "reference": "ff9b20bac35bd9d9fa092fbd9c6c2c0bf6021888"
             },
             "require": {
                 "php": "^8.3",
                 "walter-202/laravel-cobros": "*@dev"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.15",
+                "laravel/pint": "^1.27",
+                "orchestra/testbench": "^11.0",
+                "phpunit/phpunit": "^12.5"
             },
             "type": "library",
             "extra": {
@@ -9511,6 +9517,11 @@
                     "Walter\\Cobros\\Baneco\\": "src/"
                 }
             },
+            "autoload-dev": {
+                "psr-4": {
+                    "Walter\\Cobros\\Baneco\\Tests\\": "tests/"
+                }
+            },
             "license": [
                 "proprietary"
             ],
@@ -9521,8 +9532,64 @@
             }
         },
         {
+            "name": "walter-202/filament-cobros",
+            "version": "dev-cursor/cobros-ui",
+            "dist": {
+                "type": "path",
+                "url": "packages/cobros/filament",
+                "reference": "a9c542ac4470f42b244a91856e9b589ab59071ee"
+            },
+            "require": {
+                "filament/filament": "^5.12",
+                "illuminate/contracts": "^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/http": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": "^8.3",
+                "walter-202/laravel-cobros": "*@dev"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.27",
+                "orchestra/testbench": "^11.0",
+                "phpunit/phpunit": "^12.5"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Walter\\Cobros\\Filament\\CobrosFilamentServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Walter\\Cobros\\Filament\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Walter\\Cobros\\Filament\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Pantallas Filament de cobros: credenciales por sede, cobro con QR y avisos recibidos.",
+            "keywords": [
+                "bolivia",
+                "cobros",
+                "filament",
+                "pagos",
+                "qr"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "walter-202/laravel-cobros",
-            "version": "dev-cursor/cobros-core",
+            "version": "dev-cursor/cobros-ui",
             "dist": {
                 "type": "path",
                 "url": "packages/cobros/core",
@@ -13419,6 +13486,7 @@
     "minimum-stability": "stable",
     "stability-flags": {
         "walter-202/cobros-baneco": 20,
+        "walter-202/filament-cobros": 20,
         "walter-202/laravel-cobros": 20
     },
     "prefer-stable": true,
