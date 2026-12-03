@@ -39,14 +39,43 @@ final class ClinicScheduleSettingsRepository
 
     public function put(ClinicScheduleSettings $settings): void
     {
+        $this->ensureOpeningsProperty();
+
         app(AgendaSettings::class)->fill([
             'openings' => $settings->toArray(),
         ])->save();
 
-        // La caché de Spatie se escribe en `SettingsSaved`, pero si el guardado
-        // ocurre dentro de una transacción revertida la clave quedaría obsoleta
-        // entre pruebas: se limpia explícitamente.
         app()->forgetInstance(AgendaSettings::class);
+    }
+
+    /**
+     * `spatie/laravel-settings` no puede guardar un grupo al que le falta una
+     * propiedad; si `agenda.openings` no existe (base a medio migrar o una prueba
+     * que limpió la fila) se crea con el horario por defecto.
+     */
+    private function ensureOpeningsProperty(): void
+    {
+        try {
+            $exists = DB::table('settings')
+                ->where('group', AgendaSettings::group())
+                ->where('name', 'openings')
+                ->exists();
+        } catch (Throwable) {
+            return;
+        }
+
+        if ($exists) {
+            return;
+        }
+
+        DB::table('settings')->insert([
+            'group' => AgendaSettings::group(),
+            'name' => 'openings',
+            'locked' => false,
+            'payload' => json_encode(ClinicScheduleSettings::defaults()->toArray(), JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     /**
