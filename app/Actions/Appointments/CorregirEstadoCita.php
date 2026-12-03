@@ -5,23 +5,28 @@ declare(strict_types=1);
 namespace App\Actions\Appointments;
 
 use App\Enums\AppointmentStatus;
+use App\Exceptions\Domain\TransicionNoPermitida;
 use App\Models\Appointment;
-use App\Services\SigcmDatabaseService;
 use App\Support\Appointments\AppointmentAuditTrail;
 use App\Support\Appointments\AppointmentStatusPolicy;
+use App\Support\Appointments\TransitionsAppointmentStatus;
+use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Throwable;
 
 /**
- * Corrige el estado de una cita ya cerrada (por ejemplo, una cita marcada como
- * vencida que sí se atendió). La transición queda registrada en audit_events por
- * el trigger de la tabla, que además guarda el estado anterior y el nuevo.
+ * Corrige el estado de una cita ya cerrada (por ejemplo, una vencida que sí se
+ * atendió). La corrección queda en `audit_events` con su motivo, dentro de la
+ * misma transacción que el cambio.
  */
 final class CorregirEstadoCita
 {
+    use TransitionsAppointmentStatus;
+
     public function __construct(
-        private readonly SigcmDatabaseService $service,
         private readonly AppointmentStatusPolicy $policy,
+        private readonly PostgresErrorTranslator $translator,
     ) {}
 
     public function handle(
@@ -36,35 +41,41 @@ final class CorregirEstadoCita
             throw new InvalidArgumentException(__('sigcm.schedule.errors.correction_reason_required'));
         }
 
-        return DB::transaction(function () use ($appointment, $actorUserId, $targetStatus, $reason): Appointment {
-            $this->service->bindActor($actorUserId);
+        try {
+            return DB::transaction(function () use ($appointment, $actorUserId, $targetStatus, $reason): Appointment {
+                $this->bindActor($actorUserId);
 
-            $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
-            $current = $locked->currentStatus();
+                $locked = Appointment::query()->whereKey($appointment->getKey())->lockForUpdate()->firstOrFail();
+                $current = $locked->currentStatus();
 
-            if (! $current->isTerminal()) {
-                throw new InvalidArgumentException(__('sigcm.schedule.errors.invalid_transition', [
-                    'from' => $current->getLabel(),
-                    'to' => $targetStatus->getLabel(),
-                ]));
-            }
+                if (! $current->isTerminal()) {
+                    throw new TransicionNoPermitida(__('dominio.transicion_no_permitida', [
+                        'from' => $current->getLabel(),
+                        'to' => $targetStatus->getLabel(),
+                    ]));
+                }
 
-            if (! in_array($targetStatus, $this->policy->correctionsFrom($current), true)) {
-                throw new InvalidArgumentException(__('sigcm.schedule.form.correctable_terminal', [
-                    'status' => $current->getLabel(),
-                ]));
-            }
+                if (! in_array($targetStatus, $this->policy->correctionsFrom($current), true)) {
+                    throw new InvalidArgumentException(__('sigcm.schedule.form.correctable_terminal', [
+                        'status' => $current->getLabel(),
+                    ]));
+                }
 
-            $locked->forceFill([
-                'status' => $targetStatus,
-                'cancellation_reason' => $targetStatus === AppointmentStatus::Cancelled
-                    ? $reason
-                    : $locked->cancellationReason(),
-            ])->save();
+                $locked->forceFill([
+                    'status' => $targetStatus,
+                    'cancellation_reason' => $targetStatus === AppointmentStatus::Cancelled
+                        ? $reason
+                        : $locked->cancellationReason(),
+                ])->save();
 
-            AppointmentAuditTrail::recordReason($locked, $actorUserId, $current, $targetStatus, $reason);
+                AppointmentAuditTrail::recordReason($locked, $actorUserId, $current, $targetStatus, $reason);
 
-            return $locked->refresh();
-        });
+                return $locked->refresh();
+            });
+        } catch (TransicionNoPermitida|InvalidArgumentException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            throw $this->translator->translate($exception);
+        }
     }
 }
