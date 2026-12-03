@@ -92,7 +92,7 @@ final class ThrottleTest extends TestCase
         app(ChargeFlow::class)->poll($payment->refresh());
     }
 
-    public function test_el_healthcheck_del_doctor_consume_cuota(): void
+    public function test_el_healthcheck_del_doctor_no_consume_cuota_si_faltan_credenciales(): void
     {
         config(['cobros.rate_limit.max_attempts' => 5, 'cobros.rate_limit.decay_seconds' => 60]);
 
@@ -103,8 +103,8 @@ final class ThrottleTest extends TestCase
 
         $this->artisan('cobros:doctor')->assertFailed();
 
-        // El comando pegó al banco: la cuota bajó (falla luego por credenciales).
-        $this->assertSame($before - 1, $throttle->remaining('fake', null));
+        // Sin credenciales no se llama al banco: la cuota no se gasta.
+        $this->assertSame($before, $throttle->remaining('fake', null));
     }
 
     public function test_el_throttle_expone_intentos_restantes_y_se_puede_limpiar(): void

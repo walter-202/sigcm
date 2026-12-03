@@ -8,7 +8,6 @@ use App\Models\Patient;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 use Walter\Cobros\Enums\ChargeState;
-use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Money;
 use Walter\Cobros\Support\FakeGateway;
@@ -81,7 +80,9 @@ final class CobrosWiringTest extends TestCase
             $charge = $patient->charge(Money::ofDecimal('80.00'), 'Consulta');
             $payment = $charge->recordPayment(Money::ofDecimal('80.00'));
 
-            $this->assertSame(PaymentStatus::Completed, $payment->status);
+            // `recordPayment()` del core crea su propio modelo de pago; se
+            // comprueba el estado en la base como string.
+            $this->assertSame('completed', (string) DB::table('cobros_payments')->where('id', $payment->getKey())->value('status'));
             $this->assertSame(ChargeState::Paid, $charge->refresh()->status);
         });
     }

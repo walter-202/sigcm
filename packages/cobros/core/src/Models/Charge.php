@@ -70,13 +70,15 @@ class Charge extends Model
     /**
      * @return HasMany<Payment, $this>
      */
-    /**
-     * @return HasMany<Payment, $this>
-     */
     public function payments(): HasMany
     {
+        /** @var class-string<Payment> $paymentModel */
+        $paymentModel = CobrosServiceProvider::paymentModel();
+
+        // Sin scopes globales: `void()`, los totales y la verificación operan
+        // sobre el cobro concreto, ya autorizado por quien llama.
         /** @var HasMany<Payment, $this> $relation */
-        $relation = $this->hasMany(Payment::class, 'charge_id');
+        $relation = $this->hasMany($paymentModel, 'charge_id')->withoutGlobalScopes();
 
         return $relation;
     }
@@ -131,6 +133,7 @@ class Charge extends Model
         ?Money $received = null,
     ): Payment {
         $this->assertOpenForPayment();
+        $this->assertPositiveAmount($amount);
 
         /** @var class-string<Payment> $paymentModel */
         $paymentModel = CobrosServiceProvider::paymentModel();
@@ -197,17 +200,19 @@ class Charge extends Model
     public function applyPaidAmount(Money $amount): void
     {
         $paid = ($this->paid_amount ?? Money::zero($this->amount->currency))->add($amount);
+        $isFullyPaid = $paid->greaterThan($this->amount) || $paid->equals($this->amount);
 
         // `paid_amount` es un accessor de solo lectura: hay que escribir en la
         // columna `*_cents`. Se usa `forceFill` (no `setRawAttributes`, que
         // reemplaza los originales y hacía que el `save()` no detectara cambios,
         // de modo que un pago parcial no se persistía).
+        //
+        // `paid_at` solo se marca cuando el cobro queda saldado; en un pago
+        // parcial el cobro sigue abierto y la fecha de pago no existe todavía.
         $this->forceFill([
             'paid_amount_cents' => $paid->cents,
-            'status' => $paid->greaterThan($this->amount) || $paid->equals($this->amount)
-                ? ChargeState::Paid
-                : $this->status,
-            'paid_at' => $this->paid_at ?? now(),
+            'status' => $isFullyPaid ? ChargeState::Paid : $this->status,
+            'paid_at' => $isFullyPaid ? ($this->paid_at ?? now()) : null,
         ])->save();
 
         if ($this->status === ChargeState::Paid) {
@@ -230,6 +235,17 @@ class Charge extends Model
     {
         if ($this->isVoided()) {
             throw ChargeNotPayable::because(__('cobros::messages.errors.charge_voided'));
+        }
+    }
+
+    /**
+     * Un pago de cero o negativo no es dinero: se rechaza en el modelo para que
+     * ninguna vía (acción, API, comando) lo cuele.
+     */
+    private function assertPositiveAmount(Money $amount): void
+    {
+        if ($amount->cents <= 0) {
+            throw ChargeNotPayable::because(__('cobros::messages.errors.amount_must_be_positive'));
         }
     }
 }

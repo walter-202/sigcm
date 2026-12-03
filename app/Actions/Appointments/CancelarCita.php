@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Appointments;
 
+use App\Actions\Cobros\AnularCobroDeCita;
 use App\Enums\AppointmentStatus;
 use App\Exceptions\Domain\DomainException;
 use App\Models\Appointment;
@@ -49,6 +50,10 @@ final class CancelarCita
                 actorUserId: $actorUserId,
                 callback: function (Appointment $cancelled) use ($actorUserId, $previousStatus, $reason): Appointment {
                     $cancelled->forceFill(['cancellation_reason' => $reason])->save();
+
+                    // #38: cancelar una cita con pagos no borra nada financiero;
+                    // el cobro queda anulado con saldo pendiente de devolución.
+                    app(AnularCobroDeCita::class)->execute($cancelled, $reason);
 
                     AppointmentAuditTrail::recordReason(
                         $cancelled,

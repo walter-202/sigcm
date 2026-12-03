@@ -16,10 +16,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Auth;
+use InvalidArgumentException;
+use Walter\Cobros\CobrosServiceProvider;
 
 #[Fillable([
     'patient_id',
     'doctor_id',
+    'service_id',
     'site_id',
     'created_by_user_id',
     'starts_at',
@@ -41,17 +45,46 @@ class Appointment extends Model
         static::addGlobalScope(new SiteScope);
 
         // Toda cita pertenece a una sede. Si quien crea no la indica, se usa la
-        // sede actual de la sesión y, en su defecto, la sede inicial.
+        // sede actual de la sesión y, si el usuario solo tiene una, esa misma.
+        // Con varias sedes y ninguna elegida se falla: nunca se adivina la
+        // primera, porque la cita nacería en la sede —y con el precio— equivocados.
         static::creating(function (self $appointment): void {
             if ($appointment->getAttribute('site_id') !== null) {
                 return;
             }
 
-            $appointment->setAttribute(
-                'site_id',
-                app(CurrentSite::class)->id() ?? Site::query()->orderBy('id')->value('id'),
-            );
+            $currentSite = app(CurrentSite::class);
+            $user = Auth::user();
+
+            $siteId = $user === null
+                ? $currentSite->resolveId(null, fallbackToFirst: true) // consola y seeders
+                : $currentSite->resolveId($user);
+
+            if ($siteId === null) {
+                throw new InvalidArgumentException(__('sedes.errors.site_required'));
+            }
+
+            $appointment->setAttribute('site_id', $siteId);
         });
+    }
+
+    /**
+     * @return BelongsTo<Service, $this>
+     */
+    public function service(): BelongsTo
+    {
+        return $this->belongsTo(Service::class, 'service_id');
+    }
+
+    /**
+     * @return HasOne<Charge, $this>
+     */
+    public function charge(): HasOne
+    {
+        /** @var class-string<Charge> $chargeModel */
+        $chargeModel = CobrosServiceProvider::chargeModel();
+
+        return $this->hasOne($chargeModel, 'appointment_id');
     }
 
     /**

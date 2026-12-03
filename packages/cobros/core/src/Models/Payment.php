@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Models\Concerns\HasCobrosTenant;
@@ -32,6 +33,13 @@ use Walter\Cobros\Money;
  * @property Carbon|null $expires_at
  * @property array<string, mixed>|null $metadata
  * @property string|null $review_reason
+ * @property int|null $registered_by
+ * @property int|null $verified_by
+ * @property Carbon|null $verified_at
+ * @property string|null $rejection_reason
+ * @property string|null $receipt_path
+ * @property string|null $receipt_disk
+ * @property int|null $cash_session_id
  */
 class Payment extends Model
 {
@@ -56,6 +64,7 @@ class Payment extends Model
             'expires_at' => 'datetime',
             'bank_expires_at' => 'datetime',
             'last_polled_at' => 'datetime',
+            'verified_at' => 'datetime',
             'poll_attempts' => 'integer',
         ];
     }
@@ -93,8 +102,14 @@ class Payment extends Model
      */
     public function charge(): BelongsTo
     {
+        /** @var class-string<Charge> $chargeModel */
+        $chargeModel = CobrosServiceProvider::chargeModel();
+
+        // Sin scopes globales: el cobro de un pago lo resuelven los flujos de
+        // dominio (poll, verificar, anular), donde el observador no debe
+        // cambiar el resultado. Los listados y políticas siguen filtrando.
         /** @var BelongsTo<Charge, $this> $relation */
-        $relation = $this->belongsTo(Charge::class, 'charge_id');
+        $relation = $this->belongsTo($chargeModel, 'charge_id')->withoutGlobalScopes();
 
         return $relation;
     }
@@ -107,6 +122,22 @@ class Payment extends Model
     public function isCompleted(): bool
     {
         return $this->status === PaymentStatus::Completed;
+    }
+
+    /**
+     * Pago manual informado que espera verificación.
+     */
+    public function isPendingVerification(): bool
+    {
+        return $this->status === PaymentStatus::PendingVerification;
+    }
+
+    /**
+     * Indica si el pago tiene comprobante adjunto.
+     */
+    public function hasReceipt(): bool
+    {
+        return filled($this->getAttribute('receipt_path'));
     }
 
     public function needsReview(): bool

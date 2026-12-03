@@ -6,8 +6,10 @@ use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
+use App\Models\Service;
 use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Appointments\AppointmentStatusPolicy;
+use App\Support\Sites\CurrentSite;
 use Closure;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -16,9 +18,32 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 class AppointmentForm
 {
+    /**
+     * ¿Hay que pedir la sede explícitamente al crear?
+     *
+     * Sí cuando no hay sede elegida y el usuario puede operar en varias
+     * (incluido `super_admin` en modo «Todas»): crear en la primera sede por id
+     * escondía la sede, el precio y la caja equivocados. Solo se calla cuando la
+     * sede es única e inequívoca.
+     */
+    private static function needsExplicitSite(): bool
+    {
+        $user = auth()->user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        $currentSite = app(CurrentSite::class);
+
+        return $currentSite->id() === null
+            && $currentSite->availableFor($user)->count() > 1;
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -57,6 +82,70 @@ class AppointmentForm
                             ->preload()
                             ->live()
                             ->required(),
+                        Select::make('site_id')
+                            ->label(__('caja.fields.site'))
+                            ->options(fn (): array => app(CurrentSite::class)
+                                ->availableFor(auth()->user())
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->default(fn (): ?int => app(CurrentSite::class)->resolveId())
+                            // Con varias sedes y ninguna elegida hay que decidir
+                            // dónde se crea la cita (y su cobro). Solo se pide
+                            // cuando la sede no es inequívoca; si lo es, el
+                            // campo ni se muestra.
+                            ->required(fn (): bool => self::needsExplicitSite())
+                            ->visible(fn (): bool => self::needsExplicitSite())
+                            ->live()
+                            ->disabled(fn (mixed $record): bool => self::isExisting($record)),
+                        Select::make('service_id')
+                            ->label(__('servicios.fields.service'))
+                            ->relationship(
+                                name: 'service',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: fn (Builder $query): Builder => $query
+                                    ->where('is_active', true)
+                                    ->orderBy('name'),
+                            )
+                            ->searchable(['name', 'specialty'])
+                            ->preload()
+                            ->live()
+                            // Opcional: las citas históricas o de agenda rápida
+                            // no siempre tienen servicio; sin él no hay cobro.
+                            ->helperText(function (Get $get): ?string {
+                                $serviceId = $get('service_id');
+                                // La tarifa es la de la sede de la cita: si el
+                                // formulario pide elegirla, manda esa elección.
+                                $siteId = $get('site_id') ?? app(CurrentSite::class)->resolveId();
+
+                                if ($serviceId === null) {
+                                    return null;
+                                }
+
+                                $price = Service::query()->find($serviceId)?->priceFor($siteId);
+
+                                return $price === null
+                                    ? __('servicios.messages.no_price')
+                                    : __('servicios.messages.price_for_site', ['price' => $price->formatted()]);
+                            })
+                            ->afterStateUpdated(function (mixed $state, Get $get, callable $set): void {
+                                // La duración del servicio define la hora de fin
+                                // sugerida (#37 → #38).
+                                $start = $get('starts_at');
+                                $service = Service::query()->find($state);
+
+                                if (blank($start) || ! $service instanceof Service) {
+                                    return;
+                                }
+
+                                try {
+                                    $set('ends_at', Carbon::parse((string) $start)
+                                        ->addMinutes($service->effectiveDuration())
+                                        ->format('Y-m-d H:i:s'));
+                                } catch (\Throwable) {
+                                    // Una fecha aún incompleta no debe romper el formulario.
+                                }
+                            })
+                            ->disabled(fn (mixed $record): bool => self::isExisting($record)),
                         DateTimePicker::make('starts_at')
                             ->label(__('sigcm.fields.starts_at'))
                             ->seconds(false)

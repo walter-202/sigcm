@@ -61,17 +61,6 @@ final class DoctorCommand extends Command
             }
         }
 
-        // El healthCheck pega al banco, así que consume cuota del throttle por
-        // driver + tenant igual que cualquier otra llamada saliente. Se aplica
-        // antes de validar credenciales: un diagnóstico también es una llamada.
-        try {
-            app(GatewayThrottle::class)->hit($driver, $tenantId);
-        } catch (Rejected $exception) {
-            $this->components->error($exception->getMessage());
-
-            return self::FAILURE;
-        }
-
         if ($missing !== []) {
             $this->components->error('Faltan credenciales: '.implode(', ', $missing));
 
@@ -79,6 +68,17 @@ final class DoctorCommand extends Command
         }
 
         $this->components->task('Credenciales completas', fn (): bool => true);
+
+        // El healthCheck pega al banco, así que consume cuota del throttle por
+        // driver + tenant. Sin credenciales no se llama al banco (se sale
+        // antes), así que tampoco se debe gastar cuota.
+        try {
+            app(GatewayThrottle::class)->hit($driver, $tenantId);
+        } catch (Rejected $exception) {
+            $this->components->error($exception->getMessage());
+
+            return self::FAILURE;
+        }
 
         $health = $gateway->healthCheck($context);
 
