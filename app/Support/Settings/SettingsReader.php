@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support\Settings;
+
+use App\Settings\AgendaSettings;
+use App\Settings\BrandSettings;
+use App\Settings\NotificationSettings;
+use App\Settings\PatientSettings;
+use App\Settings\SecuritySettings;
+use Filament\Support\Colors\Color;
+use Throwable;
+
+/**
+ * Punto único de lectura de los ajustes del sistema (#35).
+ *
+ * `spatie/laravel-settings` ya sirve los valores desde la caché configurada en
+ * `config/settings.php`; esta clase solo evita que un despliegue a medio migrar
+ * (tabla `settings` ausente) rompa la agenda o el panel, y concentra las
+ * conversiones y los respaldos a `config/sigcm.php`.
+ */
+final class SettingsReader
+{
+    public function agenda(): AgendaSettings
+    {
+        return $this->resolve(AgendaSettings::class);
+    }
+
+    public function security(): SecuritySettings
+    {
+        return $this->resolve(SecuritySettings::class);
+    }
+
+    public function notifications(): NotificationSettings
+    {
+        return $this->resolve(NotificationSettings::class);
+    }
+
+    public function brand(): BrandSettings
+    {
+        return $this->resolve(BrandSettings::class);
+    }
+
+    public function patients(): PatientSettings
+    {
+        return $this->resolve(PatientSettings::class);
+    }
+
+    /**
+     * Duración estándar del bloque de atención, en minutos.
+     */
+    public function slotMinutes(): int
+    {
+        $fallback = max(5, (int) config('sigcm.appointments.slot_minutes', 30));
+
+        return $this->guard(fn (): int => max(5, $this->agenda()->slot_minutes), $fallback);
+    }
+
+    /**
+     * Minutos de tolerancia tras el fin de una cita antes de vencerla.
+     */
+    public function expiryGraceMinutes(): int
+    {
+        $fallback = max(0, (int) config('sigcm.appointments.expiry_grace_minutes', 60));
+
+        return $this->guard(fn (): int => max(0, $this->agenda()->expiry_grace_minutes), $fallback);
+    }
+
+    /**
+     * Anticipación mínima para reservar, en minutos.
+     */
+    public function minBookingLeadMinutes(): int
+    {
+        return $this->guard(fn (): int => max(0, $this->agenda()->min_booking_lead_minutes), 0);
+    }
+
+    /**
+     * Anticipación máxima para reservar, en días.
+     */
+    public function maxBookingLeadDays(): int
+    {
+        return $this->guard(fn (): int => max(1, $this->agenda()->max_booking_lead_days), 90);
+    }
+
+    /**
+     * Nombre de marca configurado, con el texto traducido como respaldo.
+     */
+    public function brandName(): string
+    {
+        return $this->guard(
+            fn (): string => filled($this->brand()->name) ? (string) $this->brand()->name : (string) __('sigcm.brand_name'),
+            (string) __('sigcm.brand_name'),
+        );
+    }
+
+    /**
+     * Paleta del color primario configurado; si el valor no es un hex válido se
+     * conserva el teal actual del panel.
+     *
+     * @return array<int, string>
+     */
+    public function primaryColorPalette(): array
+    {
+        return $this->guard(function (): array {
+            $hex = (string) $this->brand()->primary_color;
+
+            if (preg_match('/^#[0-9a-fA-F]{6}$/', $hex) !== 1) {
+                return Color::Teal;
+            }
+
+            return Color::hex($hex);
+        }, Color::Teal);
+    }
+
+    /**
+     * Tipos de documento aceptados en el alta de pacientes.
+     *
+     * @return list<string>
+     */
+    public function documentTypes(): array
+    {
+        return $this->guard(
+            fn (): array => array_map(strval(...), $this->patients()->document_types),
+            ['CI', 'PASAPORTE'],
+        );
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param  class-string<T>  $settingsClass
+     * @return T
+     */
+    private function resolve(string $settingsClass): object
+    {
+        return app($settingsClass);
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @param  T  $fallback
+     * @return T
+     */
+    private function guard(callable $callback, mixed $fallback): mixed
+    {
+        try {
+            return $callback();
+        } catch (Throwable) {
+            // Base sin la tabla de ajustes (despliegue parcial): no romper agenda.
+            return $fallback;
+        }
+    }
+}
