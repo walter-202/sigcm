@@ -77,6 +77,9 @@ class AgendaCalendarWidget extends CalendarWidget
     }
 
     /**
+     * En pantallas angostas (< 640 px) la semana no cabe: el calendario abre en vista de día
+     * y la barra apila sus controles (CSS de la vista). En escritorio se mantiene la semana.
+     *
      * @return array<string, mixed>
      */
     public function getOptions(): array
@@ -92,12 +95,29 @@ class AgendaCalendarWidget extends CalendarWidget
                 'end' => 'dayGridMonth,timeGridWeek,timeGridDay,listWeek today prev,next',
             ],
             'buttonText' => [
-                'today' => 'Hoy',
-                'dayGridMonth' => 'Mes',
-                'timeGridWeek' => 'Semana',
-                'timeGridDay' => 'Día',
-                'listWeek' => 'Lista',
+                'today' => __('calendario.toolbar.today'),
+                'prev' => __('calendario.toolbar.prev'),
+                'next' => __('calendario.toolbar.next'),
+                'dayGridMonth' => __('calendario.views.month'),
+                'timeGridWeek' => __('calendario.views.week'),
+                'timeGridDay' => __('calendario.views.day'),
+                'listWeek' => __('calendario.views.list'),
             ],
+            'titleFormat' => [
+                'year' => 'numeric',
+                'month' => 'long',
+                'day' => 'numeric',
+            ],
+            'dayHeaderFormat' => [
+                'weekday' => 'short',
+                'day' => 'numeric',
+            ],
+            'listDayFormat' => [
+                'weekday' => 'long',
+                'day' => 'numeric',
+                'month' => 'long',
+            ],
+            'noEventsContent' => __('calendario.no_events'),
         ];
     }
 
