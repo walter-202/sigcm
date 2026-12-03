@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
@@ -46,6 +47,41 @@ class Doctor extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * Nombre completo para etiquetas de selección.
+     */
+    public function fullNameLabel(): string
+    {
+        return trim($this->getAttribute('first_names').' '.$this->getAttribute('last_names'));
+    }
+
+    /**
+     * Sedes donde este médico atiende (#36).
+     */
+    public function sites(): BelongsToMany
+    {
+        return $this->belongsToMany(Site::class, 'doctor_site')->withTimestamps();
+    }
+
+    /**
+     * Un médico recién creado atiende por defecto en la sede inicial, para que la
+     * agenda nunca quede con un profesional sin sede.
+     */
+    protected static function booted(): void
+    {
+        static::created(function (self $doctor): void {
+            if ($doctor->sites()->exists()) {
+                return;
+            }
+
+            $siteId = Site::query()->orderBy('id')->value('id');
+
+            if ($siteId !== null) {
+                $doctor->sites()->attach($siteId);
+            }
+        });
     }
 
     public function appointments(): HasMany

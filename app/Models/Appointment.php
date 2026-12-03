@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\AppointmentStatus;
+use App\Models\Scopes\SiteScope;
+use App\Support\Sites\CurrentSite;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\AppointmentFactory;
@@ -16,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[Fillable([
     'patient_id',
     'doctor_id',
+    'site_id',
     'created_by_user_id',
     'starts_at',
     'ends_at',
@@ -27,6 +30,27 @@ class Appointment extends Model
 {
     /** @use HasFactory<AppointmentFactory> */
     use HasFactory;
+
+    /**
+     * Las citas se filtran por la sede actual de la sesión (#36).
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope(new SiteScope);
+
+        // Toda cita pertenece a una sede. Si quien crea no la indica, se usa la
+        // sede actual de la sesión y, en su defecto, la sede inicial.
+        static::creating(function (self $appointment): void {
+            if ($appointment->getAttribute('site_id') !== null) {
+                return;
+            }
+
+            $appointment->setAttribute(
+                'site_id',
+                app(CurrentSite::class)->id() ?? Site::query()->orderBy('id')->value('id'),
+            );
+        });
+    }
 
     /**
      * @return array<string, string>
@@ -85,6 +109,11 @@ class Appointment extends Model
         return CarbonImmutable::parse($this->getAttribute('ends_at'));
     }
 
+    public function siteIdentifier(): int
+    {
+        return (int) $this->getAttribute('site_id');
+    }
+
     public function patientIdentifier(): int
     {
         return (int) $this->getAttribute('patient_id');
@@ -108,6 +137,11 @@ class Appointment extends Model
     public function doctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class, 'doctor_id');
+    }
+
+    public function site(): BelongsTo
+    {
+        return $this->belongsTo(Site::class, 'site_id');
     }
 
     public function createdByUser(): BelongsTo
