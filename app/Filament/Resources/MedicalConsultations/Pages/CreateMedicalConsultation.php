@@ -23,11 +23,6 @@ class CreateMedicalConsultation extends CreateRecord
 {
     protected static string $resource = MedicalConsultationResource::class;
 
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.create');
-    }
-
     protected function getCreateFormAction(): Action
     {
         return parent::getCreateFormAction()

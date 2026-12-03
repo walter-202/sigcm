@@ -10,11 +10,6 @@ class ListDoctors extends ListRecords
 {
     protected static string $resource = DoctorResource::class;
 
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.list');
-    }
-
     protected function getHeaderActions(): array
     {
         return [

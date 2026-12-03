@@ -11,11 +11,6 @@ class CreateUser extends CreateRecord
 {
     protected static string $resource = UserResource::class;
 
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.create');
-    }
-
     protected function afterCreate(): void
     {
         $doctorId = $this->data['linked_doctor_id'] ?? null;

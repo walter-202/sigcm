@@ -10,11 +10,6 @@ class ListAppointments extends ListRecords
 {
     protected static string $resource = AppointmentResource::class;
 
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.list');
-    }
-
     protected function getHeaderActions(): array
     {
         return [
