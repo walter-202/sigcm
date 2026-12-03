@@ -7,6 +7,7 @@ namespace Walter\Cobros\Tests\Unit;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use TypeError;
 use Walter\Cobros\Money;
 
 final class MoneyTest extends TestCase
@@ -87,11 +88,39 @@ final class MoneyTest extends TestCase
         Money::ofDecimal('1.005');
     }
 
-    public function test_rechaza_flotantes_no_finitos(): void
+    public function test_rechaza_flotantes_para_no_redondear_en_silencio(): void
+    {
+        // Un float ya perdió precisión al llegar; redondearlo esconde el error.
+        $this->expectException(TypeError::class);
+
+        /** @phpstan-ignore-next-line Intencional: se prueba el rechazo del tipo. */
+        Money::ofDecimal(150.005);
+    }
+
+    /**
+     * @return iterable<string, array{float}>
+     */
+    public static function flotantes(): iterable
+    {
+        yield 'tres decimales' => [150.005];
+        yield 'dos decimales exactos' => [150.00];
+        yield 'cero' => [0.0];
+    }
+
+    #[DataProvider('flotantes')]
+    public function test_cualquier_float_es_rechazado_por_firma(float $value): void
+    {
+        $this->expectException(TypeError::class);
+
+        /** @phpstan-ignore-next-line Intencional: se prueba el rechazo del tipo. */
+        Money::ofDecimal($value);
+    }
+
+    public function test_las_cadenas_con_tres_decimales_se_rechazan(): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        Money::ofDecimal(INF);
+        Money::ofDecimal('150.005');
     }
 
     public function test_rechaza_moneda_invalida(): void

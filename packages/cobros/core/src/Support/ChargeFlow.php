@@ -50,7 +50,10 @@ use Walter\Cobros\Models\Payment;
  */
 final class ChargeFlow
 {
-    public function __construct(private readonly CredentialStore $credentials) {}
+    public function __construct(
+        private readonly CredentialStore $credentials,
+        private readonly GatewayThrottle $throttle,
+    ) {}
 
     public function tenantColumn(): string
     {
@@ -92,6 +95,8 @@ final class ChargeFlow
 
         /** @var CreatesQrCharges $gateway */
         $gateway = Cobros::driver($driver);
+
+        $this->throttle->hit($driver, $charge->getAttribute($this->tenantColumn()));
 
         try {
             $result = $gateway->createQr(new QrRequest(
@@ -136,6 +141,8 @@ final class ChargeFlow
             return $payment->refresh();
         }
 
+        $this->throttle->hit($driver, $payment->getAttribute($this->tenantColumn()));
+
         try {
             $result = $gateway->queryChargeStatus($externalId, $context);
         } catch (CobrosException $exception) {
@@ -150,6 +157,11 @@ final class ChargeFlow
         ])->save();
 
         // Vencimiento local: solo dispara anulación + reconsulta si sigue pendiente.
+        //
+        // `expires_at` es un `timestamptz` y el cast `datetime` devuelve el
+        // instante, así que `isPast()` compara instantes y no cadenas locales:
+        // da igual la zona horaria con la que corra la sesión de PostgreSQL o
+        // `app.timezone`. Nunca se compara `format('H:i')` ni texto.
         if (
             $result->status->status === ChargeStatus::Pending
             && $payment->expires_at !== null
@@ -321,10 +333,8 @@ final class ChargeFlow
 
         $charge->applyPaidAmount($paidAmount);
         PaymentCompleted::dispatch($charge, $payment);
-
-        if ($charge->isPaid()) {
-            ChargePaid::dispatch($charge);
-        }
+        // `applyPaidAmount()` es el único punto que emite `ChargePaid` cuando el
+        // cobro pasa a pagado; no se duplica aquí.
     }
 
     private function storeQr(Payment $payment, QrResult $result): void

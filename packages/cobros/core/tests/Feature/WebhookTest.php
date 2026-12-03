@@ -103,6 +103,43 @@ final class WebhookTest extends TestCase
         $this->assertSame($payment->id, $call->payment_id);
     }
 
+    public function test_una_ip_fuera_de_la_allowlist_recibe_403(): void
+    {
+        config(['cobros.webhooks.allowed_ips' => ['fake' => ['10.9.9.9']]]);
+
+        $this->postJson('/cobros/webhooks/fake/1', ['external_id' => 'X'])
+            ->assertStatus(403)
+            ->assertJson(['status' => 'forbidden']);
+
+        $this->assertSame(0, WebhookCall::query()->count(), 'No debe guardarse el aviso rechazado.');
+    }
+
+    public function test_una_ip_en_la_allowlist_pasa(): void
+    {
+        config(['cobros.webhooks.allowed_ips' => ['fake' => ['127.0.0.1']]]);
+
+        $this->postJson('/cobros/webhooks/fake/1', ['external_id' => 'X'])
+            ->assertStatus(202);
+
+        $this->assertSame(1, WebhookCall::query()->count());
+    }
+
+    public function test_la_allowlist_vacia_no_restringe(): void
+    {
+        config(['cobros.webhooks.allowed_ips' => []]);
+
+        $this->postJson('/cobros/webhooks/fake/1', ['external_id' => 'X'])
+            ->assertStatus(202);
+    }
+
+    public function test_la_allowlist_acepta_rangos_cidr(): void
+    {
+        config(['cobros.webhooks.allowed_ips' => ['fake' => ['127.0.0.0/8']]]);
+
+        $this->postJson('/cobros/webhooks/fake/1', ['external_id' => 'X'])
+            ->assertStatus(202);
+    }
+
     public function test_el_payload_del_aviso_se_guarda_redactado(): void
     {
         [$charge, $payment] = $this->chargeWithQr();

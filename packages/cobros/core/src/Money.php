@@ -42,19 +42,15 @@ final readonly class Money implements JsonSerializable, Stringable
      * Acepta formato es-BO (`150,00`, `1.234,56`) y anglosajón (`150.00`). Si
      * hay ambos separadores, el último es el decimal. Se rechaza cualquier valor
      * que al redondear a centavos cambie el monto.
+     *
+     * Los `float` **no** se aceptan: `150.005` ya perdió precisión al llegar
+     * como binario y redondearlo en silencio esconde el error. Usa `int` de
+     * centavos o una cadena decimal explícita.
      */
-    public static function ofDecimal(string|int|float $value, string $currency = self::DEFAULT_CURRENCY): self
+    public static function ofDecimal(string|int $value, string $currency = self::DEFAULT_CURRENCY): self
     {
         if (is_int($value)) {
             return new self($value * 100, $currency);
-        }
-
-        if (is_float($value)) {
-            if (! is_finite($value)) {
-                throw new InvalidArgumentException('El monto debe ser un número finito.');
-            }
-
-            $value = sprintf('%.'.self::SCALE.'F', $value);
         }
 
         $normalized = self::normalizeDecimalString($value);

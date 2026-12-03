@@ -90,6 +90,7 @@ final class QrFlowTest extends TestCase
     public function test_el_pago_confirmado_completa_el_cobro(): void
     {
         Event::fake([PaymentCompleted::class, ChargePaid::class]);
+        // (más abajo se afirma que ChargePaid se emite una sola vez)
 
         $charge = $this->charge();
         $payment = $charge->payWithQr();
@@ -104,6 +105,30 @@ final class QrFlowTest extends TestCase
         $this->assertTrue($charge->paid_amount->equals(Money::ofDecimal('150.00')));
         $this->assertNotNull($payment->receipt_number);
         $this->gateway->assertQueried($payment->external_id);
+    }
+
+    public function test_charge_paid_se_emite_una_sola_vez_por_pago_con_qr(): void
+    {
+        Event::fake([ChargePaid::class]);
+
+        $charge = $this->charge();
+        $payment = $charge->payWithQr();
+
+        app(ChargeFlow::class)->poll($payment);
+
+        $this->assertSame(ChargeState::Paid, $charge->refresh()->status);
+        Event::assertDispatchedTimes(ChargePaid::class, 1);
+    }
+
+    public function test_charge_paid_se_emite_una_sola_vez_por_pago_en_efectivo(): void
+    {
+        Event::fake([ChargePaid::class]);
+
+        $charge = $this->charge('100.00');
+        $charge->recordPayment(Money::ofDecimal('100.00'));
+
+        $this->assertSame(ChargeState::Paid, $charge->refresh()->status);
+        Event::assertDispatchedTimes(ChargePaid::class, 1);
     }
 
     public function test_el_vencimiento_local_solo_anula_y_reconsulta_sin_rechazar(): void

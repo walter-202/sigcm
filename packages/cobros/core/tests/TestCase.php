@@ -39,6 +39,9 @@ abstract class TestCase extends Orchestra
             'charset' => 'utf8',
             'search_path' => 'public',
             'sslmode' => 'prefer',
+            // La sesión de PostgreSQL siempre en UTC: aunque el servidor corra
+            // en America/La_Paz, los `timestamptz` se leen como instantes.
+            'timezone' => 'UTC',
         ]);
 
         $app['config']->set('cobros.default', 'fake');
