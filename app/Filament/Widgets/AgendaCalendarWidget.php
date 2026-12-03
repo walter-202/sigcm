@@ -246,6 +246,7 @@ class AgendaCalendarWidget extends CalendarWidget
                         endsAt: (string) $data['ends_at'],
                         createdByUserId: Auth::id(),
                         reason: filled($data['reason'] ?? null) ? (string) $data['reason'] : null,
+                        status: AppointmentStatus::tryFrom((string) ($data['status'] ?? '')) ?? AppointmentStatus::Pending,
                     ));
 
                     Notification::make()

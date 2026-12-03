@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Database;
 
 use App\Exceptions\Domain\CitaSolapada;
+use App\Exceptions\Domain\CitaSolapadaPaciente;
 use App\Exceptions\Domain\DomainException;
 use App\Exceptions\Domain\IntegridadDeDatos;
 use App\Exceptions\Domain\TransicionNoPermitida;
@@ -39,11 +40,17 @@ final class PostgresErrorTranslator
         $detail = $this->detail($exception);
         $sqlState = $this->sqlState($exception);
 
+        // El paciente se evalúa antes que el médico: el trigger del paciente también
+        // lanza P0001 con un texto parecido y no debe reportarse como solape de médico.
+        if ($this->isPatientOverlap($detail)) {
+            return new CitaSolapadaPaciente($exception);
+        }
+
         if ($sqlState === self::SQLSTATE_EXCLUSION_VIOLATION) {
             return new CitaSolapada($exception);
         }
 
-        if ($this->isAppointmentOverlap($detail)) {
+        if ($this->isDoctorOverlap($detail)) {
             return new CitaSolapada($exception);
         }
 
@@ -96,13 +103,12 @@ final class PostgresErrorTranslator
         return is_string($code) && $code !== '' ? $code : null;
     }
 
-    private function isAppointmentOverlap(string $detail): bool
+    private function isDoctorOverlap(string $detail): bool
     {
         $needles = [
             'ya posee una cita activa en ese horario',
             'conflicting key value violates exclusion constraint',
             'ex_doctor_active_appointment_overlap',
-            'ex_patient_active_appointment_overlap',
         ];
 
         foreach ($needles as $needle) {
@@ -112,6 +118,18 @@ final class PostgresErrorTranslator
         }
 
         return false;
+    }
+
+    /**
+     * Solape de paciente: por mensaje del trigger o por nombre del constraint.
+     */
+    private function isPatientOverlap(string $detail): bool
+    {
+        if (preg_match('/el paciente id \d+ ya posee una cita activa/iu', $detail) === 1) {
+            return true;
+        }
+
+        return str_contains(mb_strtolower($detail), 'ex_patient_active_appointment_overlap');
     }
 
     private function isInvalidStatusTransition(string $detail): bool

@@ -15,9 +15,11 @@ use App\Data\Appointments\ReprogramarCitaData;
 use App\Data\Appointments\ReservarCitaData;
 use App\Enums\AppointmentStatus;
 use App\Exceptions\Domain\CitaSolapada;
+use App\Exceptions\Domain\EstadoNoAgendable;
 use App\Exceptions\Domain\IntegridadDeDatos;
 use App\Exceptions\Domain\TransicionNoPermitida;
 use App\Filament\Resources\Appointments\Pages\ViewAppointment;
+use App\Filament\Widgets\AgendaCalendarWidget;
 use App\Models\Appointment;
 use App\Models\AppointmentReschedule;
 use App\Models\AuditEvent;
@@ -131,6 +133,43 @@ class ActionsDeCitasTest extends TestCase
             )))->toThrow(CitaSolapada::class);
 
             expect(Appointment::query()->where('doctor_id', $doctor->id)->count())->toBe(1);
+        });
+    }
+
+    public function test_reservar_cita_respeta_el_estado_confirmado(): void
+    {
+        $this->inRollback(function (): void {
+            $patient = Patient::factory()->create();
+            $doctor = Doctor::factory()->create();
+
+            $appointment = app(ReservarCita::class)->handle(new ReservarCitaData(
+                patientId: $patient->id,
+                doctorId: $doctor->id,
+                startsAt: '2026-12-04 12:00:00',
+                endsAt: '2026-12-04 12:30:00',
+                status: AppointmentStatus::Confirmed,
+            ));
+
+            // Regresión: el calendario elegía «Confirmada» y quedaba en pending.
+            expect($appointment->currentStatus())->toBe(AppointmentStatus::Confirmed);
+        });
+    }
+
+    public function test_reservar_cita_rechaza_un_estado_no_agendable(): void
+    {
+        $this->inRollback(function (): void {
+            $patient = Patient::factory()->create();
+            $doctor = Doctor::factory()->create();
+
+            expect(fn () => app(ReservarCita::class)->handle(new ReservarCitaData(
+                patientId: $patient->id,
+                doctorId: $doctor->id,
+                startsAt: '2026-12-04 12:00:00',
+                endsAt: '2026-12-04 12:30:00',
+                status: AppointmentStatus::Completed,
+            )))->toThrow(EstadoNoAgendable::class);
+
+            expect(Appointment::query()->where('patient_id', $patient->id)->count())->toBe(0);
         });
     }
 
@@ -267,6 +306,30 @@ class ActionsDeCitasTest extends TestCase
             );
 
             expect($corrected->currentStatus())->toBe(AppointmentStatus::Confirmed);
+        });
+    }
+
+    public function test_el_modal_del_calendario_crea_la_cita_confirmada(): void
+    {
+        $this->inRollback(function (): void {
+            $patient = Patient::factory()->create();
+            $doctor = Doctor::factory()->create();
+            $this->actingAs($this->recepcion);
+
+            Livewire::test(AgendaCalendarWidget::class)
+                ->callAction('createAppointment', data: [
+                    'patient_id' => $patient->id,
+                    'doctor_id' => $doctor->id,
+                    'starts_at' => '2026-12-04 17:00:00',
+                    'ends_at' => '2026-12-04 17:30:00',
+                    'status' => AppointmentStatus::Confirmed->value,
+                    'reason' => 'Cita confirmada desde el calendario',
+                ])
+                ->assertNotified(__('sigcm.schedule.created_ok'));
+
+            $created = Appointment::query()->where('reason', 'Cita confirmada desde el calendario')->sole();
+
+            expect($created->currentStatus())->toBe(AppointmentStatus::Confirmed);
         });
     }
 

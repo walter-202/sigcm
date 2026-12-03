@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Data\Appointments;
 
+use App\Enums\AppointmentStatus;
 use Carbon\CarbonInterface;
 
 /**
@@ -12,6 +13,9 @@ use Carbon\CarbonInterface;
  * Las horas llegan tal como las escribe la persona (o el calendario). La Action
  * las interpreta en la zona de la clínica y valida pasado, horario de atención y
  * solape antes de insertar.
+ *
+ * `status` solo admite los estados agendables (`Pending` o `Confirmed`): una
+ * cita no nace atendida ni cerrada.
  */
 final readonly class ReservarCitaData
 {
@@ -22,5 +26,6 @@ final readonly class ReservarCitaData
         public CarbonInterface|string $endsAt,
         public ?int $createdByUserId = null,
         public ?string $reason = null,
+        public AppointmentStatus $status = AppointmentStatus::Pending,
     ) {}
 }

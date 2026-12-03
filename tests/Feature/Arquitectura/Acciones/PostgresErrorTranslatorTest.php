@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Exceptions\Domain\CitaSolapada;
+use App\Exceptions\Domain\CitaSolapadaPaciente;
 use App\Exceptions\Domain\IntegridadDeDatos;
 use App\Exceptions\Domain\TransicionNoPermitida;
 use App\Services\SigcmDatabaseService;
@@ -54,6 +55,59 @@ it('traduce el solape lanzado por el trigger a CitaSolapada', function (): void 
     );
 
     expect($translator->translate($exception))->toBeInstanceOf(CitaSolapada::class);
+});
+
+it('traduce el solape de paciente del trigger a CitaSolapadaPaciente', function (): void {
+    $translator = new PostgresErrorTranslator;
+
+    // Cadena real de fn_validar_solapamiento_paciente.
+    $exception = new QueryException(
+        'pgsql',
+        'insert into appointments ...',
+        [],
+        new PDOException('SQLSTATE[P0001]: Raise exception: 7 ERROR: Error de integridad en agenda: el paciente ID 6 ya posee una cita activa en ese horario.'),
+    );
+
+    $translated = $translator->translate($exception);
+
+    expect($translated)->toBeInstanceOf(CitaSolapadaPaciente::class)
+        ->and($translated->reason())->toBe('cita_solapada_paciente')
+        ->and($translated->getMessage())->toBe('El paciente ya tiene otra cita activa en ese horario.');
+});
+
+it('distingue el solape de médico del de paciente con las cadenas reales del trigger', function (string $mensaje, string $clase): void {
+    $translator = new PostgresErrorTranslator;
+
+    $exception = new QueryException(
+        'pgsql',
+        'insert ...',
+        [],
+        new PDOException("SQLSTATE[P0001]: Raise exception: 7 ERROR: {$mensaje}"),
+    );
+
+    expect($translator->translate($exception))->toBeInstanceOf($clase);
+})->with([
+    'médico' => [
+        'Error de integridad en agenda: el médico ID 3 ya posee una cita activa en ese horario.',
+        CitaSolapada::class,
+    ],
+    'paciente' => [
+        'Error de integridad en agenda: el paciente ID 6 ya posee una cita activa en ese horario.',
+        CitaSolapadaPaciente::class,
+    ],
+]);
+
+it('reconoce el solape de paciente por el nombre del constraint', function (): void {
+    $translator = new PostgresErrorTranslator;
+
+    $exception = new QueryException(
+        'pgsql',
+        'insert ...',
+        [],
+        new PDOException('SQLSTATE[23P01]: Exclusion violation: 7 ERROR: conflicting key value violates exclusion constraint "ex_patient_active_appointment_overlap"'),
+    );
+
+    expect($translator->translate($exception))->toBeInstanceOf(CitaSolapadaPaciente::class);
 });
 
 it('cae en IntegridadDeDatos para errores desconocidos', function (): void {

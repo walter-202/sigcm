@@ -6,6 +6,7 @@ namespace App\Actions\Appointments;
 
 use App\Data\Appointments\ReservarCitaData;
 use App\Enums\AppointmentStatus;
+use App\Exceptions\Domain\EstadoNoAgendable;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
@@ -49,6 +50,10 @@ final class ReservarCita
 
         $policy->assertPatientHasNoOverlap($data->patientId, $start, $end);
 
+        if (! in_array($data->status, AppointmentStatus::schedulableCases(), true)) {
+            throw new EstadoNoAgendable($data->status);
+        }
+
         try {
             return DB::transaction(fn (): Appointment => Appointment::query()->create([
                 'patient_id' => $data->patientId,
@@ -56,7 +61,7 @@ final class ReservarCita
                 'created_by_user_id' => $data->createdByUserId,
                 'starts_at' => $start,
                 'ends_at' => $end,
-                'status' => AppointmentStatus::Pending,
+                'status' => $data->status,
                 'reason' => $data->reason,
             ]));
         } catch (\Throwable $exception) {
