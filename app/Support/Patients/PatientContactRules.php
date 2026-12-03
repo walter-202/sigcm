@@ -132,6 +132,47 @@ final class PatientContactRules
     }
 
     /**
+     * Normaliza los campos de contacto de los datos del formulario antes de
+     * guardar. Deja el celular en formato canónico y el documento sin espacios.
+     *
+     * Si el celular no es interpretable se deja tal cual para que la validación
+     * del formulario o la de la base den el mensaje correspondiente.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public static function normalizeFormData(array $data): array
+    {
+        if (array_key_exists('phone', $data) && is_string($data['phone'])) {
+            $type = $data['document_type'] ?? null;
+
+            $documentType = $type instanceof DocumentType
+                ? $type
+                : (is_string($type) ? DocumentType::tryFrom($type) : null);
+
+            $normalized = self::normalizePhone($data['phone'], $documentType);
+
+            if ($normalized !== null) {
+                $data['phone'] = $normalized;
+            }
+        }
+
+        if (array_key_exists('emergency_contact_phone', $data) && is_string($data['emergency_contact_phone'])) {
+            $normalized = self::normalizeInternationalPhone($data['emergency_contact_phone']);
+
+            if ($normalized !== null) {
+                $data['emergency_contact_phone'] = $normalized;
+            }
+        }
+
+        if (array_key_exists('document_number', $data) && is_string($data['document_number'])) {
+            $data['document_number'] = trim($data['document_number']);
+        }
+
+        return $data;
+    }
+
+    /**
      * Mensaje legible del formato esperado según el tipo.
      */
     public static function phoneHelper(?DocumentType $documentType): string

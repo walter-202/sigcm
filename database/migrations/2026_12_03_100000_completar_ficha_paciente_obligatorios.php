@@ -13,26 +13,9 @@ return new class extends Migration
     private const string DOCUMENT_TYPE_CONSTRAINT = 'ck_patient_document_type_ci_pasaporte';
 
     /**
-     * Identificador del CHECK de longitud de documento.
-     */
-    private const string DOCUMENT_NUMBER_CONSTRAINT = 'ck_patient_document_number_by_type';
-
-    /**
-     * Identificador del CHECK de celular.
-     */
-    private const string PHONE_CONSTRAINT = 'ck_patient_phone_format';
-
-    /**
      * Identificador del CHECK de sexo.
      */
     private const string SEX_CONSTRAINT = 'ck_patient_sex';
-
-    /**
-     * Identificador del NOT NULL de documento y celular para registros nuevos.
-     */
-    private const string DOCUMENT_NOT_NULL_CONSTRAINT = 'ck_patient_document_required';
-
-    private const string PHONE_NOT_NULL_CONSTRAINT = 'ck_patient_phone_required';
 
     public function up(): void
     {
@@ -41,9 +24,9 @@ return new class extends Migration
         }
 
         $this->addOptionalColumns();
-        $this->addDocumentAndPhoneConstraints();
+        $this->addDocumentTypeConstraint();
         $this->addSexConstraint();
-        $this->addNewRowsNotNullChecks();
+        $this->addPatientDataValidationTrigger();
         $this->extendAuditTrigger();
         $this->createIncompletePatientsReportView();
     }
@@ -55,17 +38,24 @@ return new class extends Migration
         }
 
         DB::unprepared('DROP VIEW IF EXISTS vw_pacientes_incompletos');
+        DB::unprepared('DROP TRIGGER IF EXISTS trg_validar_datos_paciente ON patients');
+        DB::unprepared('DROP FUNCTION IF EXISTS fn_validar_datos_paciente()');
 
+        // Incluye los CHECK de una versión previa de esta misma migración, por si
+        // la base ya los tenía aplicados antes del cambio a trigger.
         foreach ([
             self::DOCUMENT_TYPE_CONSTRAINT,
-            self::DOCUMENT_NUMBER_CONSTRAINT,
-            self::PHONE_CONSTRAINT,
             self::SEX_CONSTRAINT,
-            self::DOCUMENT_NOT_NULL_CONSTRAINT,
-            self::PHONE_NOT_NULL_CONSTRAINT,
+            'ck_patient_document_number_by_type',
+            'ck_patient_phone_format',
+            'ck_patient_document_required',
+            'ck_patient_phone_required',
         ] as $constraint) {
             DB::unprepared("ALTER TABLE patients DROP CONSTRAINT IF EXISTS {$constraint}");
         }
+
+        // Restaura la función de auditoría anterior a esta migración.
+        $this->restorePreviousAuditTrigger();
 
         DB::unprepared('ALTER TABLE patients DROP COLUMN IF EXISTS privacy_consent_by_user_id');
         DB::unprepared('ALTER TABLE patients DROP COLUMN IF EXISTS privacy_consent_at');
@@ -92,12 +82,12 @@ return new class extends Migration
     }
 
     /**
-     * Tipo de documento restringido a CI o PASAPORTE y longitud por tipo.
+     * Tipo de documento restringido a CI o PASAPORTE.
      *
-     * Las restricciones nacen `NOT VALID` para no rechazar las filas históricas:
-     * los registros nuevos y cualquier UPDATE sí las cumplen.
+     * El tipo se valida con un CHECK porque es un dato nuevo: las filas
+     * históricas ya usan CI y el catálogo no cambia de forma retroactiva.
      */
-    private function addDocumentAndPhoneConstraints(): void
+    private function addDocumentTypeConstraint(): void
     {
         DB::unprepared(
             'ALTER TABLE patients DROP CONSTRAINT IF EXISTS '.self::DOCUMENT_TYPE_CONSTRAINT
@@ -105,26 +95,6 @@ return new class extends Migration
         DB::unprepared(
             'ALTER TABLE patients ADD CONSTRAINT '.self::DOCUMENT_TYPE_CONSTRAINT
             ." CHECK (document_type IS NULL OR document_type IN ('CI', 'PASAPORTE')) NOT VALID"
-        );
-
-        DB::unprepared(
-            'ALTER TABLE patients DROP CONSTRAINT IF EXISTS '.self::DOCUMENT_NUMBER_CONSTRAINT
-        );
-        // CI boliviano: 6 a 10 dígitos. Pasaporte: alfanumérico de 5 a 20.
-        DB::unprepared(
-            'ALTER TABLE patients ADD CONSTRAINT '.self::DOCUMENT_NUMBER_CONSTRAINT
-            ." CHECK (document_number IS NULL OR (document_type = 'CI' AND document_number ~ '^[0-9]{6,10}$')"
-            ." OR (document_type = 'PASAPORTE' AND document_number ~ '^[A-Za-z0-9]{5,20}$')) NOT VALID"
-        );
-
-        DB::unprepared(
-            'ALTER TABLE patients DROP CONSTRAINT IF EXISTS '.self::PHONE_CONSTRAINT
-        );
-        // Celular boliviano normalizado a +591 + 8 dígitos que empiezan en 6 o 7;
-        // pasaporte admite formato internacional E.164 (+ y hasta 15 dígitos).
-        DB::unprepared(
-            'ALTER TABLE patients ADD CONSTRAINT '.self::PHONE_CONSTRAINT
-            ." CHECK (phone IS NULL OR phone ~ '^\\+591[67][0-9]{7}$' OR phone ~ '^\\+[1-9][0-9]{7,14}$') NOT VALID"
         );
     }
 
@@ -138,28 +108,87 @@ return new class extends Migration
     }
 
     /**
-     * Documento y celular obligatorios solo para filas nuevas.
+     * Valida documento y celular en un trigger, no en un CHECK.
      *
-     * Se implementa como CHECK sobre `created_at` en vez de `SET NOT NULL`: así
-     * las filas históricas incompletas siguen existiendo (no se borra nada) y
-     * cualquier alta nueva o edición queda completa.
+     * Un CHECK `NOT VALID` también se evalúa en cada UPDATE, así que editar el
+     * nombre de un paciente histórico con un celular viejo (`+591 71548210`)
+     * fallaba. El trigger aplica las reglas solo cuando la fila es nueva o
+     * cuando el documento/celular cambió, y exige los obligatorios en altas.
+     * Así los datos históricos siguen editables y se corrigen de a poco.
      */
-    private function addNewRowsNotNullChecks(): void
+    private function addPatientDataValidationTrigger(): void
     {
         DB::unprepared(
-            'ALTER TABLE patients DROP CONSTRAINT IF EXISTS '.self::DOCUMENT_NOT_NULL_CONSTRAINT
-        );
-        DB::unprepared(
-            'ALTER TABLE patients ADD CONSTRAINT '.self::DOCUMENT_NOT_NULL_CONSTRAINT
-            .' CHECK (document_type IS NOT NULL AND document_number IS NOT NULL) NOT VALID'
+            'CREATE OR REPLACE FUNCTION fn_validar_datos_paciente()
+             RETURNS TRIGGER
+             LANGUAGE plpgsql
+             AS $$
+             DECLARE
+                 v_documento_cambio BOOLEAN;
+                 v_celular_cambio BOOLEAN;
+             BEGIN
+                 IF TG_OP = \'INSERT\' THEN
+                     v_documento_cambio := TRUE;
+                     v_celular_cambio := TRUE;
+                 ELSE
+                     v_documento_cambio := OLD.document_type IS DISTINCT FROM NEW.document_type
+                         OR OLD.document_number IS DISTINCT FROM NEW.document_number;
+                     v_celular_cambio := OLD.phone IS DISTINCT FROM NEW.phone;
+                 END IF;
+
+                 -- Tipo de documento: solo se admite CI o PASAPORTE.
+                 IF NEW.document_type IS NOT NULL
+                     AND NEW.document_type NOT IN (\'CI\', \'PASAPORTE\') THEN
+                     RAISE EXCEPTION \'Tipo de documento no admitido: %\', NEW.document_type
+                         USING ERRCODE = \'23514\';
+                 END IF;
+
+                 -- Documento obligatorio en altas y al modificarlo.
+                 IF v_documento_cambio THEN
+                     IF NEW.document_type IS NULL OR NEW.document_number IS NULL
+                         OR btrim(NEW.document_number) = \'\' THEN
+                         RAISE EXCEPTION \'El documento de identidad es obligatorio\'
+                             USING ERRCODE = \'23502\';
+                     END IF;
+
+                     IF NEW.document_type = \'CI\'
+                         AND NEW.document_number !~ \'^[0-9]{6,10}$\' THEN
+                         RAISE EXCEPTION \'La cedula de identidad debe tener entre 6 y 10 digitos\'
+                             USING ERRCODE = \'23514\';
+                     END IF;
+
+                     IF NEW.document_type = \'PASAPORTE\'
+                         AND NEW.document_number !~ \'^[A-Za-z0-9]{5,20}$\' THEN
+                         RAISE EXCEPTION \'El pasaporte debe tener entre 5 y 20 letras o digitos\'
+                             USING ERRCODE = \'23514\';
+                     END IF;
+                 END IF;
+
+                 -- Celular obligatorio en altas y al modificarlo.
+                 IF v_celular_cambio THEN
+                     IF NEW.phone IS NULL OR btrim(NEW.phone) = \'\' THEN
+                         RAISE EXCEPTION \'El celular es obligatorio\'
+                             USING ERRCODE = \'23502\';
+                     END IF;
+
+                     IF NEW.phone !~ \'^\\+591[67][0-9]{7}$\'
+                         AND NEW.phone !~ \'^\\+[1-9][0-9]{7,14}$\' THEN
+                         RAISE EXCEPTION \'Formato de celular no valido: %\', NEW.phone
+                             USING ERRCODE = \'23514\';
+                     END IF;
+                 END IF;
+
+                 RETURN NEW;
+             END;
+             $$'
         );
 
+        DB::unprepared('DROP TRIGGER IF EXISTS trg_validar_datos_paciente ON patients');
         DB::unprepared(
-            'ALTER TABLE patients DROP CONSTRAINT IF EXISTS '.self::PHONE_NOT_NULL_CONSTRAINT
-        );
-        DB::unprepared(
-            'ALTER TABLE patients ADD CONSTRAINT '.self::PHONE_NOT_NULL_CONSTRAINT
-            .' CHECK (phone IS NOT NULL) NOT VALID'
+            'CREATE TRIGGER trg_validar_datos_paciente
+             BEFORE INSERT OR UPDATE ON patients
+             FOR EACH ROW
+             EXECUTE FUNCTION fn_validar_datos_paciente()'
         );
     }
 
@@ -197,8 +226,23 @@ return new class extends Migration
      */
     private function extendAuditTrigger(): void
     {
-        DB::unprepared(
-            "CREATE OR REPLACE FUNCTION fn_auditoria_pacientes()
+        DB::unprepared($this->extendedAuditTriggerSql());
+    }
+
+    /**
+     * Restaura la versión previa del trigger de auditoría (`sql/02`).
+     *
+     * Sin esto, un rollback dejaba la función esperando columnas que la propia
+     * migración acababa de eliminar y el trigger fallaba en cada UPDATE.
+     */
+    private function restorePreviousAuditTrigger(): void
+    {
+        DB::unprepared($this->previousAuditTriggerSql());
+    }
+
+    private function extendedAuditTriggerSql(): string
+    {
+        return "CREATE OR REPLACE FUNCTION fn_auditoria_pacientes()
              RETURNS TRIGGER
              LANGUAGE plpgsql
              AS \$\$
@@ -250,7 +294,44 @@ return new class extends Migration
 
                  RETURN NEW;
              END;
-             \$\$"
-        );
+             \$\$";
+    }
+
+    private function previousAuditTriggerSql(): string
+    {
+        return "CREATE OR REPLACE FUNCTION fn_auditoria_pacientes()
+             RETURNS TRIGGER
+             LANGUAGE plpgsql
+             AS \$\$
+             DECLARE
+                 v_actor_user_id BIGINT;
+             BEGIN
+                 v_actor_user_id := NULLIF(current_setting('app.current_user_id', true), '')::BIGINT;
+
+                 IF TG_OP = 'INSERT'
+                     OR OLD.document_type IS DISTINCT FROM NEW.document_type
+                     OR OLD.document_number IS DISTINCT FROM NEW.document_number
+                     OR OLD.birth_date IS DISTINCT FROM NEW.birth_date
+                     OR OLD.is_active IS DISTINCT FROM NEW.is_active
+                 THEN
+                     INSERT INTO audit_events (actor_user_id, entity_name, entity_id, operation, changed_fields, occurred_at)
+                     VALUES (
+                         v_actor_user_id,
+                         'patients',
+                         NEW.id,
+                         TG_OP,
+                         jsonb_build_object(
+                             'document_type', NEW.document_type,
+                             'document_number', NEW.document_number,
+                             'is_active', NEW.is_active,
+                             'db_user', CURRENT_USER
+                         ),
+                         CURRENT_TIMESTAMP
+                     );
+                 END IF;
+
+                 RETURN NEW;
+             END;
+             \$\$";
     }
 };

@@ -116,6 +116,12 @@ class ViewPatient extends ViewRecord
                         ->body(__('sigcm.patients.consent.registered_body'))
                         ->success()
                         ->send();
+
+                    // Recarga el registro para que la cabecera, el resumen y el
+                    // formulario reflejen el consentimiento sin recargar la página.
+                    $this->record = $patient->refresh();
+                    $this->refreshFormData(['privacy_consent_summary']);
+                    $this->dispatch('$refresh');
                 }),
             Action::make('trazabilidadAuditada')
                 ->label(__('sigcm.audit.contextual_title'))
