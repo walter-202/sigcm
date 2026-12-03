@@ -12,7 +12,15 @@ use Illuminate\Foundation\Auth\User as AuthUser;
  * Pagos (#39).
  *
  * Registrar y **verificar** son permisos distintos: quien cobra en ventanilla no
- * debe aprobar su propio comprobante (segregación de funciones).
+ * debe aprobar su propio comprobante.
+ *
+ * **Decisión vigente (ronda 5)**: la segregación de funciones se hace por
+ * **permiso**, no comparando `registered_by` con quien verifica. Recepción no
+ * tiene `Verify:Payment`, así que no puede aprobar ningún pago —tampoco el
+ * suyo—; `super_admin` sí puede, y `verified_by` guarda quién aprobó. Prohibir
+ * además que un `super_admin` verifique su propio pago es una decisión de
+ * producto pendiente de Walter: en una clínica con un solo administrador
+ * dejaría pagos sin verificar.
  */
 class PaymentPolicy
 {
@@ -46,6 +54,9 @@ class PaymentPolicy
 
     /**
      * Verificar o rechazar un pago informado.
+     *
+     * La segregación de funciones viene del permiso `Verify:Payment`, no de
+     * comparar `registered_by`: recepción no lo tiene y no puede aprobar nada.
      */
     public function verify(AuthUser $authUser, Payment $payment): bool
     {
