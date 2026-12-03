@@ -270,6 +270,12 @@ final class AuditSummary
             return "{$label}: {$afterText}";
         }
 
+        // Una reprogramación no cambia el estado: repetir «Pendiente → Pendiente»
+        // solo agrega ruido al resumen.
+        if ($beforeText === $afterText) {
+            return "{$label}: {$afterText}";
+        }
+
         return "{$label}: {$beforeText} → {$afterText}";
     }
 

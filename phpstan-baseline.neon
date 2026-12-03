@@ -31,12 +31,6 @@ parameters:
 			path: app/Filament/Resources/Appointments/Schemas/AppointmentForm.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Patient\:\:\$full_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/Appointments/Schemas/AppointmentForm.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Appointment\:\:\$doctor_id\.$#'
 			identifier: property.notFound
 			count: 1
@@ -155,12 +149,6 @@ parameters:
 			identifier: property.notFound
 			count: 1
 			path: app/Filament/Resources/ClinicalRecords/RelationManagers/ClinicalFollowUpPlansRelationManager.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Patient\:\:\$full_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/ClinicalRecords/Schemas/ClinicalRecordForm.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\MedicalConsultation\:\:\$patient_id\.$#'
@@ -296,12 +284,6 @@ parameters:
 
 		-
 			message: '#^Access to an undefined property App\\Models\\MedicalConsultation\:\:\$appointment_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/MedicalConsultations/Schemas/MedicalConsultationForm.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Patient\:\:\$full_name\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Filament/Resources/MedicalConsultations/Schemas/MedicalConsultationForm.php
@@ -599,18 +581,6 @@ parameters:
 			identifier: property.notFound
 			count: 1
 			path: app/Models/Doctor.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Patient\:\:\$first_names\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Patient.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Patient\:\:\$last_names\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/Patient.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\MedicalConsultation\:\:\$status\.$#'
