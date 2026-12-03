@@ -12,6 +12,10 @@ class ClinicalRecordPolicy
 {
     use HandlesAuthorization;
 
+    /**
+     * Historia clínica compartida en toda la clínica (P1-M): la lectura no se
+     * acota por sede. La escritura sigue requiriendo el permiso de edición.
+     */
     public function viewAny(AuthUser $authUser): bool
     {
         return $authUser->can('ViewAny:ClinicalRecord');
