@@ -21,6 +21,7 @@ use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 use Throwable;
 use Walter\Cobros\Enums\PaymentMethod;
+use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Models\Payment;
 use Walter\Cobros\Money;
@@ -64,8 +65,10 @@ class ViewCharge extends ViewRecord
         return Action::make('registrarPago')
             ->label(__('caja.actions.register_payment'))
             ->icon(Heroicon::OutlinedBanknotes)
-            ->visible(fn (): bool => auth()->user()?->can('Create:Payment') ?? false)
-            ->authorize(fn (): bool => auth()->user()?->can('Create:Payment') ?? false)
+            ->visible(fn (Charge $record): bool => (auth()->user()?->can('Create:Payment') ?? false)
+                && $this->canRegisterPayment($record))
+            ->authorize(fn (Charge $record): bool => (auth()->user()?->can('Create:Payment') ?? false)
+                && $this->canRegisterPayment($record))
             ->form([
                 Select::make('method')
                     ->label(__('caja.fields.method'))
@@ -215,6 +218,28 @@ class ViewCharge extends ViewRecord
         }
 
         return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * ¿El cobro admite un pago nuevo?
+     *
+     * No si ya está pagado, anulado o con devolución pendiente, ni si hay un
+     * pago pendiente de verificar que ya cubre el saldo (cobrar otra vez
+     * duplicaría el dinero).
+     */
+    private function canRegisterPayment(Charge $record): bool
+    {
+        $refundPending = method_exists($record, 'isRefundPending') && $record->isRefundPending();
+
+        if ($record->isPaid() || $record->isVoided() || $refundPending) {
+            return false;
+        }
+
+        $pendingCents = (int) $record->payments()
+            ->where('status', PaymentStatus::PendingVerification->value)
+            ->sum('amount_cents');
+
+        return $pendingCents < $record->balance()->cents;
     }
 
     /**

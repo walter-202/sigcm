@@ -188,12 +188,20 @@ final class RegistrarPagoManual
     }
 
     /**
-     * Un cobro anulado no admite pagos nuevos.
+     * Un cobro anulado, pagado o con devolución pendiente no admite pagos nuevos.
      */
     private function assertChargeAcceptsPayment(Charge $charge): void
     {
         if ($charge->isVoided()) {
             throw new InvalidArgumentException(__('caja.errors.charge_voided'));
+        }
+
+        if ($charge->isPaid()) {
+            throw new InvalidArgumentException(__('caja.errors.charge_already_paid'));
+        }
+
+        if (method_exists($charge, 'isRefundPending') && $charge->isRefundPending()) {
+            throw new InvalidArgumentException(__('caja.errors.charge_refund_pending'));
         }
     }
 }
