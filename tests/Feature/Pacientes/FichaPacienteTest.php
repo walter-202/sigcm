@@ -219,7 +219,7 @@ class FichaPacienteTest extends TestCase
                 'emergency_contact_phone' => '+59176543210',
             ]);
 
-            $this->assertSame(Sex::Male, $paciente->sexEnum);
+            $this->assertSame(Sex::Male, $paciente->sex_value);
             $this->assertSame('Av. Arce 1234, Sopocachi', $paciente->address);
 
             Livewire::test(ViewPatient::class, ['record' => $paciente->getRouteKey()])
@@ -248,7 +248,7 @@ class FichaPacienteTest extends TestCase
 
             $paciente->refresh();
 
-            $this->assertSame(Sex::Other, $paciente->sexEnum);
+            $this->assertSame(Sex::Other, $paciente->sex_value);
             $this->assertSame('Calle Nueva 45', $paciente->address);
         });
     }

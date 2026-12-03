@@ -168,7 +168,7 @@ class PatientForm
                             ->formatStateUsing(fn ($record): string => $record?->privacy_consent_at
                                 ? __('sigcm.patients.form.consent_registered_at', [
                                     'date' => $record->privacy_consent_at->format('d/m/Y H:i'),
-                                    'user' => $record->privacyConsentBy?->name ?? __('sigcm.ui.audit.system_actor'),
+                                    'user' => $record->privacyConsentBy->name ?? __('sigcm.ui.audit.system_actor'),
                                 ])
                                 : __('sigcm.patients.form.consent_missing'))
                             ->columnSpanFull(),

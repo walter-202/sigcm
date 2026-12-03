@@ -9,6 +9,7 @@ use App\Filament\Resources\Patients\Widgets\PatientSummaryWidget;
 use App\Models\Appointment;
 use App\Models\AuditEvent;
 use App\Models\MedicalConsultation;
+use App\Models\Patient;
 use App\Services\SigcmDatabaseService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -44,6 +45,7 @@ class ViewPatient extends ViewRecord
      */
     public function getSubheading(): string|Htmlable|null
     {
+        /** @var Patient $patient */
         $patient = $this->getRecord();
 
         $parts = array_filter([
@@ -53,7 +55,7 @@ class ViewPatient extends ViewRecord
             $patient->age !== null
                 ? __('sigcm.patients.years_old', ['age' => $patient->age])
                 : null,
-            $patient->sexEnum?->getLabel(),
+            $patient->sex_value?->getLabel(),
         ]);
 
         return $parts === [] ? null : implode(' · ', $parts);
@@ -93,9 +95,15 @@ class ViewPatient extends ViewRecord
                 ->requiresConfirmation()
                 ->modalHeading(__('sigcm.patients.consent.modal_heading'))
                 ->modalDescription(__('sigcm.patients.consent.modal_description'))
-                ->visible(fn (): bool => ($this->getRecord()->hasPrivacyConsent() === false)
-                    && (Auth::user()?->can('update', $this->getRecord()) ?? false))
+                ->visible(function (): bool {
+                    /** @var Patient $patient */
+                    $patient = $this->getRecord();
+
+                    return $patient->hasPrivacyConsent() === false
+                        && (Auth::user()?->can('update', $patient) ?? false);
+                })
                 ->action(function (): void {
+                    /** @var Patient $patient */
                     $patient = $this->getRecord();
 
                     $patient->forceFill([

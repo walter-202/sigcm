@@ -13,7 +13,29 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property string $first_names
+ * @property string $last_names
+ * @property string|null $document_type
+ * @property string|null $document_number
+ * @property Carbon|null $birth_date
+ * @property string|null $sex
+ * @property string|null $address
+ * @property string|null $phone
+ * @property string|null $email
+ * @property string|null $emergency_contact_name
+ * @property string|null $emergency_contact_phone
+ * @property Carbon|null $privacy_consent_at
+ * @property int|null $privacy_consent_by_user_id
+ * @property bool $is_active
+ * @property-read string $full_name
+ * @property-read int|null $age
+ * @property-read DocumentType|null $document_type_value
+ * @property-read Sex|null $sex_value
+ */
 #[Fillable([
     'first_names',
     'last_names',
@@ -63,14 +85,14 @@ class Patient extends Model
     protected function age(): Attribute
     {
         return Attribute::make(
-            get: fn (): ?int => $this->birth_date?->diffInYears(now()),
+            get: fn (): ?int => $this->birth_date === null ? null : (int) $this->birth_date->diffInYears(now()),
         );
     }
 
     /**
      * Tipo de documento como enum, para formularios y presentación.
      */
-    protected function documentTypeEnum(): Attribute
+    protected function documentTypeValue(): Attribute
     {
         return Attribute::make(
             get: fn (): ?DocumentType => DocumentType::tryFrom((string) $this->document_type),
@@ -80,7 +102,7 @@ class Patient extends Model
     /**
      * Sexo como enum, para formularios y presentación.
      */
-    protected function sexEnum(): Attribute
+    protected function sexValue(): Attribute
     {
         return Attribute::make(
             get: fn (): ?Sex => Sex::tryFrom((string) $this->sex),
