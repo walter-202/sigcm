@@ -3,15 +3,21 @@
 namespace App\Filament\Widgets;
 
 use App\Actions\Appointments\CancelarCita;
+use App\Actions\Appointments\ConfirmarCita;
+use App\Actions\Appointments\MarcarNoAsistio;
+use App\Actions\Appointments\RegistrarLlegada;
 use App\Actions\Appointments\ReprogramarCita;
+use App\Actions\Appointments\ReservarCita;
+use App\Data\Appointments\ReprogramarCitaData;
+use App\Data\Appointments\ReservarCitaData;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\Appointments\Schemas\AppointmentForm;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
-use App\Services\SigcmDatabaseService;
 use App\Support\Appointments\AppointmentSchedulePolicy;
+use App\Support\Database\PostgresErrorTranslator;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
@@ -32,7 +38,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Livewire\Attributes\On;
 use Throwable;
@@ -233,15 +238,15 @@ class AgendaCalendarWidget extends CalendarWidget
                 'status' => AppointmentStatus::Pending->value,
             ])
             ->action(function (array $data): void {
-                $service = app(SigcmDatabaseService::class);
-
                 try {
-                    DB::transaction(static function () use ($data): void {
-                        Appointment::query()->create([
-                            ...$data,
-                            'created_by_user_id' => Auth::id(),
-                        ]);
-                    });
+                    app(ReservarCita::class)->handle(new ReservarCitaData(
+                        patientId: (int) $data['patient_id'],
+                        doctorId: (int) $data['doctor_id'],
+                        startsAt: (string) $data['starts_at'],
+                        endsAt: (string) $data['ends_at'],
+                        createdByUserId: Auth::id(),
+                        reason: filled($data['reason'] ?? null) ? (string) $data['reason'] : null,
+                    ));
 
                     Notification::make()
                         ->title(__('sigcm.schedule.created_ok'))
@@ -250,7 +255,7 @@ class AgendaCalendarWidget extends CalendarWidget
 
                     $this->refreshRecords();
                 } catch (Throwable $exception) {
-                    $this->notifyCreateError($service->formatDatabaseException($exception));
+                    $this->notifyCreateError(app(PostgresErrorTranslator::class)->message($exception));
                 }
             });
     }
@@ -289,7 +294,7 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->action(function (Appointment $record): void {
                     $this->runAppointmentTransition(
                         $record,
-                        fn (Appointment $appointment): Appointment => app(SigcmDatabaseService::class)->confirmarCita($appointment, Auth::id()),
+                        fn (Appointment $appointment): Appointment => app(ConfirmarCita::class)->handle($appointment, Auth::id()),
                         __('sigcm.schedule.confirmed_ok'),
                     );
                 }),
@@ -307,7 +312,7 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->action(function (Appointment $record): void {
                     $this->runAppointmentTransition(
                         $record,
-                        fn (Appointment $appointment): Appointment => app(SigcmDatabaseService::class)->registrarLlegadaCita($appointment, Auth::id()),
+                        fn (Appointment $appointment): Appointment => app(RegistrarLlegada::class)->handle($appointment, Auth::id()),
                         __('sigcm.schedule.checked_in_ok'),
                     );
                 }),
@@ -347,23 +352,18 @@ class AgendaCalendarWidget extends CalendarWidget
                         app(ReprogramarCita::class)->handle(
                             appointment: $record,
                             actorUserId: Auth::id(),
-                            newStart: (string) $data['new_start'],
-                            newEnd: (string) $data['new_end'],
-                            reason: (string) $data['reason'],
+                            data: new ReprogramarCitaData(
+                                newStart: (string) $data['new_start'],
+                                newEnd: (string) $data['new_end'],
+                                reason: (string) $data['reason'],
+                            ),
                         );
                         Notification::make()->title(__('sigcm.schedule.rescheduled_ok'))->success()->send();
                         $this->refreshRecords();
-                    } catch (InvalidArgumentException $exception) {
-                        Notification::make()
-                            ->title(__('sigcm.schedule.reschedule_error'))
-                            ->body($exception->getMessage())
-                            ->danger()
-                            ->persistent()
-                            ->send();
                     } catch (Throwable $exception) {
                         Notification::make()
                             ->title(__('sigcm.schedule.reschedule_error'))
-                            ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                            ->body(app(PostgresErrorTranslator::class)->message($exception))
                             ->danger()
                             ->persistent()
                             ->send();
@@ -384,7 +384,7 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->action(function (Appointment $record): void {
                     $this->runAppointmentTransition(
                         $record,
-                        fn (Appointment $appointment): Appointment => app(SigcmDatabaseService::class)->marcarNoAsistioCita($appointment, Auth::id()),
+                        fn (Appointment $appointment): Appointment => app(MarcarNoAsistio::class)->handle($appointment, Auth::id()),
                         __('sigcm.schedule.no_show_ok'),
                     );
                 }),
@@ -417,17 +417,10 @@ class AgendaCalendarWidget extends CalendarWidget
 
                         Notification::make()->title(__('sigcm.schedule.cancelled_ok'))->success()->send();
                         $this->refreshRecords();
-                    } catch (InvalidArgumentException $exception) {
-                        Notification::make()
-                            ->title(__('sigcm.schedule.cancel_error'))
-                            ->body($exception->getMessage())
-                            ->danger()
-                            ->persistent()
-                            ->send();
                     } catch (Throwable $exception) {
                         Notification::make()
                             ->title(__('sigcm.schedule.cancel_error'))
-                            ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                            ->body(app(PostgresErrorTranslator::class)->message($exception))
                             ->danger()
                             ->persistent()
                             ->send();
@@ -469,23 +462,16 @@ class AgendaCalendarWidget extends CalendarWidget
             app(ReprogramarCita::class)->handle(
                 appointment: $appointment,
                 actorUserId: Auth::id(),
-                newStart: $newStart,
-                newEnd: $newEnd,
-                reason: __('sigcm.schedule.reschedule_drag_reason'),
+                data: new ReprogramarCitaData(
+                    newStart: $newStart,
+                    newEnd: $newEnd,
+                    reason: __('sigcm.schedule.reschedule_drag_reason'),
+                ),
             );
-        } catch (InvalidArgumentException $exception) {
-            Notification::make()
-                ->title(__('sigcm.schedule.reschedule_error'))
-                ->body($exception->getMessage())
-                ->danger()
-                ->persistent()
-                ->send();
-
-            return false;
         } catch (Throwable $exception) {
             Notification::make()
                 ->title(__('sigcm.schedule.reschedule_error'))
-                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                ->body(app(PostgresErrorTranslator::class)->message($exception))
                 ->danger()
                 ->persistent()
                 ->send();
@@ -543,7 +529,7 @@ class AgendaCalendarWidget extends CalendarWidget
         } catch (Throwable $exception) {
             Notification::make()
                 ->title(__('sigcm.schedule.transition_error'))
-                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                ->body(app(PostgresErrorTranslator::class)->message($exception))
                 ->danger()
                 ->send();
         }

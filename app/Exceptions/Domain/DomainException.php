@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace App\Exceptions\Domain;
 
-use RuntimeException;
+use InvalidArgumentException;
 use Throwable;
 
 /**
  * Error de integridad de datos de dominio.
  *
- * Base de las excepciones que la capa de aplicación lanza cuando PostgreSQL
- * rechaza una operación (solape, transición inválida, trigger). Lleva un mensaje
- * en español listo para mostrar y conserva la excepción original para depurar.
+ * Hereda de `InvalidArgumentException` por compatibilidad: las Actions de citas
+ * antes lanzaban esa excepción y las pantallas la capturaban. Lleva un mensaje en
+ * español listo para mostrar y conserva la excepción original para depurar.
  */
-class DomainException extends RuntimeException
+class DomainException extends InvalidArgumentException
 {
     public function __construct(
         string $message,

@@ -28,11 +28,6 @@ final class PostgresErrorTranslator
     private const string SQLSTATE_EXCLUSION_VIOLATION = '23P01';
 
     /**
-     * SQLSTATE que PostgreSQL usa para los RAISE EXCEPTION de PL/pgSQL.
-     */
-    private const string SQLSTATE_RAISE_EXCEPTION = 'P0001';
-
-    /**
      * Convierte cualquier excepción en una excepción de dominio.
      */
     public function translate(Throwable $exception): DomainException

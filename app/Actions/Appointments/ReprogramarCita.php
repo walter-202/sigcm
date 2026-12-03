@@ -4,51 +4,73 @@ declare(strict_types=1);
 
 namespace App\Actions\Appointments;
 
+use App\Data\Appointments\ReprogramarCitaData;
+use App\Exceptions\Domain\DomainException;
 use App\Models\Appointment;
-use App\Services\SigcmDatabaseService;
 use App\Support\Appointments\AppointmentSchedulePolicy;
-use Carbon\CarbonInterface;
+use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Throwable;
 
 /**
- * Reprograma una cita validando zona horaria, pasado, horario de atención y
- * solape del paciente, y delega el historial a sp_reprogramar_cita_segura.
+ * Reprograma una cita existente.
+ *
+ * Valida zona horaria, pasado, horario de atención y solape del paciente, y
+ * delega el historial y el bloqueo en `sp_reprogramar_cita_segura` (que guarda
+ * la fila en `appointment_reschedules`). Todo dentro de una transacción propia.
  */
 final class ReprogramarCita
 {
-    public function __construct(private readonly SigcmDatabaseService $service) {}
+    public function __construct(private readonly PostgresErrorTranslator $translator) {}
 
-    public function handle(
-        Appointment $appointment,
-        ?int $actorUserId,
-        CarbonInterface|string $newStart,
-        CarbonInterface|string $newEnd,
-        string $reason,
-    ): void {
-        $reason = trim($reason);
+    public function handle(Appointment $appointment, ?int $actorUserId, ReprogramarCitaData $data): Appointment
+    {
+        $reason = trim($data->reason);
 
         if ($reason === '') {
             throw new InvalidArgumentException(__('sigcm.schedule.errors.reschedule_reason_required'));
         }
 
         $policy = AppointmentSchedulePolicy::for($appointment);
-        $start = $policy->toLocal($newStart);
-        $end = $policy->toLocal($newEnd);
+        $start = $policy->toLocal($data->newStart);
+        $end = $policy->toLocal($data->newEnd);
 
         $policy->assertStartIsSchedulable($start);
         $policy->assertEndsAfterStart($start, $end);
         $policy->assertEndIsSchedulable($end);
         $policy->assertPatientHasNoOverlap($appointment->patientIdentifier(), $start, $end);
 
-        DB::transaction(function () use ($appointment, $actorUserId, $start, $end, $reason): void {
-            $this->service->reprogramarCitaSegura(
-                appointmentId: (int) $appointment->id,
-                changedByUserId: $actorUserId,
-                newStart: $start->format('Y-m-d H:i:sP'),
-                newEnd: $end->format('Y-m-d H:i:sP'),
-                reason: $reason,
-            );
-        });
+        try {
+            DB::transaction(function () use ($appointment, $actorUserId, $start, $end, $reason): void {
+                DB::statement(
+                    "SELECT set_config('app.current_user_id', ?, true)",
+                    [$actorUserId === null ? '' : (string) $actorUserId],
+                );
+
+                DB::statement(
+                    'CALL sp_reprogramar_cita_segura(
+                        CAST(? AS BIGINT),
+                        CAST(? AS BIGINT),
+                        CAST(? AS TIMESTAMPTZ),
+                        CAST(? AS TIMESTAMPTZ),
+                        CAST(? AS TEXT)
+                    )',
+                    [
+                        (int) $appointment->getKey(),
+                        $actorUserId,
+                        $start->format('Y-m-d H:i:sP'),
+                        $end->format('Y-m-d H:i:sP'),
+                        $reason,
+                    ],
+                );
+            });
+        } catch (DomainException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            throw $this->translator->translate($exception);
+        }
+
+        return $appointment->refresh();
     }
 }
