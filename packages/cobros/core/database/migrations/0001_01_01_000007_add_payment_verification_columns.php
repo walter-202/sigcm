@@ -27,6 +27,14 @@ return new class extends Migration
             $table->string('receipt_disk', 40)->nullable()->after('receipt_path');
         });
 
+        // Los CHECK con nombre solo se pueden añadir en PostgreSQL; SQLite (que
+        // usa la suite del paquete por defecto) no permite alterar constraints
+        // de una tabla existente. La validación de negocio del núcleo no depende
+        // de ellos, así que en otros drivers se omiten.
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            return;
+        }
+
         // El CHECK anterior (si lo hubiera de una app) se reemplaza por el del
         // paquete, que ya conoce `pending_verification`.
         DB::statement('ALTER TABLE cobros_payments DROP CONSTRAINT IF EXISTS ck_cobros_payment_status');
@@ -43,8 +51,10 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::statement('ALTER TABLE cobros_payments DROP CONSTRAINT IF EXISTS ck_cobros_payment_amount_positive');
-        DB::statement('ALTER TABLE cobros_payments DROP CONSTRAINT IF EXISTS ck_cobros_payment_status');
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE cobros_payments DROP CONSTRAINT IF EXISTS ck_cobros_payment_amount_positive');
+            DB::statement('ALTER TABLE cobros_payments DROP CONSTRAINT IF EXISTS ck_cobros_payment_status');
+        }
 
         Schema::table('cobros_payments', function (Blueprint $table): void {
             $table->dropColumn(['registered_by', 'verified_by', 'verified_at', 'rejection_reason', 'receipt_path', 'receipt_disk']);

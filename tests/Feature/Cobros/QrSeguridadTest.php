@@ -244,7 +244,7 @@ class QrSeguridadTest extends TestCase
         $payment = $this->pagoQr($charge);
 
         $component = Livewire::test(QrChargePanel::class, ['paymentId' => (int) $payment->getKey()])
-            ->call('voidConfirmed', (int) $payment->getKey());
+            ->callAction('anularQr');
 
         $this->assertSame(PaymentStatus::Cancelled, $payment->refresh()->status);
 
@@ -265,7 +265,7 @@ class QrSeguridadTest extends TestCase
         $payment = $this->pagoQr($charge);
 
         $component = Livewire::test(QrChargePanel::class, ['paymentId' => (int) $payment->getKey()])
-            ->call('voidConfirmed', (int) $payment->getKey());
+            ->callAction('anularQr');
 
         $this->assertTrue($component->get('cancelled'));
         $this->assertTrue($component->get('canRegenerate'));
@@ -334,7 +334,7 @@ class QrSeguridadTest extends TestCase
         $gateway->willFailCancelWhilePending();
 
         Livewire::test(QrChargePanel::class, ['paymentId' => (int) $payment->getKey()])
-            ->call('voidConfirmed', (int) $payment->getKey())
+            ->callAction('anularQr')
             ->assertNotified(__('cobros-filament::qr.messages.cancel_not_confirmed'));
 
         $this->assertSame(PaymentStatus::Processing, $payment->refresh()->status);

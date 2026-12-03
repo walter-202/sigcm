@@ -61,17 +61,11 @@
         @endif
 
         @if ($canVoid)
-            <x-filament::button
-                color="danger"
-                icon="heroicon-o-x-circle"
-                wire:click="confirmVoid"
-                wire:loading.attr="disabled"
-                wire:target="confirmVoid"
-            >
-                {{ __('cobros-filament::qr.void') }}
-            </x-filament::button>
+            {{ $this->anularQrAction }}
         @endif
     </div>
+
+    <x-filament-actions::modals />
 
     @if ($qrPayload && ! $completed)
         <details class="cobros-qr__payload">

@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Walter\Cobros\Filament\Livewire;
 
+use Filament\Actions\Action;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
 use Filament\Notifications\Notification;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
-use Livewire\Attributes\On;
 use Livewire\Component;
 use Throwable;
 use Walter\Cobros\Contracts\CancelsQrCharges;
@@ -37,8 +42,11 @@ use Walter\Cobros\Support\ChargeFlow;
  * Cuando el pago pasa a `completed` avisa una sola vez y emite
  * `cobros-qr-completed` para que la acción cierre el modal.
  */
-class QrChargePanel extends Component
+class QrChargePanel extends Component implements HasActions, HasSchemas
 {
+    use InteractsWithActions;
+    use InteractsWithSchemas;
+
     #[Locked]
     public int $paymentId;
 
@@ -162,34 +170,34 @@ class QrChargePanel extends Component
     }
 
     /**
-     * Abre la confirmación de «Anular QR»; el cierre lo hace la acción de la
-     * página con `->requiresConfirmation()` (validado en el servidor).
+     * «Anular QR» como acción **del propio panel**, con confirmación de servidor.
+     *
+     * Antes la confirmación vivía en una acción hermana de la página: montarla
+     * reemplazaba el modal `cobrarConQr` y dejaba la ventana vacía (B5). Al
+     * vivir aquí, el modal del QR sigue montado y, tras confirmar, se refresca
+     * con el pago anulado (solo «Regenerar», sin «Anular QR»).
      */
-    public function confirmVoid(): void
+    public function anularQrAction(): Action
     {
-        $payment = $this->authorizedPayment();
-
-        if (! $payment instanceof Payment || ! SiteAccess::isOpenQr($payment)) {
-            return;
-        }
-
-        // El modal de confirmación lo monta la acción `Anular QR` de la página
-        // (con `->requiresConfirmation()`), que vuelve a autorizar en servidor.
-        $this->dispatch('cobros-qr-request-void', paymentId: (int) $payment->getKey());
+        return Action::make('anularQr')
+            ->label(__('cobros-filament::qr.void'))
+            ->icon(Heroicon::OutlinedXCircle)
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading(__('cobros-filament::qr.void'))
+            ->modalDescription(__('cobros-filament::qr.confirm_void'))
+            ->modalSubmitActionLabel(__('cobros-filament::qr.void'))
+            ->visible(fn (): bool => $this->canVoid)
+            ->authorize(fn (): bool => $this->canVoid)
+            ->action(fn (): null => $this->voidPayment());
     }
 
     /**
-     * Anula el QR **en el banco**. Solo se ejecuta desde el evento que emite la
-     * acción `Anular QR` de la página tras la confirmación de servidor (el botón
-     * del panel únicamente pide esa confirmación con `confirmVoid()`).
+     * Anula el QR **en el banco**. Solo se ejecuta desde la acción confirmada
+     * del panel (`anularQrAction`), que vuelve a autorizar en el servidor.
      */
-    #[On('cobros-qr-void-confirmed')]
-    public function voidConfirmed(int $paymentId): void
+    public function voidPayment(): void
     {
-        if ($paymentId !== $this->paymentId) {
-            return;
-        }
-
         $payment = $this->authorizedPayment();
 
         if (! $payment instanceof Payment) {

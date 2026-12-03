@@ -83,14 +83,33 @@ se decida publicarlo:
 3. Quitar el `path` repository y fijar `composer.lock`.
 4. El `path` con `symlink: true` queda solo para desarrollo local.
 
-Los tests del paquete corren con Orchestra Testbench:
+Los tests del paquete corren con Orchestra Testbench y, **por defecto, en SQLite
+en memoria**: no tocan ninguna base compartida ni el puerto 5432.
 
 ```bash
 cd packages/cobros/core
 composer install
-vendor/bin/phpunit
+vendor/bin/phpunit          # SQLite :memory:
 vendor/bin/phpstan analyse
 ```
+
+Para correrlos contra PostgreSQL (lo que hace CI/QA), exporta las variables y
+usa una base **propia** terminada en `_test`; nunca `db_sigcm`,
+`db_sigcm_test` ni el puerto 5432 de la máquina compartida:
+
+```bash
+DB_CONNECTION=pgsql \
+DB_PORT=5441 \
+DB_DATABASE=db_cobros_core_test \
+DB_USERNAME=<rol> \
+DB_PASSWORD=<clave> \
+vendor/bin/phpunit
+```
+
+La base debe existir y estar vacía: la suite la migra y la vacía entre pruebas
+(`RefreshDatabase`). El nombre por defecto en PostgreSQL es
+`db_cobros_core_test`; si no se indica `DB_DATABASE`, se usa ese, nunca
+`db_sigcm_test`.
 
 ## Programación
 

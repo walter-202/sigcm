@@ -13,10 +13,13 @@
         </testsuite>
     </testsuites>
     <php>
-        <env name="APP_ENV" value="testing"/>
-        <env name="DB_CONNECTION" value="pgsql"/>
-        <env name="DB_HOST" value="127.0.0.1"/>
-        <env name="DB_PORT" value="5432"/>
-        <env name="DB_DATABASE" value="db_sigcm_test"/>
+        <env name="APP_ENV" value="testing" force="false"/>
+        <!--
+            Igual que el núcleo: por defecto SQLite en memoria. Para PostgreSQL,
+            exporta DB_CONNECTION=pgsql, DB_PORT, DB_DATABASE (base propia
+            `_test`) y credenciales del entorno.
+        -->
+        <env name="DB_CONNECTION" value="sqlite" force="false"/>
+        <env name="DB_DATABASE" value=":memory:" force="false"/>
     </php>
 </phpunit>

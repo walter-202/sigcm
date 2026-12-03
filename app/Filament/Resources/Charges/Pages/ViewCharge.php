@@ -67,49 +67,12 @@ class ViewCharge extends ViewRecord
     }
 
     /**
-     * El panel QR pide confirmar la anulación: se monta la acción `Anular QR`,
-     * que exige confirmación en el servidor antes de hablar con el banco.
-     */
-    #[On('cobros-qr-request-void')]
-    public function confirmarAnulacionQr(int $paymentId): void
-    {
-        $this->mountAction('anularQr', ['paymentId' => $paymentId]);
-    }
-
-    /**
-     * Anular QR: borra el pago QR en el banco. Solo aparece para el pago que el
-     * modal está mostrando y siempre pide confirmación (server-side).
-     */
-    private function anularQrAction(): Action
-    {
-        return Action::make('anularQr')
-            ->label(__('cobros-filament::qr.void'))
-            ->icon(Heroicon::OutlinedXCircle)
-            ->color('danger')
-            ->requiresConfirmation()
-            ->modalHeading(__('cobros-filament::qr.void'))
-            ->modalDescription(__('cobros-filament::qr.confirm_void'))
-            ->visible(fn (): bool => (auth()->user()?->can('Create:Payment') ?? false))
-            ->authorize(fn (): bool => (auth()->user()?->can('Create:Payment') ?? false))
-            ->action(function (array $arguments): void {
-                $paymentId = (int) ($arguments['paymentId'] ?? 0);
-
-                if ($paymentId <= 0) {
-                    return;
-                }
-
-                $this->dispatch('cobros-qr-void-confirmed', paymentId: $paymentId);
-            });
-    }
-
-    /**
      * @return array<int, Action>
      */
     protected function getHeaderActions(): array
     {
         return [
             CobrarConQrAction::make(),
-            $this->anularQrAction(),
             $this->registrarPagoAction(),
             $this->verificarPagoAction(),
             $this->rechazarPagoAction(),
