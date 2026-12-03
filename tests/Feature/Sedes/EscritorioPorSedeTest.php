@@ -11,6 +11,7 @@ use App\Models\Scopes\SiteScope;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\SigcmDatabaseService;
+use App\Settings\AgendaSettings;
 use App\Support\Sites\CurrentSite;
 use App\Support\Sites\SiteDashboardScope;
 use Database\Seeders\DemoMultisedeSeeder;
@@ -194,6 +195,82 @@ class EscritorioPorSedeTest extends TestCase
             $norte = app(SigcmDatabaseService::class)->valorizarActividadClinicaCursor();
 
             expect($norte['citas_activas'])->toBe(1);
+        });
+    }
+
+    public function test_con_todas_las_sedes_el_kpi_de_auditoria_cuenta_todos_los_eventos(): void
+    {
+        $this->inRollback(function (): void {
+            // Un evento de una cita y otro que no es de citas (p. ej. un paciente).
+            $this->citaEn($this->central, 'confirmed');
+            DB::table('audit_events')->insert([
+                'actor_user_id' => null,
+                'entity_name' => 'patients',
+                'entity_id' => 1,
+                'operation' => 'UPDATE',
+                'changed_fields' => json_encode(['nota' => 'evento no de citas']),
+                'occurred_at' => now(),
+            ]);
+
+            $this->actingAs($this->user('admin@sigcm.local'));
+            app(CurrentSite::class)->set(null);
+
+            $summary = app(SigcmDatabaseService::class)->getDashboardSummary();
+            $total = (int) DB::table('audit_events')->count();
+
+            expect($summary['audit_events_scoped'])->toBeFalse()
+                ->and($summary['audit_events_count'])->toBe($total);
+        });
+    }
+
+    public function test_con_una_sede_el_kpi_de_auditoria_cuenta_solo_citas_de_esa_sede(): void
+    {
+        $this->inRollback(function (): void {
+            $this->citaEn($this->norte, 'confirmed');
+            $this->citaEn($this->central, 'confirmed');
+
+            $this->actingAs($this->user('recepcion.norte@sigcm.local'));
+            app(CurrentSite::class)->set($this->norte->id);
+
+            $summary = app(SigcmDatabaseService::class)->getDashboardSummary();
+
+            // La etiqueta cambia y el conteo se acota a los eventos de citas de Norte.
+            expect($summary['audit_events_scoped'])->toBeTrue();
+
+            $esperado = DB::table('audit_events as ae')
+                ->join('appointments as a', 'a.id', '=', 'ae.entity_id')
+                ->where('ae.entity_name', 'appointments')
+                ->where('a.site_id', $this->norte->id)
+                ->count();
+
+            expect($summary['audit_events_count'])->toBe((int) $esperado);
+        });
+    }
+
+    public function test_el_boton_atender_usa_la_tolerancia_de_los_ajustes_de_agenda(): void
+    {
+        $this->inRollback(function (): void {
+            // La cita terminó hace 90 min: con la tolerancia por defecto (60) ya
+            // venció, pero con 180 sigue dentro.
+            $cita = $this->citaEn($this->central, 'confirmed');
+            $cita->forceFill([
+                'starts_at' => now()->subMinutes(120),
+                'ends_at' => now()->subMinutes(90),
+            ])->save();
+
+            $settings = app(AgendaSettings::class);
+
+            $settings->expiry_grace_minutes = 60;
+            $settings->save();
+            expect($cita->fresh()->isPastTolerance())->toBeTrue();
+
+            $settings->expiry_grace_minutes = 180;
+            $settings->save();
+            expect($cita->fresh()->isPastTolerance())->toBeFalse();
+
+            // Se restaura el valor para no afectar a otras pruebas.
+            $settings->expiry_grace_minutes = 60;
+            $settings->save();
         });
     }
 

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AppointmentStatus;
 use App\Models\Scopes\SiteScope;
+use App\Support\Settings\SettingsReader;
 use App\Support\Sites\CurrentSite;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -66,11 +67,14 @@ class Appointment extends Model
 
     /**
      * Fin del bloque más la tolerancia configurada, en la zona de la clínica.
+     *
+     * La tolerancia se lee de los ajustes de agenda (#35), no de `config`, para
+     * que el cambio en «Configuración → Agenda» aplique de inmediato.
      */
     public function expiryThreshold(): CarbonImmutable
     {
         $timezone = (string) config('app.timezone', 'America/La_Paz');
-        $graceMinutes = max(0, (int) config('sigcm.appointments.expiry_grace_minutes', 120));
+        $graceMinutes = app(SettingsReader::class)->expiryGraceMinutes();
 
         return CarbonImmutable::instance($this->endMoment())
             ->setTimezone($timezone)
