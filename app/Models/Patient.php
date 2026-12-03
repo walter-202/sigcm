@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Enums\DocumentType;
+use App\Enums\Sex;
 use Database\Factories\PatientFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -17,8 +20,14 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'document_type',
     'document_number',
     'birth_date',
+    'sex',
+    'address',
     'phone',
     'email',
+    'emergency_contact_name',
+    'emergency_contact_phone',
+    'privacy_consent_at',
+    'privacy_consent_by_user_id',
     'is_active',
 ])]
 class Patient extends Model
@@ -33,6 +42,7 @@ class Patient extends Model
     {
         return [
             'birth_date' => 'date',
+            'privacy_consent_at' => 'datetime',
             'is_active' => 'boolean',
         ];
     }
@@ -45,6 +55,52 @@ class Patient extends Model
         return Attribute::make(
             get: fn (): string => trim("{$this->first_names} {$this->last_names}"),
         );
+    }
+
+    /**
+     * Edad actual en años; `null` si no se registró la fecha de nacimiento.
+     */
+    protected function age(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): ?int => $this->birth_date?->diffInYears(now()),
+        );
+    }
+
+    /**
+     * Tipo de documento como enum, para formularios y presentación.
+     */
+    protected function documentTypeEnum(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): ?DocumentType => DocumentType::tryFrom((string) $this->document_type),
+        );
+    }
+
+    /**
+     * Sexo como enum, para formularios y presentación.
+     */
+    protected function sexEnum(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): ?Sex => Sex::tryFrom((string) $this->sex),
+        );
+    }
+
+    /**
+     * Consentimiento de datos personales registrado por un usuario.
+     */
+    public function hasPrivacyConsent(): bool
+    {
+        return $this->privacy_consent_at !== null;
+    }
+
+    /**
+     * Usuario que registró el consentimiento.
+     */
+    public function privacyConsentBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'privacy_consent_by_user_id');
     }
 
     public function appointments(): HasMany

@@ -67,4 +67,22 @@ return [
         'moderate' => 'Moderada',
         'severe' => 'Severa',
     ],
+
+    'document_type' => [
+        'CI' => 'Cédula de identidad',
+        'PASAPORTE' => 'Pasaporte',
+    ],
+
+    'sex' => [
+        'F' => 'Femenino',
+        'M' => 'Masculino',
+        'OTRO' => 'Otro',
+        'NO_INFORMADO' => 'No informado',
+    ],
+
+    'role' => [
+        'super_admin' => 'Superadministrador',
+        'medico' => 'Médico',
+        'recepcion' => 'Recepción',
+    ],
 ];
