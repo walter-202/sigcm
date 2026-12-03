@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
+use App\Enums\RoleLabel;
 use App\Filament\Resources\Doctors\DoctorResource;
 use App\Models\User;
 use Filament\Infolists\Components\IconEntry;
@@ -33,6 +34,7 @@ class UserInfolist
                             ->label(__('sigcm.fields.roles'))
                             ->badge()
                             ->color('primary')
+                            ->formatStateUsing(fn (?string $state): string => RoleLabel::labelFor($state))
                             ->placeholder('-'),
                         TextEntry::make('doctor.full_name')
                             ->label(__('sigcm.fields.linked_doctor'))

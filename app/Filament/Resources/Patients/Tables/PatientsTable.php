@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Patients\Tables;
 
+use App\Enums\DocumentType;
+use App\Enums\Sex;
 use App\Filament\Exports\PatientExporter;
 use Filament\Actions\EditAction;
 use Filament\Actions\ExportAction;
@@ -30,6 +32,7 @@ class PatientsTable
                     ->label(__('sigcm.fields.document_type_short'))
                     ->badge()
                     ->color('gray')
+                    ->formatStateUsing(fn (?string $state): string => DocumentType::tryFrom((string) $state)?->shortLabel() ?? '-')
                     ->placeholder('-'),
                 TextColumn::make('document_number')
                     ->label(__('sigcm.fields.document'))
@@ -50,6 +53,13 @@ class PatientsTable
                     ->label(__('sigcm.fields.phone'))
                     ->searchable()
                     ->toggleable(),
+                TextColumn::make('sex')
+                    ->label(__('sigcm.fields.sex'))
+                    ->badge()
+                    ->color('gray')
+                    ->formatStateUsing(fn (?string $state): string => Sex::tryFrom((string) $state)?->getLabel() ?? '-')
+                    ->placeholder('-')
+                    ->toggleable(),
                 IconColumn::make('is_active')
                     ->label(__('sigcm.fields.active'))
                     ->boolean(),
@@ -65,13 +75,7 @@ class PatientsTable
                     ->label(__('sigcm.fields.active')),
                 SelectFilter::make('document_type')
                     ->label(__('sigcm.fields.document_type'))
-                    ->options([
-                        'CI' => 'CI',
-                        'DNI' => 'DNI',
-                        'PASAPORTE' => 'Pasaporte',
-                        'CE' => 'Carnet de Extranjería',
-                        'SIM' => 'SIM',
-                    ]),
+                    ->options(DocumentType::class),
                 TernaryFilter::make('has_clinical_record')
                     ->label(__('sigcm.fields.has_clinical_record'))
                     ->queries(

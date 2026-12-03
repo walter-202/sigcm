@@ -13,6 +13,7 @@ use App\Services\SigcmDatabaseService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
@@ -36,6 +37,26 @@ class ViewPatient extends ViewRecord
     public function getContentTabIcon(): string|BackedEnum|Htmlable|null
     {
         return Heroicon::OutlinedClipboardDocumentList;
+    }
+
+    /**
+     * Cabecera con edad y sexo del paciente, junto a su identificación.
+     */
+    public function getSubheading(): string|Htmlable|null
+    {
+        $patient = $this->getRecord();
+
+        $parts = array_filter([
+            $patient->document_type && $patient->document_number
+                ? "{$patient->document_type} {$patient->document_number}"
+                : null,
+            $patient->age !== null
+                ? __('sigcm.patients.years_old', ['age' => $patient->age])
+                : null,
+            $patient->sexEnum?->getLabel(),
+        ]);
+
+        return $parts === [] ? null : implode(' · ', $parts);
     }
 
     protected function getHeaderWidgets(): array
@@ -65,6 +86,29 @@ class ViewPatient extends ViewRecord
                 ->url(fn (): string => MedicalConsultationResource::getUrl('create', [
                     'patient_id' => $this->getRecord()->getKey(),
                 ])),
+            Action::make('registrarConsentimiento')
+                ->label(__('sigcm.patients.consent.action'))
+                ->icon(Heroicon::OutlinedShieldCheck)
+                ->color('gray')
+                ->requiresConfirmation()
+                ->modalHeading(__('sigcm.patients.consent.modal_heading'))
+                ->modalDescription(__('sigcm.patients.consent.modal_description'))
+                ->visible(fn (): bool => ($this->getRecord()->hasPrivacyConsent() === false)
+                    && (Auth::user()?->can('update', $this->getRecord()) ?? false))
+                ->action(function (): void {
+                    $patient = $this->getRecord();
+
+                    $patient->forceFill([
+                        'privacy_consent_at' => now(),
+                        'privacy_consent_by_user_id' => Auth::id(),
+                    ])->save();
+
+                    Notification::make()
+                        ->title(__('sigcm.patients.consent.registered_title'))
+                        ->body(__('sigcm.patients.consent.registered_body'))
+                        ->success()
+                        ->send();
+                }),
             Action::make('trazabilidadAuditada')
                 ->label(__('sigcm.audit.contextual_title'))
                 ->icon(Heroicon::OutlinedShieldCheck)

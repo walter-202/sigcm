@@ -1,7 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Filament\Resources\Patients\Schemas;
 
+use App\Enums\DocumentType;
+use App\Enums\Sex;
+use App\Support\Patients\PatientContactRules;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -40,21 +45,18 @@ class PatientForm
                                     ->columnSpan(['default' => 12, 'md' => 6]),
                                 Select::make('document_type')
                                     ->label(__('sigcm.fields.document_type'))
-                                    ->options([
-                                        'CI' => 'CI',
-                                        'DNI' => 'DNI',
-                                        'PASAPORTE' => 'Pasaporte',
-                                        'CE' => 'Carnet de Extranjería',
-                                        'SIM' => 'SIM',
-                                    ])
-                                    ->searchable()
-                                    ->requiredWith('document_number')
+                                    ->options(DocumentType::class)
+                                    ->required()
+                                    ->live()
                                     ->columnSpan(['default' => 12, 'md' => 4]),
                                 TextInput::make('document_number')
                                     ->label(__('sigcm.fields.document_number'))
                                     ->placeholder(__('sigcm.patients.form.document_number_placeholder'))
                                     ->helperText(__('sigcm.patients.form.document_helper'))
-                                    ->requiredWith('document_type')
+                                    ->required()
+                                    ->rule(fn (Get $get) => PatientContactRules::documentNumberRule(
+                                        fn (): mixed => $get('document_type'),
+                                    ))
                                     ->unique(
                                         ignoreRecord: true,
                                         modifyRuleUsing: fn (Unique $rule, Get $get): Unique => $rule->where('document_type', $get('document_type'))
@@ -79,6 +81,11 @@ class PatientForm
                                         }
                                     })
                                     ->columnSpan(['default' => 12, 'md' => 4]),
+                                Select::make('sex')
+                                    ->label(__('sigcm.fields.sex'))
+                                    ->options(Sex::class)
+                                    ->placeholder(__('enums.sex.NO_INFORMADO'))
+                                    ->columnSpan(['default' => 12, 'md' => 4]),
                             ]),
                     ]),
 
@@ -92,6 +99,27 @@ class PatientForm
                                     ->label(__('sigcm.fields.phone'))
                                     ->placeholder(__('sigcm.patients.form.phone_placeholder'))
                                     ->tel()
+                                    ->required()
+                                    ->rule(fn (Get $get) => PatientContactRules::phoneRule(
+                                        fn (): mixed => $get('document_type'),
+                                    ))
+                                    ->live(onBlur: true)
+                                    ->afterStateUpdated(function (?string $state, Get $get, callable $set): void {
+                                        $type = $get('document_type');
+                                        $normalized = PatientContactRules::normalizePhone(
+                                            $state,
+                                            $type instanceof DocumentType ? $type : DocumentType::tryFrom((string) $type),
+                                        );
+
+                                        if ($normalized !== null) {
+                                            $set('phone', $normalized);
+                                        }
+                                    })
+                                    ->helperText(fn (Get $get): string => PatientContactRules::phoneHelper(
+                                        $get('document_type') instanceof DocumentType
+                                            ? $get('document_type')
+                                            : DocumentType::tryFrom((string) $get('document_type')),
+                                    ))
                                     ->maxLength(40)
                                     ->columnSpan(['default' => 12, 'md' => 6]),
                                 TextInput::make('email')
@@ -100,7 +128,50 @@ class PatientForm
                                     ->email()
                                     ->maxLength(255)
                                     ->columnSpan(['default' => 12, 'md' => 6]),
+                                TextInput::make('address')
+                                    ->label(__('sigcm.fields.address'))
+                                    ->placeholder(__('sigcm.patients.form.address_placeholder'))
+                                    ->maxLength(255)
+                                    ->columnSpanFull(),
                             ]),
+                    ]),
+
+                Section::make(__('sigcm.patients.form.emergency_section'))
+                    ->description(__('sigcm.patients.form.emergency_desc'))
+                    ->columnSpanFull()
+                    ->collapsed()
+                    ->schema([
+                        Grid::make(12)
+                            ->schema([
+                                TextInput::make('emergency_contact_name')
+                                    ->label(__('sigcm.fields.emergency_contact_name'))
+                                    ->placeholder(__('sigcm.patients.form.emergency_name_placeholder'))
+                                    ->maxLength(150)
+                                    ->columnSpan(['default' => 12, 'md' => 6]),
+                                TextInput::make('emergency_contact_phone')
+                                    ->label(__('sigcm.fields.emergency_contact_phone'))
+                                    ->placeholder(__('sigcm.patients.form.emergency_phone_placeholder'))
+                                    ->tel()
+                                    ->maxLength(40)
+                                    ->columnSpan(['default' => 12, 'md' => 6]),
+                            ]),
+                    ]),
+
+                Section::make(__('sigcm.patients.form.privacy_section'))
+                    ->description(__('sigcm.patients.form.privacy_desc'))
+                    ->columnSpanFull()
+                    ->schema([
+                        TextInput::make('privacy_consent_summary')
+                            ->label(__('sigcm.fields.privacy_consent_at'))
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->formatStateUsing(fn ($record): string => $record?->privacy_consent_at
+                                ? __('sigcm.patients.form.consent_registered_at', [
+                                    'date' => $record->privacy_consent_at->format('d/m/Y H:i'),
+                                    'user' => $record->privacyConsentBy?->name ?? __('sigcm.ui.audit.system_actor'),
+                                ])
+                                : __('sigcm.patients.form.consent_missing'))
+                            ->columnSpanFull(),
                     ]),
 
                 Section::make(__('sigcm.patients.form.status_section'))
