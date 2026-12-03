@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Enums\NavigationGroup;
 use App\Models\AuditEvent;
 use App\Services\SigcmDatabaseService;
 use BackedEnum;
@@ -29,7 +30,7 @@ class BitacoraAuditoriaPage extends Page
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('sigcm.nav.security_admin');
+        return NavigationGroup::Security;
     }
 
     public static function getNavigationLabel(): string

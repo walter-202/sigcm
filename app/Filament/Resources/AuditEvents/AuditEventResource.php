@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\AuditEvents;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\AuditEvents\Pages\ListAuditEvents;
 use App\Filament\Resources\AuditEvents\Pages\ViewAuditEvent;
 use App\Filament\Resources\AuditEvents\Schemas\AuditEventInfolist;
@@ -22,16 +23,26 @@ class AuditEventResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
 
-    protected static ?string $modelLabel = 'Evento de auditoría';
+    protected static ?string $modelLabel = null;
 
-    protected static ?string $pluralModelLabel = 'Auditoría clínica';
-
-    protected static ?int $navigationSort = 2;
+    protected static ?string $pluralModelLabel = null;
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('sigcm.nav.security_admin');
+        return NavigationGroup::Security;
     }
+
+    public static function getModelLabel(): string
+    {
+        return __('panel.resources.audit_event');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('panel.resources.audit_events');
+    }
+
+    protected static ?int $navigationSort = 2;
 
     public static function getNavigationLabel(): string
     {

@@ -39,6 +39,17 @@ class RolesAndPermissionsSeeder extends Seeder
         'View:SigcmStatsOverviewWidget',
         'View:BitacoraAuditoriaPage',
         'View:HorarioAtencionPage',
+        // Modelos clínicos y de agenda con Policy propia (#57).
+        'ViewAny:PatientAllergy', 'View:PatientAllergy', 'Create:PatientAllergy', 'Update:PatientAllergy',
+        'ViewAny:PatientCondition', 'View:PatientCondition', 'Create:PatientCondition', 'Update:PatientCondition',
+        'ViewAny:PatientMedication', 'View:PatientMedication', 'Create:PatientMedication', 'Update:PatientMedication',
+        'ViewAny:ClinicalDocument', 'View:ClinicalDocument', 'Create:ClinicalDocument', 'Update:ClinicalDocument',
+        'ViewAny:ClinicalOrder', 'View:ClinicalOrder', 'Create:ClinicalOrder', 'Update:ClinicalOrder',
+        'ViewAny:Referral', 'View:Referral', 'Create:Referral', 'Update:Referral',
+        'ViewAny:FollowUpPlan', 'View:FollowUpPlan', 'Create:FollowUpPlan', 'Update:FollowUpPlan',
+        'ViewAny:CareEpisode', 'View:CareEpisode', 'Create:CareEpisode', 'Update:CareEpisode',
+        'ViewAny:ConsultationAmendment', 'View:ConsultationAmendment', 'Create:ConsultationAmendment',
+        'ViewAny:AppointmentReschedule', 'View:AppointmentReschedule',
     ];
 
     /**
@@ -52,9 +63,24 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:Doctor', 'View:Doctor',
         'ViewAny:Prescription', 'View:Prescription', 'Create:Prescription', 'Update:Prescription',
         'View:SigcmStatsOverviewWidget',
+        // Práctica clínica: acceso completo a los datos del expediente.
+        'ViewAny:PatientAllergy', 'View:PatientAllergy', 'Create:PatientAllergy', 'Update:PatientAllergy',
+        'ViewAny:PatientCondition', 'View:PatientCondition', 'Create:PatientCondition', 'Update:PatientCondition',
+        'ViewAny:PatientMedication', 'View:PatientMedication', 'Create:PatientMedication', 'Update:PatientMedication',
+        'ViewAny:ClinicalDocument', 'View:ClinicalDocument', 'Create:ClinicalDocument', 'Update:ClinicalDocument',
+        'ViewAny:ClinicalOrder', 'View:ClinicalOrder', 'Create:ClinicalOrder', 'Update:ClinicalOrder',
+        'ViewAny:Referral', 'View:Referral', 'Create:Referral', 'Update:Referral',
+        'ViewAny:FollowUpPlan', 'View:FollowUpPlan', 'Create:FollowUpPlan', 'Update:FollowUpPlan',
+        'ViewAny:CareEpisode', 'View:CareEpisode', 'Create:CareEpisode', 'Update:CareEpisode',
+        'ViewAny:ConsultationAmendment', 'View:ConsultationAmendment', 'Create:ConsultationAmendment',
+        'ViewAny:AppointmentReschedule', 'View:AppointmentReschedule',
     ];
 
     /**
+     * Recepción gestiona agenda y datos administrativos del paciente. Decisión D4:
+     * ve las alergias (aviso de seguridad) en solo lectura, y no accede a
+     * condiciones, medicación, documentos clínicos ni antecedentes.
+     *
      * @var list<string>
      */
     public const array RECEPCION_PERMISSIONS = [
@@ -62,6 +88,8 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:Appointment', 'View:Appointment', 'Create:Appointment', 'Update:Appointment',
         'ViewAny:Doctor', 'View:Doctor',
         'View:SigcmStatsOverviewWidget',
+        'ViewAny:PatientAllergy', 'View:PatientAllergy',
+        'ViewAny:AppointmentReschedule', 'View:AppointmentReschedule',
     ];
 
     public function run(): void
