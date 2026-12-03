@@ -8,9 +8,19 @@
         "php": "^8.3",
         "walter-202/laravel-cobros": "*@dev"
     },
+    "require-dev": {
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.5"
+    },
     "autoload": {
         "psr-4": {
             "Walter\\Cobros\\Baneco\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Walter\\Cobros\\Baneco\\Tests\\": "tests/"
         }
     },
     "extra": {

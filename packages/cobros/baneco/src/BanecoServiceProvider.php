@@ -4,24 +4,80 @@ declare(strict_types=1);
 
 namespace Walter\Cobros\Baneco;
 
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Walter\Cobros\Baneco\Http\BanecoClient;
+use Walter\Cobros\Baneco\Http\Controllers\NotifyPaymentQrController;
+use Walter\Cobros\CobrosManager;
 
 /**
- * Esqueleto del driver Baneco (QR Simple).
+ * Registro del driver Baneco (QR Simple) en el núcleo de cobros.
  *
- * La tanda 2 lo rellena con el cliente HTTP, el cifrado propio y el driver; aquí
- * solo existe para que `composer.json` de sigcm pueda requerirlo desde ya y ese
- * carril no tenga que tocar Composer.
+ * El paquete no conoce la aplicación anfitriona: solo añade el driver al
+ * manager, publica sus traducciones y expone la ruta del aviso del banco con
+ * el alias `qrsimple/notifyPaymentQR`.
+ *
+ * La ruta del aviso se registra con `Route::post` dentro de este provider, sin
+ * tocar `routes/web.php` de sigcm. El controlador solo normaliza el aviso y
+ * delega en el núcleo, que decide si consulta el estado o lo descarta.
  */
 final class BanecoServiceProvider extends ServiceProvider
 {
+    /**
+     * Alias de la ruta del aviso, tal como lo publica el banco.
+     */
+    public const string NOTIFY_ROUTE = 'qrsimple/notifyPaymentQR';
+
     public function register(): void
     {
-        //
+        $this->app->singleton(BanecoClient::class, fn (): BanecoClient => new BanecoClient);
+
+        $this->app->singleton(BanecoGateway::class, fn ($app): BanecoGateway => new BanecoGateway(
+            $app->make(BanecoClient::class),
+        ));
     }
 
     public function boot(): void
     {
-        //
+        $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'walter-cobros-baneco');
+
+        $this->registerDriver();
+        $this->registerWebhookRoute();
+    }
+
+    /**
+     * Añade `baneco` al manager de drivers del núcleo.
+     */
+    private function registerDriver(): void
+    {
+        if (! $this->app->bound('cobros')) {
+            return;
+        }
+
+        /** @var CobrosManager $manager */
+        $manager = $this->app->make('cobros');
+
+        $manager->register('baneco', fn (): BanecoGateway => $this->app->make(BanecoGateway::class));
+    }
+
+    /**
+     * Ruta del aviso del banco.
+     *
+     * Se monta en el prefijo de webhooks del núcleo (`cobros/webhooks`) para
+     * heredar su middleware y su allowlist de IP, y se le da el alias que usa
+     * Baneco al notificar.
+     */
+    private function registerWebhookRoute(): void
+    {
+        $prefix = trim((string) config('cobros.webhooks.prefix', 'cobros/webhooks'), '/');
+        $middleware = (array) config('cobros.webhooks.middleware', ['api']);
+
+        Route::middleware($middleware)
+            ->prefix($prefix)
+            ->group(function (): void {
+                Route::post(self::NOTIFY_ROUTE, NotifyPaymentQrController::class)
+                    ->name('cobros.baneco.notify')
+                    ->withoutMiddleware(['web']);
+            });
     }
 }
