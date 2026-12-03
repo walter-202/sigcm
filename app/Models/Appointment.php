@@ -16,10 +16,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Walter\Cobros\CobrosServiceProvider;
 
 #[Fillable([
     'patient_id',
     'doctor_id',
+    'service_id',
     'site_id',
     'created_by_user_id',
     'starts_at',
@@ -52,6 +54,25 @@ class Appointment extends Model
                 app(CurrentSite::class)->id() ?? Site::query()->orderBy('id')->value('id'),
             );
         });
+    }
+
+    /**
+     * @return BelongsTo<Service, $this>
+     */
+    public function service(): BelongsTo
+    {
+        return $this->belongsTo(Service::class, 'service_id');
+    }
+
+    /**
+     * @return HasOne<Charge, $this>
+     */
+    public function charge(): HasOne
+    {
+        /** @var class-string<Charge> $chargeModel */
+        $chargeModel = CobrosServiceProvider::chargeModel();
+
+        return $this->hasOne($chargeModel, 'appointment_id');
     }
 
     /**

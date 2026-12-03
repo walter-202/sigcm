@@ -6,11 +6,11 @@ namespace App\Providers;
 
 use App\Listeners\Cobros\AttachPaymentToCashSession;
 use App\Models\Charge;
-use App\Models\Payment;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Walter\Cobros\CobrosServiceProvider as CoreCobrosServiceProvider;
 use Walter\Cobros\Events\PaymentCompleted;
+use Walter\Cobros\Models\Payment;
 
 /**
  * Cableado de cobros en SIGCM (#37–#40).

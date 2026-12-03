@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Appointments\Schemas;
 
 use App\Enums\ConsultationStatus;
+use App\Filament\Resources\Charges\ChargeResource;
 use App\Filament\Resources\Doctors\DoctorResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Filament\Resources\Patients\PatientResource;
@@ -10,6 +11,7 @@ use App\Models\Appointment;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Walter\Cobros\Enums\ChargeState;
 
 class AppointmentInfolist
 {
@@ -44,6 +46,25 @@ class AppointmentInfolist
                         TextEntry::make('createdByUser.name')
                             ->label(__('sigcm.fields.created_by'))
                             ->placeholder('-'),
+                        TextEntry::make('service.name')
+                            ->label(__('servicios.fields.service'))
+                            ->placeholder('-'),
+                        TextEntry::make('charge')
+                            ->label(__('caja.charges.fields.status'))
+                            ->badge()
+                            ->state(fn (Appointment $record): string => $record->charge === null
+                                ? __('caja.charges.no_charge')
+                                : __('caja.charge_states.'.$record->charge->status->value).' · '.$record->charge->amount->format())
+                            ->color(fn (Appointment $record): string => match ($record->charge?->status) {
+                                ChargeState::Paid => 'success',
+                                ChargeState::Voided => 'danger',
+                                ChargeState::RequiresReview => 'warning',
+                                ChargeState::Open => 'info',
+                                default => 'gray',
+                            })
+                            ->url(fn (Appointment $record): ?string => $record->charge === null
+                                ? null
+                                : ChargeResource::getUrl('view', ['record' => $record->charge])),
                         TextEntry::make('medicalConsultation.id')
                             ->label(__('sigcm.fields.consultation'))
                             ->badge()

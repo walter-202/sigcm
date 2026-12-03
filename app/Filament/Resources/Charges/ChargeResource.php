@@ -9,6 +9,7 @@ use App\Filament\Resources\Charges\Pages\ListCharges;
 use App\Filament\Resources\Charges\Pages\ViewCharge;
 use App\Filament\Resources\Charges\Schemas\ChargeInfolist;
 use App\Filament\Resources\Charges\Tables\ChargesTable;
+use App\Models\Charge;
 use BackedEnum;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
@@ -16,7 +17,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use UnitEnum;
-use Walter\Cobros\Models\Charge;
 
 /**
  * Cobros de la clínica (#38–#39).

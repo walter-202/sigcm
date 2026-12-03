@@ -15,6 +15,7 @@ use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -95,14 +96,25 @@ class CreateAppointment extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         try {
-            $appointment = parent::handleRecordCreation($data);
+            // La cita y su cobro nacen juntos: si el cobro falla, la cita
+            // tampoco se guarda (#38).
+            return DB::transaction(function () use ($data): Model {
+                $appointment = parent::handleRecordCreation($data);
 
-            // #38: la cita nace con su cobro y el precio vigente congelado.
-            if ($appointment instanceof Appointment) {
-                app(SincronizarCobroDeCita::class)->execute($appointment);
-            }
+                // #38: la cita nace con su cobro y el precio vigente congelado.
+                if ($appointment instanceof Appointment) {
+                    $charge = app(SincronizarCobroDeCita::class)->execute($appointment);
 
-            return $appointment;
+                    if ($charge === null) {
+                        Notification::make()
+                            ->title(__('servicios.messages.no_price'))
+                            ->warning()
+                            ->send();
+                    }
+                }
+
+                return $appointment;
+            });
         } catch (QueryException $exception) {
             Notification::make()
                 ->title('Error de integridad en agenda')

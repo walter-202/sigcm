@@ -10,6 +10,7 @@ return [
 
     'fields' => [
         'name' => 'Nombre',
+        'service' => 'Servicio',
         'specialty' => 'Especialidad',
         'duration_minutes' => 'Duración (minutos)',
         'description' => 'Descripción',
@@ -27,13 +28,20 @@ return [
         'all_sites' => 'Todas las sedes (precio base)',
         'open_ended' => 'Sin fecha de cierre',
         'add' => 'Agregar precio',
+        'empty' => 'Este servicio todavía no tiene precios configurados.',
         'help' => 'Un precio con cobros asociados no se edita: cierra su vigencia y crea uno nuevo.',
+    ],
+
+    'empty' => [
+        'heading' => 'Aún no hay servicios',
+        'description' => 'Crea el primer servicio del catálogo para poder cobrarlo en las citas.',
     ],
 
     'messages' => [
         'created' => 'Servicio creado.',
         'updated' => 'Servicio actualizado.',
-        'no_price' => 'El servicio no tiene precio vigente para la sede de la cita.',
+        'no_price' => 'Este servicio no tiene precio vigente para la sede: la cita se creará sin cobro.',
+        'price_for_site' => 'Precio para esta sede: :price',
         'overlap' => 'Ya existe un precio de este servicio para esa sede en ese rango de fechas.',
     ],
 ];

@@ -6,8 +6,10 @@ use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
+use App\Models\Service;
 use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Appointments\AppointmentStatusPolicy;
+use App\Support\Sites\CurrentSite;
 use Closure;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -16,6 +18,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 class AppointmentForm
 {
@@ -57,6 +60,53 @@ class AppointmentForm
                             ->preload()
                             ->live()
                             ->required(),
+                        Select::make('service_id')
+                            ->label(__('servicios.fields.service'))
+                            ->relationship(
+                                name: 'service',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: fn (Builder $query): Builder => $query
+                                    ->where('is_active', true)
+                                    ->orderBy('name'),
+                            )
+                            ->searchable(['name', 'specialty'])
+                            ->preload()
+                            ->live()
+                            // Opcional: las citas históricas o de agenda rápida
+                            // no siempre tienen servicio; sin él no hay cobro.
+                            ->helperText(function (Get $get): ?string {
+                                $serviceId = $get('service_id');
+                                $siteId = app(CurrentSite::class)->id();
+
+                                if ($serviceId === null) {
+                                    return null;
+                                }
+
+                                $price = Service::query()->find($serviceId)?->priceFor($siteId);
+
+                                return $price === null
+                                    ? __('servicios.messages.no_price')
+                                    : __('servicios.messages.price_for_site', ['price' => $price->formatted()]);
+                            })
+                            ->afterStateUpdated(function (mixed $state, Get $get, callable $set): void {
+                                // La duración del servicio define la hora de fin
+                                // sugerida (#37 → #38).
+                                $start = $get('starts_at');
+                                $service = Service::query()->find($state);
+
+                                if (blank($start) || ! $service instanceof Service) {
+                                    return;
+                                }
+
+                                try {
+                                    $set('ends_at', Carbon::parse((string) $start)
+                                        ->addMinutes($service->effectiveDuration())
+                                        ->format('Y-m-d H:i:s'));
+                                } catch (\Throwable) {
+                                    // Una fecha aún incompleta no debe romper el formulario.
+                                }
+                            })
+                            ->disabled(fn (mixed $record): bool => self::isExisting($record)),
                         DateTimePicker::make('starts_at')
                             ->label(__('sigcm.fields.starts_at'))
                             ->seconds(false)
