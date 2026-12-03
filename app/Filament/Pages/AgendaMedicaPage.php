@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Enums\AppointmentStatus;
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
 use App\Services\SigcmDatabaseService;
@@ -29,7 +30,7 @@ class AgendaMedicaPage extends Page
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('sigcm.nav.clinical_management');
+        return NavigationGroup::Agenda;
     }
 
     public static function getNavigationLabel(): string

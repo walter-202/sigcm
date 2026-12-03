@@ -13,7 +13,7 @@ class DoctorInfolist
     {
         return $schema
             ->components([
-                Section::make('Perfil del profesional')
+                Section::make(__('sigcm.ui.infolist.sections.professional_profile'))
                     ->columns(2)
                     ->columnSpanFull()
                     ->schema([
@@ -28,10 +28,10 @@ class DoctorInfolist
                             ->color('primary'),
                         TextEntry::make('specialty')
                             ->label(__('sigcm.fields.specialty'))
-                            ->placeholder('Medicina general'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.general_medicine')),
                         TextEntry::make('user.email')
                             ->label(__('sigcm.fields.system_account'))
-                            ->placeholder('Sin usuario vinculado'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_user')),
                         IconEntry::make('is_active')
                             ->label(__('sigcm.fields.active'))
                             ->boolean(),

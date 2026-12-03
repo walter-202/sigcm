@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Patients;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\ClinicalRecords\RelationManagers\ClinicalFollowUpPlansRelationManager;
 use App\Filament\Resources\Patients\Pages\CreatePatient;
 use App\Filament\Resources\Patients\Pages\EditPatient;
@@ -36,18 +37,28 @@ class PatientResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
-    protected static ?string $modelLabel = 'Paciente';
+    protected static ?string $modelLabel = null;
 
-    protected static ?string $pluralModelLabel = 'Pacientes';
+    protected static ?string $pluralModelLabel = null;
+
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return NavigationGroup::ClinicalCare;
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('panel.resources.patient');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('panel.resources.patients');
+    }
 
     protected static ?string $recordTitleAttribute = 'full_name';
 
     protected static ?int $navigationSort = 2;
-
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return __('sigcm.nav.clinical_management');
-    }
 
     public static function getNavigationLabel(): string
     {

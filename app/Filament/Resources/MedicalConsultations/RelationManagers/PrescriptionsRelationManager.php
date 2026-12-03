@@ -191,10 +191,10 @@ class PrescriptionsRelationManager extends RelationManager
                     ->action(function (Prescription $record, SigcmDatabaseService $service): void {
                         try {
                             $service->emitirReceta($record, Auth::id());
-                            Notification::make()->title('Receta emitida')->success()->send();
+                            Notification::make()->title(__('sigcm.ui.notifications.prescription_issued'))->success()->send();
                         } catch (Throwable $exception) {
                             Notification::make()
-                                ->title('No se pudo emitir la receta')
+                                ->title(__('sigcm.ui.notifications.prescription_issue_failed'))
                                 ->body($service->formatDatabaseException($exception))
                                 ->danger()
                                 ->send();
@@ -220,12 +220,12 @@ class PrescriptionsRelationManager extends RelationManager
                             );
 
                             Notification::make()
-                                ->title("Receta sustituida por REC-#{$newId} (borrador)")
+                                ->title(__('sigcm.ui.notifications.prescription_replaced', ['id' => $newId]))
                                 ->success()
                                 ->send();
                         } catch (Throwable $exception) {
                             Notification::make()
-                                ->title('No se pudo sustituir la receta')
+                                ->title(__('sigcm.ui.notifications.prescription_replace_failed'))
                                 ->body($service->formatDatabaseException($exception))
                                 ->danger()
                                 ->send();

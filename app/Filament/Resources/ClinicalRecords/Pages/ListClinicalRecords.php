@@ -10,11 +10,6 @@ class ListClinicalRecords extends ListRecords
 {
     protected static string $resource = ClinicalRecordResource::class;
 
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.list');
-    }
-
     protected function getHeaderActions(): array
     {
         return [

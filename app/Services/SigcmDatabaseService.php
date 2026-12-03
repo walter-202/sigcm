@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
-use App\Enums\AppointmentStatus;
+use App\Actions\Appointments\CancelarCita;
+use App\Actions\Appointments\ConfirmarCita;
+use App\Actions\Appointments\MarcarNoAsistio;
+use App\Actions\Appointments\RegistrarLlegada;
 use App\Enums\ConsultationStatus;
 use App\Models\Appointment;
 use App\Models\DiagnosticReport;
@@ -11,6 +14,7 @@ use App\Models\Patient;
 use App\Models\Prescription;
 use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
+use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -384,68 +388,47 @@ class SigcmDatabaseService
 
     /**
      * Confirma una cita pendiente.
+     *
+     * @deprecated Usa {@see ConfirmarCita}.
      */
     public function confirmarCita(Appointment $appointment, ?int $actorUserId = null): Appointment
     {
-        return $this->transitionAppointmentStatus(
-            appointment: $appointment,
-            targetStatus: AppointmentStatus::Confirmed,
-            allowedFrom: [AppointmentStatus::Pending],
-            actorUserId: $actorUserId,
-        );
+        return app(ConfirmarCita::class)->handle($appointment, $actorUserId);
     }
 
     /**
      * Registra la llegada del paciente a sala de espera.
+     *
+     * @deprecated Usa {@see RegistrarLlegada}.
      */
     public function registrarLlegadaCita(Appointment $appointment, ?int $actorUserId = null): Appointment
     {
-        return $this->transitionAppointmentStatus(
-            appointment: $appointment,
-            targetStatus: AppointmentStatus::CheckedIn,
-            allowedFrom: [AppointmentStatus::Pending, AppointmentStatus::Confirmed],
-            actorUserId: $actorUserId,
-        );
+        return app(RegistrarLlegada::class)->handle($appointment, $actorUserId);
     }
 
     /**
      * Marca una cita como inasistencia cuando el paciente no acude.
+     *
+     * @deprecated Usa {@see MarcarNoAsistio}.
      */
     public function marcarNoAsistioCita(Appointment $appointment, ?int $actorUserId = null): Appointment
     {
-        return $this->transitionAppointmentStatus(
-            appointment: $appointment,
-            targetStatus: AppointmentStatus::NoShow,
-            allowedFrom: [AppointmentStatus::Pending, AppointmentStatus::Confirmed],
-            actorUserId: $actorUserId,
-        );
+        return app(MarcarNoAsistio::class)->handle($appointment, $actorUserId);
     }
 
     /**
-     * Cancela una cita activa siempre que no haya sido completada y guarda el motivo
-     * en `cancellation_reason` (exigido por la agenda y por el formulario).
+     * Cancela una cita activa y guarda el motivo en `cancellation_reason`.
+     *
+     * @deprecated Usa {@see CancelarCita}. Aquí el
+     *             motivo es opcional por compatibilidad con llamadas antiguas.
      */
     public function cancelarCita(Appointment $appointment, ?int $actorUserId = null, ?string $reason = null): Appointment
     {
-        return $this->primaryConnection()->transaction(function () use ($appointment, $actorUserId, $reason): Appointment {
-            $cancelled = $this->transitionAppointmentStatus(
-                appointment: $appointment,
-                targetStatus: AppointmentStatus::Cancelled,
-                allowedFrom: [
-                    AppointmentStatus::Pending,
-                    AppointmentStatus::Confirmed,
-                    AppointmentStatus::CheckedIn,
-                    AppointmentStatus::Expired,
-                ],
-                actorUserId: $actorUserId,
-            );
-
-            if (filled($reason)) {
-                $cancelled->forceFill(['cancellation_reason' => trim((string) $reason)])->save();
-            }
-
-            return $cancelled->refresh();
-        });
+        return app(CancelarCita::class)->handle(
+            appointment: $appointment,
+            actorUserId: $actorUserId,
+            reason: filled($reason) ? trim((string) $reason) : __('dominio.cancelacion_sin_motivo'),
+        );
     }
 
     /**
@@ -495,37 +478,6 @@ class SigcmDatabaseService
                 'reviewed_by_user_id' => $reviewerUserId,
                 'reviewed_at' => now(),
                 'interpretation' => filled($interpretation) ? $interpretation : $locked->interpretation,
-            ]);
-
-            return $locked->refresh();
-        });
-    }
-
-    /**
-     * @param  array<int, AppointmentStatus>  $allowedFrom
-     */
-    private function transitionAppointmentStatus(
-        Appointment $appointment,
-        AppointmentStatus $targetStatus,
-        array $allowedFrom,
-        ?int $actorUserId
-    ): Appointment {
-        return $this->primaryConnection()->transaction(function () use ($appointment, $targetStatus, $allowedFrom, $actorUserId): Appointment {
-            $this->bindActorUser($actorUserId);
-
-            $locked = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
-
-            if (! in_array($locked->status, $allowedFrom, true)) {
-                $currentLabel = $locked->status instanceof AppointmentStatus
-                    ? $locked->status->getLabel()
-                    : (string) $locked->status;
-                throw new InvalidArgumentException(
-                    "No es posible pasar la cita #{$locked->id} desde '{$currentLabel}' hacia '{$targetStatus->getLabel()}'."
-                );
-            }
-
-            $locked->update([
-                'status' => $targetStatus,
             ]);
 
             return $locked->refresh();
@@ -738,15 +690,15 @@ class SigcmDatabaseService
 
     /**
      * Extrae un mensaje legible desde excepciones PDO/SQL de PostgreSQL.
+     *
+     * @deprecated Usa {@see PostgresErrorTranslator::message()}. Se mantiene como
+     *             envoltorio para las llamadas que migrarán en el PR 3 de #54.
      */
     public function formatDatabaseException(Throwable $exception): string
     {
-        $raw = $exception->getMessage();
-        if (preg_match('/ERROR:\s*(.+?)(?:\s+CONTEXT:|\s*\(Connection:|\z)/s', $raw, $matches) === 1) {
-            return trim($matches[1]);
-        }
-
-        return $raw;
+        // Se conserva por compatibilidad: lo usan ~40 llamadas que se migrarán a
+        // Actions en el PR 3 de #54.
+        return app(PostgresErrorTranslator::class)->message($exception);
     }
 
     /**

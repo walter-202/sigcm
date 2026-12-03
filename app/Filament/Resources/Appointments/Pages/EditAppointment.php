@@ -8,8 +8,8 @@ use App\Actions\Appointments\CorregirEstadoCita;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
-use App\Services\SigcmDatabaseService;
 use App\Support\Appointments\AppointmentStatusPolicy;
+use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
@@ -71,7 +71,7 @@ class EditAppointment extends EditRecord
                     ->required()
                     ->maxLength(300),
             ])
-            ->action(function (Appointment $record, array $data, SigcmDatabaseService $service): void {
+            ->action(function (Appointment $record, array $data): void {
                 try {
                     app(CorregirEstadoCita::class)->handle(
                         appointment: $record,
@@ -89,7 +89,7 @@ class EditAppointment extends EditRecord
                 } catch (Throwable $exception) {
                     Notification::make()
                         ->title(__('sigcm.schedule.form.corrected_error'))
-                        ->body($service->formatDatabaseException($exception))
+                        ->body(app(PostgresErrorTranslator::class)->message($exception))
                         ->danger()
                         ->persistent()
                         ->send();
@@ -107,7 +107,7 @@ class EditAppointment extends EditRecord
         } catch (QueryException $exception) {
             Notification::make()
                 ->title('Error de integridad en agenda')
-                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                ->body(app(PostgresErrorTranslator::class)->message($exception))
                 ->danger()
                 ->persistent()
                 ->send();

@@ -37,15 +37,17 @@ class MedicalConsultationInfolist
                             ->label(__('sigcm.fields.attending_doctor')),
                         TextEntry::make('appointment.id')
                             ->label(__('sigcm.fields.appointment'))
-                            ->formatStateUsing(fn ($state): string => $state ? "CITA-#{$state}" : 'Atención directa')
+                            ->formatStateUsing(fn ($state): string => $state
+                                ? "CITA-#{$state}"
+                                : __('sigcm.ui.infolist.placeholders.direct_care'))
                             ->url(fn (MedicalConsultation $record): ?string => $record->appointment_id
                                 ? AppointmentResource::getUrl('view', ['record' => $record->appointment_id])
                                 : null)
-                            ->placeholder('Atención directa'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.direct_care')),
                         TextEntry::make('signed_at')
                             ->label(__('sigcm.fields.signed_at'))
                             ->dateTime()
-                            ->placeholder('Pendiente de firma'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.pending_signature')),
                     ])
                     ->columnSpanFull(),
 
@@ -93,7 +95,7 @@ class MedicalConsultationInfolist
                                     ->label(__('sigcm.fields.observed_at'))
                                     ->dateTime(),
                             ])
-                            ->placeholder('Sin signos vitales registrados.'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_vitals')),
                     ])
                     ->columnSpanFull(),
 
@@ -106,21 +108,23 @@ class MedicalConsultationInfolist
                                 TextEntry::make('code')
                                     ->label(__('sigcm.fields.code'))
                                     ->badge()
-                                    ->formatStateUsing(fn (?string $state, $record): string => $state ? "{$record->code_system}: {$state}" : 'Sin código'),
+                                    ->formatStateUsing(fn (?string $state, $record): string => $state
+                                        ? "{$record->code_system}: {$state}"
+                                        : __('sigcm.ui.infolist.placeholders.no_code')),
                                 TextEntry::make('diagnosis_text')
                                     ->label(__('sigcm.fields.diagnosis_text')),
                                 TextEntry::make('certainty')
                                     ->label(__('sigcm.fields.certainty'))
                                     ->formatStateUsing(fn (string $state): string => match ($state) {
-                                        'confirmed' => 'Confirmado',
-                                        'ruled_out' => 'Descartado',
-                                        default => 'Presuntivo',
+                                        'confirmed' => __('sigcm.ui.infolist.certainties.confirmed'),
+                                        'ruled_out' => __('sigcm.ui.infolist.certainties.ruled_out'),
+                                        default => __('sigcm.ui.infolist.certainties.presumptive'),
                                     }),
                                 IconEntry::make('is_primary')
                                     ->label(__('sigcm.fields.is_primary'))
                                     ->boolean(),
                             ])
-                            ->placeholder('Sin diagnósticos codificados.'),
+                            ->placeholder(__('sigcm.ui.infolist.placeholders.no_diagnoses')),
                     ])
                     ->columnSpanFull(),
             ]);

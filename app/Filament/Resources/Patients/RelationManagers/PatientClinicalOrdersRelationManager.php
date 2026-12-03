@@ -18,10 +18,6 @@ class PatientClinicalOrdersRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $modelLabel = 'Orden clínica';
-
-    protected static ?string $pluralModelLabel = 'Órdenes clínicas';
-
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.clinical.orders_tab');
@@ -33,6 +29,16 @@ class PatientClinicalOrdersRelationManager extends RelationManager
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
+    }
+
+    public static function getModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.clinical_order');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.clinical_orders');
     }
 
     public function isReadOnly(): bool

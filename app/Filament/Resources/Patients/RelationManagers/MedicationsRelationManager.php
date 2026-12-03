@@ -19,10 +19,6 @@ class MedicationsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $modelLabel = 'Medicación habitual';
-
-    protected static ?string $pluralModelLabel = 'Medicaciones habituales';
-
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.medications_tab');
@@ -35,6 +31,16 @@ class MedicationsRelationManager extends RelationManager
     {
         return parent::canViewForRecord($ownerRecord, $pageClass)
             && (auth()->user()?->can('viewAny', PatientMedication::class) ?? false);
+    }
+
+    public static function getModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.medication');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.medications');
     }
 
     public function isReadOnly(): bool

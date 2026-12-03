@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Audit;
 
+use App\Support\Exports\AuditExportRecorder;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Lang;
 use Throwable;
@@ -49,6 +50,28 @@ final class AuditSummary
      */
     private const array EXACT_TIMESTAMP_KEYS = ['occurred_at', 'recorded_at', 'observed_at'];
 
+    /**
+     * Claves que solo acompañan a un id para mostrar su nombre legible; no se
+     * listan por separado.
+     *
+     * @var list<string>
+     */
+    private const array REFERENCE_NAME_KEYS = ['user_name', 'doctor_name', 'patient_name', 'role_name', 'permission_name'];
+
+    /**
+     * Campos cuyo valor es un id de otra entidad: se muestra «#id · nombre»
+     * cuando el nombre viaja en el mismo evento.
+     *
+     * @var array<string, string>
+     */
+    private const array REFERENCE_KEYS = [
+        'user_id' => 'user_name',
+        'doctor_id' => 'doctor_name',
+        'patient_id' => 'patient_name',
+        'role_id' => 'role_name',
+        'permission_id' => 'permission_name',
+    ];
+
     public const string DATE_FORMAT = 'd/m/Y';
 
     public const string DATE_TIME_FORMAT = 'd/m/Y H:i';
@@ -67,6 +90,10 @@ final class AuditSummary
             return [];
         }
 
+        if (self::isExportEvent($payload)) {
+            return [self::exportLine($payload)];
+        }
+
         $lines = [];
 
         $detail = self::detailFields($payload);
@@ -80,6 +107,7 @@ final class AuditSummary
                 $hasBefore ? $detail['previous'][$field] : null,
                 $hasAfter ? $detail['new'][$field] : null,
                 $hasBefore,
+                $payload,
             );
         }
 
@@ -93,11 +121,11 @@ final class AuditSummary
         foreach ($payload as $key => $value) {
             $key = (string) $key;
 
-            if (in_array($key, [...self::OMITTED_KEYS, 'previous_status', 'new_status'], true)) {
+            if (in_array($key, [...self::OMITTED_KEYS, ...self::REFERENCE_NAME_KEYS, 'previous_status', 'new_status'], true)) {
                 continue;
             }
 
-            $lines[] = self::line($key, null, $value, hasBefore: false);
+            $lines[] = self::line($key, null, $value, hasBefore: false, payload: $payload);
         }
 
         return array_values(array_unique($lines));
@@ -111,6 +139,52 @@ final class AuditSummary
     public static function inline(array|string|null $changedFields, string $separator = ' · '): string
     {
         return implode($separator, self::lines($changedFields));
+    }
+
+    /**
+     * Evento que deja {@see AuditExportRecorder} al exportar
+     * la bitácora: `{exported_entity, row_count}` sin ramas de detalle.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function isExportEvent(array $payload): bool
+    {
+        return isset($payload['exported_entity'])
+            && array_key_exists('row_count', $payload)
+            && ! isset($payload['fields']);
+    }
+
+    /**
+     * «Exportación de Bitácora · 98 filas».
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function exportLine(array $payload): string
+    {
+        $entity = (string) $payload['exported_entity'];
+        $rows = (int) $payload['row_count'];
+
+        return (string) __('sigcm.ui.audit.export_line', [
+            'entity' => self::entityLabel($entity),
+            'rows' => $rows,
+            'rows_label' => trans_choice('sigcm.ui.audit.export_rows', $rows, ['count' => $rows]),
+        ]);
+    }
+
+    /**
+     * Nombre legible de una tabla auditada; cae al nombre crudo si no hay clave.
+     */
+    public static function entityLabel(string $entity): string
+    {
+        $exportKey = "sigcm.ui.audit.export_entities.{$entity}";
+
+        if (Lang::has($exportKey)) {
+            return (string) __($exportKey);
+        }
+
+        $key = "sigcm.audit.entities.{$entity}";
+
+        return Lang::has($key) ? (string) __($key) : $entity;
     }
 
     /**
@@ -129,10 +203,36 @@ final class AuditSummary
     }
 
     /**
-     * Detalle genérico del trigger: `fields`, `previous` y `new`.
+     * Nombre legible del id, si el evento lo trae.
+     *
+     * Los triggers pueden guardar `user_name` (valor nuevo) o
+     * `previous_user_name` (valor anterior). Si solo hay un nombre y el id
+     * cambió, se usa solo para el lado nuevo.
      *
      * @param  array<string, mixed>  $payload
-     * @return array{fields: list<string>, previous: array<string, mixed>, new: array<string, mixed>}
+     */
+    private static function referenceName(string $key, string $id, array $payload, ?string $side): ?string
+    {
+        $nameKey = self::REFERENCE_KEYS[$key];
+        $sideKey = $side === 'previous' ? "previous_{$nameKey}" : $nameKey;
+
+        if (isset($payload[$sideKey]) && is_string($payload[$sideKey]) && $payload[$sideKey] !== '') {
+            return $payload[$sideKey];
+        }
+
+        if ($side === 'previous') {
+            return null;
+        }
+
+        if (isset($payload[$nameKey]) && is_string($payload[$nameKey]) && $payload[$nameKey] !== '') {
+            return $payload[$nameKey];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
      */
     private static function detailFields(array $payload): array
     {
@@ -192,15 +292,23 @@ final class AuditSummary
         return $text === '' ? '—' : $text;
     }
 
-    private static function line(string $key, mixed $before, mixed $after, bool $hasBefore = true): string
-    {
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function line(
+        string $key,
+        mixed $before,
+        mixed $after,
+        bool $hasBefore = true,
+        array $payload = [],
+    ): string {
         if (in_array($key, self::SENSITIVE_KEYS, true)) {
             return self::label($key).': '.self::SECRET_MASK;
         }
 
         $label = self::label($key);
-        $beforeText = self::value($key, $before);
-        $afterText = self::value($key, $after);
+        $beforeText = self::value($key, $before, $payload, 'previous');
+        $afterText = self::value($key, $after, $payload, 'new');
 
         if (! $hasBefore) {
             return "{$label}: {$afterText}";
@@ -218,29 +326,28 @@ final class AuditSummary
      */
     public static function label(string $key): string
     {
-        $overrideKey = "sigcm.audit.fields.{$key}";
+        foreach (['sigcm.ui.audit.fields.', 'sigcm.audit.fields.', 'sigcm.fields.'] as $prefix) {
+            $candidate = $prefix.$key;
 
-        if (Lang::has($overrideKey)) {
-            return (string) __($overrideKey);
-        }
-
-        $fieldKey = "sigcm.fields.{$key}";
-
-        if (Lang::has($fieldKey)) {
-            return (string) __($fieldKey);
+            if (Lang::has($candidate)) {
+                return (string) __($candidate);
+            }
         }
 
         return str_replace('_', ' ', $key);
     }
 
-    private static function value(string $key, mixed $value): string
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function value(string $key, mixed $value, array $payload = [], ?string $side = null): string
     {
         if ($value === null) {
             return '—';
         }
 
         if (is_bool($value)) {
-            return $value ? 'Sí' : 'No';
+            return $value ? (string) __('sigcm.ui.audit.yes') : (string) __('sigcm.ui.audit.no');
         }
 
         if (is_array($value)) {
@@ -248,6 +355,12 @@ final class AuditSummary
         }
 
         $text = (string) $value;
+
+        if (isset(self::REFERENCE_KEYS[$key]) && ctype_digit($text) && $text !== '0') {
+            $name = self::referenceName($key, $text, $payload, $side);
+
+            return $name === null ? "#{$text}" : "#{$text} · {$name}";
+        }
 
         if (in_array($key, self::STATUS_KEYS, true) && Lang::has("enums.appointment_status.{$text}")) {
             return (string) __("enums.appointment_status.{$text}");
@@ -263,9 +376,11 @@ final class AuditSummary
     /**
      * Campos de fecha/hora del detalle auditado.
      *
-     * Incluye `*_at` (starts_at, signed_at, email_verified_at, deleted_at…) y
-     * fecha de nacimiento. Los campos de auditoría conservan además el nombre
-     * exacto por si el esquema agrega columnas sin el sufijo.
+     * Incluye `*_at` (starts_at, signed_at, email_verified_at, deleted_at…),
+     * las fechas puras (`*_date`) y los extremos de un rango que el trigger de
+     * agenda guarda como `previous_start`, `new_start`, `previous_end` y
+     * `new_end`. Los campos de auditoría conservan además el nombre exacto por
+     * si el esquema agrega columnas sin sufijo.
      */
     private static function isTimestamp(string $key, string $value): bool
     {
@@ -273,7 +388,10 @@ final class AuditSummary
             return true;
         }
 
-        return str_ends_with($key, '_at') || str_ends_with($key, '_date');
+        return str_ends_with($key, '_at')
+            || str_ends_with($key, '_date')
+            || str_ends_with($key, '_start')
+            || str_ends_with($key, '_end');
     }
 
     /**

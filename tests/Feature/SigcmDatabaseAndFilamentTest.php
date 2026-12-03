@@ -188,7 +188,8 @@ class SigcmDatabaseAndFilamentTest extends TestCase
                 $caughtMessage = $service->formatDatabaseException($exception);
             }
 
-            $this->assertStringContainsString('Error de integridad en agenda', $caughtMessage);
+            // El traductor de errores (#54) devuelve el mensaje de dominio en español.
+            $this->assertStringContainsString('ya tiene una cita activa en ese horario', $caughtMessage);
         } finally {
             $connection->rollBack();
         }

@@ -2,15 +2,15 @@
 
 namespace App\Filament\Resources\Patients\Tables;
 
+use App\Filament\Exports\PatientExporter;
 use Filament\Actions\EditAction;
+use Filament\Actions\ExportAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
-use pxlrbt\FilamentExcel\Actions\ExportAction;
-use pxlrbt\FilamentExcel\Exports\ExcelExport;
 
 class PatientsTable
 {
@@ -80,13 +80,9 @@ class PatientsTable
                     ),
             ])
             ->headerActions([
-                ExportAction::make('exportarExcel')
-                    ->label(__('sigcm.actions.export_excel'))
-                    ->exports([
-                        ExcelExport::make()
-                            ->fromTable()
-                            ->withFilename('pacientes-sigcm-'.date('Y-m-d')),
-                    ]),
+                ExportAction::make('exportarPacientes')
+                    ->label(__('exportaciones.actions.export_patients'))
+                    ->exporter(PatientExporter::class),
             ])
             ->recordActions([
                 ViewAction::make(),

@@ -6,8 +6,8 @@ use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Doctor;
 use App\Models\Patient;
-use App\Services\SigcmDatabaseService;
 use App\Support\Appointments\AppointmentSchedulePolicy;
+use App\Support\Database\PostgresErrorTranslator;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -19,11 +19,6 @@ use InvalidArgumentException;
 class CreateAppointment extends CreateRecord
 {
     protected static string $resource = AppointmentResource::class;
-
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.create');
-    }
 
     /**
      * Una cita nueva nace pendiente o confirmada aunque el estado llegue
@@ -102,7 +97,7 @@ class CreateAppointment extends CreateRecord
         } catch (QueryException $exception) {
             Notification::make()
                 ->title('Error de integridad en agenda')
-                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                ->body(app(PostgresErrorTranslator::class)->message($exception))
                 ->danger()
                 ->persistent()
                 ->send();

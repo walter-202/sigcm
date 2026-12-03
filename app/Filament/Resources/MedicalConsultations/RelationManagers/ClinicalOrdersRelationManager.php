@@ -95,7 +95,7 @@ class ClinicalOrdersRelationManager extends RelationManager
                             ->badge()
                             ->formatStateUsing(fn (string $state): string => __("enums.report_status.{$state}")),
                         TextEntry::make('interpretation')->label(__('sigcm.fields.interpretation'))->placeholder('-'),
-                        TextEntry::make('reviewer.name')->label(__('sigcm.fields.reviewer'))->placeholder('Pendiente'),
+                        TextEntry::make('reviewer.name')->label(__('sigcm.fields.reviewer'))->placeholder(__('sigcm.ui.infolist.placeholders.pending')),
                         RepeatableEntry::make('resultItems')
                             ->label(__('sigcm.fields.parameter'))
                             ->columns(3)
@@ -108,7 +108,7 @@ class ClinicalOrdersRelationManager extends RelationManager
                             ])
                             ->columnSpanFull(),
                     ])
-                    ->placeholder('Sin informes recibidos aún.')
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.no_reports'))
                     ->columnSpanFull(),
             ]);
     }
@@ -245,10 +245,10 @@ class ClinicalOrdersRelationManager extends RelationManager
                                 $record->update(['status' => 'completed']);
                             });
 
-                            Notification::make()->title('Informe diagnóstico registrado')->success()->send();
+                            Notification::make()->title(__('sigcm.ui.notifications.report_registered'))->success()->send();
                         } catch (Throwable $exception) {
                             Notification::make()
-                                ->title('No se pudo registrar el informe')
+                                ->title(__('sigcm.ui.notifications.report_register_failed'))
                                 ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
                                 ->danger()
                                 ->send();
@@ -271,7 +271,7 @@ class ClinicalOrdersRelationManager extends RelationManager
                     ->action(function (ClinicalOrder $record, array $data, SigcmDatabaseService $service): void {
                         $latest = $record->diagnosticReports->sortByDesc('id')->firstOrFail();
                         $service->revisarInformeDiagnostico($latest, (int) Auth::id(), $data['interpretation'] ?? null);
-                        Notification::make()->title('Informe marcado como revisado')->success()->send();
+                        Notification::make()->title(__('sigcm.ui.notifications.report_reviewed'))->success()->send();
                     }),
             ]);
     }

@@ -16,7 +16,7 @@ class ClinicalRecordForm
     {
         return $schema
             ->components([
-                Section::make('Apertura del expediente longitudinal (Solo lectura)')
+                Section::make(__('sigcm.ui.sections.record_opening_readonly'))
                     ->columns(3)
                     ->columnSpanFull()
                     ->schema([
@@ -37,7 +37,7 @@ class ClinicalRecordForm
                             ->dehydrated(false),
                     ]),
 
-                Section::make('Antecedentes longitudinales del paciente')
+                Section::make(__('sigcm.ui.sections.longitudinal_history'))
                     ->columnSpanFull()
                     ->schema([
                         Textarea::make('medical_history')

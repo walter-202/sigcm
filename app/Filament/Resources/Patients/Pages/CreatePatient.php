@@ -8,9 +8,4 @@ use Filament\Resources\Pages\CreateRecord;
 class CreatePatient extends CreateRecord
 {
     protected static string $resource = PatientResource::class;
-
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.create');
-    }
 }

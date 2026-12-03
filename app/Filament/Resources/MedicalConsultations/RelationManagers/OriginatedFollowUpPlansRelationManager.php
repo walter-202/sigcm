@@ -112,7 +112,7 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
                 TextColumn::make('appointment_id')
                     ->label(__('sigcm.fields.linked_appointment'))
                     ->formatStateUsing(fn ($state): string => $state ? "CITA-#{$state}" : 'Sin cita')
-                    ->placeholder('Sin cita'),
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.no_appointment')),
             ])
             ->defaultSort('id', 'desc')
             ->headerActions([
@@ -172,10 +172,10 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
                                 ]);
                             });
 
-                            Notification::make()->title('Cita de control programada')->success()->send();
+                            Notification::make()->title(__('sigcm.ui.notifications.follow_up_scheduled'))->success()->send();
                         } catch (Throwable $exception) {
                             Notification::make()
-                                ->title('No se pudo programar la cita de control')
+                                ->title(__('sigcm.ui.notifications.follow_up_schedule_failed'))
                                 ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
                                 ->danger()
                                 ->send();

@@ -3,9 +3,12 @@
 namespace App\Enums;
 
 use Filament\Support\Contracts\HasColor;
+use Filament\Support\Contracts\HasDescription;
+use Filament\Support\Contracts\HasIcon;
 use Filament\Support\Contracts\HasLabel;
+use Filament\Support\Icons\Heroicon;
 
-enum AppointmentStatus: string implements HasColor, HasLabel
+enum AppointmentStatus: string implements HasColor, HasDescription, HasIcon, HasLabel
 {
     case Pending = 'pending';
     case Confirmed = 'confirmed';
@@ -30,6 +33,24 @@ enum AppointmentStatus: string implements HasColor, HasLabel
             self::Cancelled => 'danger',
             self::NoShow, self::Expired => 'gray',
         };
+    }
+
+    public function getIcon(): Heroicon
+    {
+        return match ($this) {
+            self::Pending => Heroicon::OutlinedClock,
+            self::Confirmed => Heroicon::OutlinedCheckCircle,
+            self::CheckedIn => Heroicon::OutlinedCheckBadge,
+            self::Completed => Heroicon::OutlinedCheck,
+            self::Cancelled => Heroicon::OutlinedXCircle,
+            self::NoShow => Heroicon::OutlinedUserMinus,
+            self::Expired => Heroicon::OutlinedExclamationTriangle,
+        };
+    }
+
+    public function getDescription(): string
+    {
+        return __("enums.appointment_status_description.{$this->value}");
     }
 
     /**

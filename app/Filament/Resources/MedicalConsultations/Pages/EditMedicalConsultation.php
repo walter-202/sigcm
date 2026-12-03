@@ -45,7 +45,7 @@ class EditMedicalConsultation extends EditRecord
             return parent::handleRecordUpdate($record, $data);
         } catch (QueryException $exception) {
             Notification::make()
-                ->title('Error de integridad en consulta médica')
+                ->title(__('sigcm.ui.notifications.integrity_error_consultation'))
                 ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
                 ->danger()
                 ->persistent()
