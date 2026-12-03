@@ -75,8 +75,10 @@ class Charge extends Model
         /** @var class-string<Payment> $paymentModel */
         $paymentModel = CobrosServiceProvider::paymentModel();
 
+        // Sin scopes globales: `void()`, los totales y la verificación operan
+        // sobre el cobro concreto, ya autorizado por quien llama.
         /** @var HasMany<Payment, $this> $relation */
-        $relation = $this->hasMany($paymentModel, 'charge_id');
+        $relation = $this->hasMany($paymentModel, 'charge_id')->withoutGlobalScopes();
 
         return $relation;
     }

@@ -195,6 +195,19 @@ final class ChargeFlow
         $charge = $payment->charge;
 
         if (! $charge instanceof Charge) {
+            // Nunca en silencio: un pago sin cobro visible es un fallo de datos
+            // y queda marcado para revisión y en el log.
+            $payment->forceFill([
+                'status' => PaymentStatus::RequiresReview,
+                'review_reason' => __('cobros::messages.errors.orphan_payment'),
+            ])->save();
+
+            Log::channel((string) config('cobros.log_channel') ?: config('logging.default'))
+                ->warning('cobros.orphan_payment', [
+                    'payment' => $payment->public_id,
+                    'charge_id' => $payment->getAttribute('charge_id'),
+                ]);
+
             return;
         }
 

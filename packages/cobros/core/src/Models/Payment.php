@@ -105,8 +105,11 @@ class Payment extends Model
         /** @var class-string<Charge> $chargeModel */
         $chargeModel = CobrosServiceProvider::chargeModel();
 
+        // Sin scopes globales: el cobro de un pago lo resuelven los flujos de
+        // dominio (poll, verificar, anular), donde el observador no debe
+        // cambiar el resultado. Los listados y políticas siguen filtrando.
         /** @var BelongsTo<Charge, $this> $relation */
-        $relation = $this->belongsTo($chargeModel, 'charge_id');
+        $relation = $this->belongsTo($chargeModel, 'charge_id')->withoutGlobalScopes();
 
         return $relation;
     }

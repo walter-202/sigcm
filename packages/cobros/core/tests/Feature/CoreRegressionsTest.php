@@ -6,10 +6,12 @@ namespace Walter\Cobros\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Walter\Cobros\Data\ChargeStatusResult;
 use Walter\Cobros\Data\RemoteStatus;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Enums\ChargeStatus;
+use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Events\ReopenedAfterLocalReject;
 use Walter\Cobros\Exceptions\ChargeNotPayable;
@@ -166,6 +168,37 @@ final class CoreRegressionsTest extends TestCase
         $this->assertArrayHasKey('reopened_after_local_reject', (array) $payment->metadata);
         $this->assertStringContainsString('reopened_after_local_reject', (string) $payment->review_reason);
         Event::assertDispatched(ReopenedAfterLocalReject::class);
+    }
+
+    public function test_settle_no_falla_en_silencio_si_no_encuentra_el_cobro(): void
+    {
+        $charge = $this->charge();
+
+        /** @var Payment $payment */
+        $payment = $charge->payments()->create([
+            'site_id' => 1,
+            'status' => PaymentStatus::Processing,
+            'method' => PaymentMethod::Qr,
+            'currency' => 'BOB',
+            'amount_cents' => 1000,
+            'idempotency_key' => (string) Str::ulid(),
+            'external_id' => 'FAKE-ORPHAN',
+        ]);
+
+        // Se le quita el cobro en memoria: `settle()` debe marcarlo en revisión
+        // en vez de salir sin hacer nada.
+        $payment->setRelation('charge', null);
+
+        app(ChargeFlow::class)->settle($payment, new ChargeStatusResult(
+            status: new RemoteStatus('PAID', ChargeStatus::Paid),
+            paidAmount: Money::ofDecimal('10.00'),
+            paidAt: now(),
+        ));
+
+        $payment->refresh();
+
+        $this->assertSame(PaymentStatus::RequiresReview, $payment->status);
+        $this->assertSame(__('cobros::messages.errors.orphan_payment'), $payment->review_reason);
     }
 
     public function test_el_doctor_no_consume_cuota_si_faltan_credenciales(): void
