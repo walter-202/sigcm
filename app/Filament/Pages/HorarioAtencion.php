@@ -41,6 +41,12 @@ class HorarioAtencion extends Page
 
     protected static ?int $navigationSort = 3;
 
+    /**
+     * Fuera del menú desde #35: el horario se edita en
+     * «Configuración → Agenda». La ruta se conserva para enlaces y pruebas.
+     */
+    protected static bool $shouldRegisterNavigation = false;
+
     protected string $view = 'filament.pages.horario-atencion';
 
     /**

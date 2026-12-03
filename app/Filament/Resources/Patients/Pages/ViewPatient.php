@@ -9,10 +9,12 @@ use App\Filament\Resources\Patients\Widgets\PatientSummaryWidget;
 use App\Models\Appointment;
 use App\Models\AuditEvent;
 use App\Models\MedicalConsultation;
+use App\Models\Patient;
 use App\Services\SigcmDatabaseService;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
@@ -36,6 +38,27 @@ class ViewPatient extends ViewRecord
     public function getContentTabIcon(): string|BackedEnum|Htmlable|null
     {
         return Heroicon::OutlinedClipboardDocumentList;
+    }
+
+    /**
+     * Cabecera con edad y sexo del paciente, junto a su identificación.
+     */
+    public function getSubheading(): string|Htmlable|null
+    {
+        /** @var Patient $patient */
+        $patient = $this->getRecord();
+
+        $parts = array_filter([
+            $patient->document_type && $patient->document_number
+                ? "{$patient->document_type} {$patient->document_number}"
+                : null,
+            $patient->age !== null
+                ? __('sigcm.patients.years_old', ['age' => $patient->age])
+                : null,
+            $patient->sex_value?->getLabel(),
+        ]);
+
+        return $parts === [] ? null : implode(' · ', $parts);
     }
 
     protected function getHeaderWidgets(): array
@@ -65,6 +88,54 @@ class ViewPatient extends ViewRecord
                 ->url(fn (): string => MedicalConsultationResource::getUrl('create', [
                     'patient_id' => $this->getRecord()->getKey(),
                 ])),
+            Action::make('registrarConsentimiento')
+                ->label(__('sigcm.patients.consent.action'))
+                ->icon(Heroicon::OutlinedShieldCheck)
+                ->color('gray')
+                ->requiresConfirmation()
+                ->modalHeading(__('sigcm.patients.consent.modal_heading'))
+                ->modalDescription(__('sigcm.patients.consent.modal_description'))
+                ->visible(function (): bool {
+                    /** @var Patient $patient */
+                    $patient = $this->getRecord();
+
+                    return $patient->hasPrivacyConsent() === false
+                        && (Auth::user()?->can('update', $patient) ?? false);
+                })
+                ->action(function (): void {
+                    /** @var Patient $patient */
+                    $patient = $this->getRecord();
+
+                    $patient->forceFill([
+                        'privacy_consent_at' => now(),
+                        'privacy_consent_by_user_id' => Auth::id(),
+                    ])->save();
+
+                    Notification::make()
+                        ->title(__('sigcm.patients.consent.registered_title'))
+                        ->body(__('sigcm.patients.consent.registered_body'))
+                        ->success()
+                        ->send();
+
+                    // Recarga el registro y vuelve a llenar el formulario para que
+                    // el campo deshabilitado muestre la fecha y el usuario en esta
+                    // misma respuesta (no solo tras recargar la página).
+                    $this->record = $patient->refresh();
+
+                    /** @var Patient $patient */
+                    $patient = $this->record;
+                    $patient->unsetRelation('privacyConsentBy');
+
+                    $this->form->fill([
+                        ...$patient->attributesToArray(),
+                        'privacy_consent_summary' => $patient->privacy_consent_summary,
+                    ]);
+
+                    // El resumen del paciente es un widget Livewire anidado: se le
+                    // avisa para que repinte la fecha y el usuario del consentimiento.
+                    $this->dispatch('patient-record-updated', patientId: (int) $patient->getKey());
+                    $this->dispatch('$refresh');
+                }),
             Action::make('trazabilidadAuditada')
                 ->label(__('sigcm.audit.contextual_title'))
                 ->icon(Heroicon::OutlinedShieldCheck)

@@ -115,6 +115,14 @@
                         <dt class="sigcm-summary-term">{{ __('sigcm.fields.phone') }}</dt>
                         <dd class="sigcm-summary-val">{{ $patient->phone ?: '-' }}</dd>
                     </div>
+                    <div class="sigcm-summary-row">
+                        <dt class="sigcm-summary-term">{{ __('sigcm.fields.age') }}</dt>
+                        <dd class="sigcm-summary-val">{{ $patient->age !== null ? __('sigcm.patients.years_old', ['age' => $patient->age]) : '-' }}</dd>
+                    </div>
+                    <div class="sigcm-summary-row">
+                        <dt class="sigcm-summary-term">{{ __('sigcm.fields.sex') }}</dt>
+                        <dd class="sigcm-summary-val">{{ $patient->sex_value?->getLabel() ?? '-' }}</dd>
+                    </div>
                 </dl>
             </x-filament::section>
 
@@ -137,6 +145,29 @@
                     <div class="sigcm-summary-row">
                         <dt class="sigcm-summary-term">{{ __('sigcm.fields.email') }}</dt>
                         <dd class="sigcm-summary-val">{{ $patient->email ?: '-' }}</dd>
+                    </div>
+                    <div class="sigcm-summary-row">
+                        <dt class="sigcm-summary-term">{{ __('sigcm.fields.address') }}</dt>
+                        <dd class="sigcm-summary-val">{{ $patient->address ?: '-' }}</dd>
+                    </div>
+                    <div class="sigcm-summary-row">
+                        <dt class="sigcm-summary-term">{{ __('sigcm.fields.emergency_contact_name') }}</dt>
+                        <dd class="sigcm-summary-val">{{ $patient->emergency_contact_name ?: '-' }}</dd>
+                    </div>
+                    <div class="sigcm-summary-row">
+                        <dt class="sigcm-summary-term">{{ __('sigcm.fields.emergency_contact_phone') }}</dt>
+                        <dd class="sigcm-summary-val">{{ $patient->emergency_contact_phone ?: '-' }}</dd>
+                    </div>
+                    <div class="sigcm-summary-row">
+                        <dt class="sigcm-summary-term">{{ __('sigcm.fields.privacy_consent_at') }}</dt>
+                        <dd class="sigcm-summary-val">
+                            @if ($patient->privacy_consent_at)
+                                {{ $patient->privacy_consent_at->format('d/m/Y H:i') }}
+                                · {{ $patient->privacyConsentBy?->name ?? __('sigcm.ui.audit.system_actor') }}
+                            @else
+                                {{ __('sigcm.patients.form.consent_missing') }}
+                            @endif
+                        </dd>
                     </div>
                     <div class="sigcm-summary-row">
                         <dt class="sigcm-summary-term">{{ __('sigcm.fields.status') }}</dt>

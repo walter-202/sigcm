@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
+use App\Enums\RoleLabel;
 use App\Models\Doctor;
 use App\Models\User;
 use Filament\Forms\Components\Select;
@@ -39,6 +40,7 @@ class UserForm
                                 Select::make('roles')
                                     ->label(__('sigcm.fields.roles'))
                                     ->relationship('roles', 'name')
+                                    ->getOptionLabelFromRecordUsing(fn ($record): string => RoleLabel::labelFor($record->name))
                                     ->multiple()
                                     ->preload()
                                     ->searchable()

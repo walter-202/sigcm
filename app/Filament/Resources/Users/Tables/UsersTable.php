@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Tables;
 
+use App\Enums\RoleLabel;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -39,6 +40,9 @@ class UsersTable
                     ->label(__('sigcm.fields.roles'))
                     ->badge()
                     ->color('primary')
+                    ->formatStateUsing(fn (mixed $state): string => RoleLabel::labelFor(
+                        is_array($state) ? (string) reset($state) : (string) $state
+                    ))
                     ->placeholder('-'),
                 TextColumn::make('doctor.full_name')
                     ->label(__('sigcm.fields.linked_doctor'))
@@ -58,7 +62,8 @@ class UsersTable
                     ->label(__('sigcm.fields.account_active')),
                 SelectFilter::make('roles')
                     ->label(__('sigcm.fields.roles'))
-                    ->relationship('roles', 'name'),
+                    ->relationship('roles', 'name')
+                    ->getOptionLabelFromRecordUsing(fn ($record): string => RoleLabel::labelFor($record->name)),
             ])
             ->recordActions([
                 ViewAction::make(),

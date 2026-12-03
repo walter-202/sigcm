@@ -23,7 +23,9 @@ class PatientFactory extends Factory
             'document_type' => 'CI',
             'document_number' => fake()->unique()->numerify('########'),
             'birth_date' => fake()->date('Y-m-d', '-18 years'),
-            'phone' => fake()->numerify('7#######'),
+            'sex' => fake()->randomElement(['F', 'M', 'OTRO', 'NO_INFORMADO']),
+            // Celular boliviano normalizado: +591 y 8 dígitos que empiezan en 6 o 7.
+            'phone' => '+591'.fake()->numerify('7#######'),
             'email' => fake()->unique()->safeEmail(),
             'is_active' => true,
         ];

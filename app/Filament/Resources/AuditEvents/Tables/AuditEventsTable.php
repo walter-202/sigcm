@@ -63,6 +63,8 @@ class AuditEventsTable
                     ->state(fn (AuditEvent $record): string => AuditSummary::inline($record->changed_fields))
                     ->wrap()
                     ->limit(120)
+                    // La celda queda acotada; el tooltip muestra el resumen completo.
+                    ->tooltip(fn (AuditEvent $record): string => AuditSummary::inline($record->changed_fields, ' · ') ?: '—')
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->whereRaw('changed_fields::text ILIKE ?', ["%{$search}%"]);
                     }),
@@ -86,6 +88,7 @@ class AuditEventsTable
                         'SIGN' => 'SIGN',
                         'AMEND' => 'AMEND',
                         'DELETE' => 'DELETE',
+                        'EXPORT' => 'EXPORT',
                     ]),
                 SelectFilter::make('actor_user_id')
                     ->label(__('sigcm.fields.actor'))
