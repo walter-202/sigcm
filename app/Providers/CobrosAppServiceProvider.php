@@ -46,5 +46,9 @@ final class CobrosAppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(PaymentCompleted::class, AttachPaymentToCashSession::class);
+
+        // `PaymentPendingVerification` no necesita registro: Laravel descubre el
+        // listener por el tipo de su `handle()`. Registrarlo aquí además lo
+        // duplicaba y la campana recibía el aviso dos veces.
     }
 }

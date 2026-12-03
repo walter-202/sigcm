@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Cobros;
 
+use App\Events\Cobros\PaymentPendingVerification;
 use App\Models\CashSession;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
@@ -85,7 +86,14 @@ final class RegistrarPagoManual
 
         if (! $needsVerification) {
             $this->applyCompletedPayment($charge, $payment, $amount);
+
+            return $payment;
         }
+
+        // Un pago pendiente no dispara `PaymentCompleted` (todavía no hay dinero
+        // confirmado), pero quien verifica necesita enterarse: se emite un evento
+        // propio para el aviso de la campana.
+        PaymentPendingVerification::dispatch($charge, $payment);
 
         return $payment;
     }

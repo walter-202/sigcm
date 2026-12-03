@@ -21,6 +21,10 @@ return [
             'created_at' => 'Creado',
             'no_charge' => 'Sin cobro',
         ],
+        'tabs' => [
+            'all' => 'Todos',
+            'pending' => 'Por verificar',
+        ],
     ],
 
     'charge_states' => [
@@ -100,6 +104,15 @@ return [
         'receipt_file_help' => 'Adjunta el comprobante (PDF o imagen) para que otra persona lo verifique.',
         'session_opened' => 'Caja abierta.',
         'session_closed' => 'Caja cerrada.',
+    ],
+
+    'notifications' => [
+        'pending_title' => 'Transferencia por verificar',
+        'pending_body' => 'Llegó un pago de :amount con referencia :reference. Revísalo y confírmalo.',
+        'verified_title' => 'Pago verificado',
+        'verified_body' => 'Se confirmó tu pago de :amount con referencia :reference.',
+        'rejected_title' => 'Pago rechazado',
+        'rejected_body' => 'Se rechazó tu pago de :amount con referencia :reference. Motivo: :reason',
     ],
 
     'errors' => [
