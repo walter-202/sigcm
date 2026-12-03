@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\AppointmentStatus;
 use App\Models\Scopes\SiteScope;
 use App\Support\Settings\SettingsReader;
+use App\Support\Sites\ClinicTimezone;
 use App\Support\Sites\CurrentSite;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -73,7 +74,9 @@ class Appointment extends Model
      */
     public function expiryThreshold(): CarbonImmutable
     {
-        $timezone = (string) config('app.timezone', 'America/La_Paz');
+        // La zona sale de ClinicTimezone: hoy es La Paz para todas las sedes, y ese
+        // es el punto único a cambiar cuando alguna sede use otra zona.
+        $timezone = app(ClinicTimezone::class)->forCurrentSite();
         $graceMinutes = app(SettingsReader::class)->expiryGraceMinutes();
 
         return CarbonImmutable::instance($this->endMoment())
@@ -86,7 +89,7 @@ class Appointment extends Model
      */
     public function isPastTolerance(?CarbonInterface $moment = null): bool
     {
-        $moment ??= CarbonImmutable::now((string) config('app.timezone', 'America/La_Paz'));
+        $moment ??= app(ClinicTimezone::class)->now();
 
         return $this->currentStatus()->isActive() && $moment->greaterThan($this->expiryThreshold());
     }
