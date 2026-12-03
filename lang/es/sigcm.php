@@ -107,6 +107,8 @@ return [
             'consultation_amendments' => 'Enmienda de consulta',
             'audit_events' => 'Evento de auditoría',
             'users' => 'Usuario',
+            'settings' => 'Ajustes del sistema',
+            'clinic_settings' => 'Horario de atención',
         ],
     ],
 
