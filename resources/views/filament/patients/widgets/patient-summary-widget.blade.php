@@ -121,7 +121,7 @@
                     </div>
                     <div class="sigcm-summary-row">
                         <dt class="sigcm-summary-term">{{ __('sigcm.fields.sex') }}</dt>
-                        <dd class="sigcm-summary-val">{{ $patient->sexEnum?->getLabel() ?? '-' }}</dd>
+                        <dd class="sigcm-summary-val">{{ $patient->sex_value?->getLabel() ?? '-' }}</dd>
                     </div>
                 </dl>
             </x-filament::section>
