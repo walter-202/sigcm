@@ -6,7 +6,9 @@ use App\Filament\Widgets\AppointmentsByStatusChartWidget;
 use App\Filament\Widgets\ClinicalActivityByDoctorChartWidget;
 use App\Filament\Widgets\SigcmStatsOverviewWidget;
 use App\Http\Middleware\SetPostgresAuditActor;
+use App\Support\Exports\AuditExportRecorder;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
+use Filament\Actions\Exports\Models\Export;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -23,11 +25,19 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
-use Leandrocfe\FilamentApexCharts\FilamentApexChartsPlugin;
-use pxlrbt\FilamentSpotlight\SpotlightPlugin;
 
 class AdminPanelProvider extends PanelProvider
 {
+    public function boot(): void
+    {
+        // Cada export de la bitácora deja su evento EXPORT en audit_events.
+        // Aquí y no en register(): el despachador de eventos de Eloquent se
+        // enlaza cuando arrancan los proveedores de base de datos.
+        Export::created(function (Export $export): void {
+            AuditExportRecorder::register($export);
+        });
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -39,10 +49,8 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Teal,
             ])
-            ->navigationGroups([
-                __('sigcm.nav.clinical_management'),
-                __('sigcm.nav.security_admin'),
-            ])
+            ->databaseNotifications()
+            ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
@@ -71,8 +79,6 @@ class AdminPanelProvider extends PanelProvider
                 FilamentShieldPlugin::make()
                     ->navigationGroup(fn (): string => __('sigcm.nav.security_admin')),
                 CalendarPlugin::make(),
-                FilamentApexChartsPlugin::make(),
-                SpotlightPlugin::make(),
             ])
             ->authMiddleware([
                 Authenticate::class,

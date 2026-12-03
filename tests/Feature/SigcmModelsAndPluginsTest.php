@@ -19,9 +19,9 @@ use App\Models\PatientMedication;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
 use App\Models\Referral;
+use Filament\Actions\ExportAction;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
-use pxlrbt\FilamentExcel\Actions\ExportAction;
 use Tests\TestCase;
 
 class SigcmModelsAndPluginsTest extends TestCase
@@ -34,15 +34,19 @@ class SigcmModelsAndPluginsTest extends TestCase
         DB::purge('pgsql');
     }
 
-    public function test_panel_admin_registra_los_plugins_aprobados_de_filament_5(): void
+    public function test_panel_admin_conserva_los_plugins_aprobados_y_ya_no_usa_los_retirados(): void
     {
         $panel = Filament::getPanel('admin');
 
         $this->assertTrue($panel->hasPlugin('filament-shield'));
         $this->assertTrue($panel->hasPlugin('guava-calendar'));
-        $this->assertTrue($panel->hasPlugin('filament-apex-charts'));
-        $this->assertTrue($panel->hasPlugin('pxlrbt/filament-spotlight'));
+
+        // Arquitectura propia (#56): Excel, ApexCharts y Spotlight salieron del panel.
+        $this->assertFalse($panel->hasPlugin('filament-apex-charts'));
+        $this->assertFalse($panel->hasPlugin('pxlrbt/filament-spotlight'));
         $this->assertTrue(class_exists(ExportAction::class));
+        $this->assertTrue(method_exists(ExportAction::class, 'exporter'));
+        $this->assertFalse(class_exists('pxlrbt\FilamentExcel\Actions\ExportAction'));
     }
 
     public function test_los_modelos_eloquent_cubren_las_tablas_clinicas_y_sus_factories_funcionan_en_postgresql(): void
