@@ -9,9 +9,16 @@ use Stringable;
 /**
  * Redacta material sensible antes de escribirlo en logs o persistirlo.
  *
- * Regla del módulo: ni cuentas, ni importes de credenciales, ni tokens, ni
- * contraseñas, ni llaves terminan en un log o en la columna `payload` sin
- * cifrar. Este helper es la única vía para serializar ese material.
+ * Regla del módulo: ni cuentas, ni tokens, ni contraseñas, ni llaves terminan en
+ * un log o en la columna `payload` sin cifrar. Este helper es la única vía para
+ * serializar ese material.
+ *
+ * **Los importes no se enmascaran a propósito.** `amount`, `amount_cents`,
+ * `paid_cents` y similares son el dato de negocio del cobro: sin ellos la
+ * bitácora y la conciliación no sirven. Lo que sí se protege es el *payload de
+ * credenciales* del banco, que es donde viajan cuentas y secretos. Si en el
+ * futuro un ajuste incluye importes sensibles, se enmascara en su propio
+ * serializador y no aquí.
  */
 final class Redactor
 {

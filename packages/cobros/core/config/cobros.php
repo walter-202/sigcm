@@ -78,6 +78,35 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Programación
+    |--------------------------------------------------------------------------
+    |
+    | `cobros:poll` se registra cada minuto con `withoutOverlapping()`. La app
+    | puede apagarlo si ya lo corre por su cuenta.
+    |
+    */
+
+    'schedule' => [
+        'poll_enabled' => (bool) env('COBROS_SCHEDULE_POLL', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Throttle de llamadas salientes
+    |--------------------------------------------------------------------------
+    |
+    | Protege al banco (y a nosotros) de ráfagas. Se cuenta por driver + tenant,
+    | nunca por IP.
+    |
+    */
+
+    'rate_limit' => [
+        'max_attempts' => (int) env('COBROS_RATE_LIMIT', 60),
+        'decay_seconds' => 60,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Credenciales
     |--------------------------------------------------------------------------
     */

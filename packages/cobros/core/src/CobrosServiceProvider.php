@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Walter\Cobros;
 
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Route;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Walter\Cobros\Http\Middleware\VerifyWebhookIp;
 use Walter\Cobros\Models\Charge;
+use Walter\Cobros\Models\Charge as ChargeModel;
 use Walter\Cobros\Models\Payment;
+use Walter\Cobros\Models\Payment as PaymentModel;
 use Walter\Cobros\Support\FakeGateway;
 
 /**
@@ -74,6 +77,28 @@ class CobrosServiceProvider extends PackageServiceProvider
         $this->registerWebhookRoutes();
         $this->registerFakeDriver();
         $this->registerModels();
+        $this->registerSchedule();
+    }
+
+    /**
+     * Programa la consulta de pagos pendientes cada minuto.
+     *
+     * `withoutOverlapping()` evita que dos corridas se pisen cuando el banco
+     * tarda más que el intervalo. La app anfitriona puede desactivarlo o
+     * cambiarlo con `cobros.schedule.poll_enabled`.
+     */
+    private function registerSchedule(): void
+    {
+        if (! (bool) config('cobros.schedule.poll_enabled', true)) {
+            return;
+        }
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command('cobros:poll')
+                ->everyMinute()
+                ->withoutOverlapping()
+                ->name('cobros-poll');
+        });
     }
 
     /**
@@ -86,7 +111,10 @@ class CobrosServiceProvider extends PackageServiceProvider
     {
         Route::group([
             'prefix' => (string) config('cobros.webhooks.prefix', 'cobros/webhooks'),
-            'middleware' => (array) config('cobros.webhooks.middleware', ['api']),
+            'middleware' => [
+                ...(array) config('cobros.webhooks.middleware', ['api']),
+                VerifyWebhookIp::class,
+            ],
         ], function (): void {
             $this->loadRoutesFrom(__DIR__.'/../routes/webhooks.php');
         });
@@ -104,6 +132,26 @@ class CobrosServiceProvider extends PackageServiceProvider
         static::$paymentModel = $paymentModel;
     }
 
+    /**
+     * Modelo de cobro de la app anfitriona (Cashier-style).
+     *
+     * @param  class-string<ChargeModel>  $model
+     */
+    public static function useChargeModel(string $model): void
+    {
+        static::$chargeModel = $model;
+    }
+
+    /**
+     * Modelo de pago de la app anfitriona (Cashier-style).
+     *
+     * @param  class-string<PaymentModel>  $model
+     */
+    public static function usePaymentModel(string $model): void
+    {
+        static::$paymentModel = $model;
+    }
+
     public static function chargeModel(): string
     {
         return static::$chargeModel ?? Charge::class;
@@ -116,7 +164,8 @@ class CobrosServiceProvider extends PackageServiceProvider
 
     private function registerModels(): void
     {
-        Model::unguard(false);
+        // Los modelos del paquete declaran su `$fillable` explícitamente; no se
+        // toca el modo de guardado global de Eloquent (afectaría a toda la app).
     }
 
     /**

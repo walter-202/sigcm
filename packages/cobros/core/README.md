@@ -92,9 +92,33 @@ vendor/bin/phpunit
 vendor/bin/phpstan analyse
 ```
 
+## Programación
+
+`cobros:poll` queda programado por el propio paquete cada minuto y con
+`withoutOverlapping()`; no hay que añadir nada al `Kernel` de la app. Para
+desactivarlo (por ejemplo si la app lo corre por su cuenta):
+
+```dotenv
+COBROS_SCHEDULE_POLL=false
+```
+
+Requiere que el scheduler de la app esté corriendo
+(`php artisan schedule:work` en local, cron en producción).
+
+## Límites y allowlist
+
+- **Llamadas salientes**: se limitan por *driver + tenant* (`cobros.rate_limit`,
+  por defecto 60 por minuto) con el `RateLimiter` de Laravel. Al excederse se
+  lanza `Rejected` con código `RATE_LIMITED`.
+- **Avisos entrantes**: `cobros.webhooks.allowed_ips` acepta IPs o rangos CIDR
+  por driver (`['baneco' => ['10.0.0.0/8']]`). Lista vacía = no restringe; una IP
+  fuera de la lista recibe 403 y el aviso no se guarda.
+
 ## Reglas que no se cambian
 
-- Montos siempre en centavos y en BOB.
+- Montos siempre en centavos y en BOB. `Money::ofDecimal()` acepta `int` de
+  centavos o **cadena** decimal; los `float` se rechazan a propósito porque ya
+  perdieron precisión al llegar y redondearlos escondería el error.
 - El reloj local nunca rechaza un pago: como mucho anula y reconsulta.
 - Un aviso del banco no marca pagado por sí solo: se consulta el estado.
 - Ningún secreto se escribe en logs, en `payload` sin cifrar ni en la API.

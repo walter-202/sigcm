@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -53,10 +54,25 @@ return new class extends Migration
             $table->index(['status', 'last_polled_at']);
             $table->index(['charge_id', 'status']);
         });
+
+        // Un mismo comprobante (referencia bancaria, transferencia) no puede
+        // registrarse dos veces en la misma sede y método. El efectivo no lleva
+        // referencia única y queda fuera del índice.
+        $tenant = config('cobros.tenant.column', 'site_id');
+
+        DB::statement(sprintf(
+            'CREATE UNIQUE INDEX cobros_payments_tenant_method_reference_unique
+             ON cobros_payments (%s, method, reference)
+             WHERE method <> %s AND reference IS NOT NULL',
+            $tenant,
+            "'cash'",
+        ));
     }
 
     public function down(): void
     {
+        DB::statement('DROP INDEX IF EXISTS cobros_payments_tenant_method_reference_unique');
+
         Schema::dropIfExists('cobros_payments');
     }
 };
