@@ -15,6 +15,7 @@ use Walter\Cobros\Events\ChargePaid;
 use Walter\Cobros\Events\LatePaymentReceived;
 use Walter\Cobros\Events\PaymentCompleted;
 use Walter\Cobros\Events\PaymentNeedsReview;
+use Walter\Cobros\Exceptions\CancelNotConfirmed;
 use Walter\Cobros\Exceptions\ChargeNotPayable;
 use Walter\Cobros\Facades\Cobros;
 use Walter\Cobros\Models\Charge;
@@ -232,20 +233,17 @@ final class QrFlowTest extends TestCase
         $this->assertSame(PaymentStatus::Cancelled, $old->refresh()->status);
     }
 
-    public function test_el_rechazo_al_anular_no_rompe_el_flujo(): void
+    public function test_el_rechazo_al_anular_bloquea_la_regeneracion(): void
     {
         $charge = $this->charge();
         $old = $charge->payWithQr();
 
-        // El banco rechaza la anulación, pero el QR viejo igual estaba pagado:
-        // el flujo debe aplicarlo en vez de crear otro.
+        // El banco rechaza la anulación: regenerar debe fallar sin crear otro QR.
         $this->gateway->willRejectCancel();
 
-        $result = app(ChargeFlow::class)->regenerate($charge, $old);
+        $this->expectException(CancelNotConfirmed::class);
 
-        $this->assertSame($old->id, $result->id);
-        $this->assertSame(PaymentStatus::Completed, $result->status);
-        $this->assertSame(ChargeState::Paid, $charge->refresh()->status);
+        app(ChargeFlow::class)->regenerate($charge, $old);
     }
 
     public function test_un_estado_desconocido_va_a_revision_y_no_rechaza(): void
@@ -276,6 +274,33 @@ final class QrFlowTest extends TestCase
         $this->assertSame(PaymentStatus::Completed, $payment->status);
         $this->assertTrue($payment->changeAmount()->equals(Money::ofDecimal('50.00')));
         $this->assertTrue($charge->refresh()->isPaid());
+    }
+
+    public function test_un_pago_parcial_suma_al_saldo_y_deja_el_cobro_abierto(): void
+    {
+        $charge = $this->charge('100.00');
+
+        $charge->recordPayment(Money::ofDecimal('40.00'));
+
+        $charge->refresh();
+
+        // El bug de `setRawAttributes` hacía que el pago parcial no persistiera.
+        $this->assertSame(ChargeState::Open, $charge->status);
+        $this->assertSame(4000, (int) $charge->getAttribute('paid_amount_cents'));
+        $this->assertTrue($charge->balance()->equals(Money::ofDecimal('60.00')));
+    }
+
+    public function test_varios_pagos_parciales_completan_el_cobro_solo_al_llegar_al_total(): void
+    {
+        $charge = $this->charge('100.00');
+
+        $charge->recordPayment(Money::ofDecimal('60.00'));
+        $this->assertSame(ChargeState::Open, $charge->refresh()->status);
+
+        $charge->recordPayment(Money::ofDecimal('40.00'));
+
+        $this->assertSame(ChargeState::Paid, $charge->refresh()->status);
+        $this->assertSame(10000, (int) $charge->getAttribute('paid_amount_cents'));
     }
 
     public function test_un_pago_que_excede_el_saldo_queda_en_revision(): void

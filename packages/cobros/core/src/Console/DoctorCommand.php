@@ -7,8 +7,10 @@ namespace Walter\Cobros\Console;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 use Walter\Cobros\Contracts\Gateway;
+use Walter\Cobros\Exceptions\Rejected;
 use Walter\Cobros\Facades\Cobros;
 use Walter\Cobros\Support\CredentialStore;
+use Walter\Cobros\Support\GatewayThrottle;
 
 /**
  * Diagnóstico del módulo de cobros.
@@ -57,6 +59,17 @@ final class DoctorCommand extends Command
             if (($definition['required'] ?? false) && blank($value)) {
                 $missing[] = $key;
             }
+        }
+
+        // El healthCheck pega al banco, así que consume cuota del throttle por
+        // driver + tenant igual que cualquier otra llamada saliente. Se aplica
+        // antes de validar credenciales: un diagnóstico también es una llamada.
+        try {
+            app(GatewayThrottle::class)->hit($driver, $tenantId);
+        } catch (Rejected $exception) {
+            $this->components->error($exception->getMessage());
+
+            return self::FAILURE;
         }
 
         if ($missing !== []) {

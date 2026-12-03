@@ -10,6 +10,7 @@ use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Exceptions\Rejected;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Money;
+use Walter\Cobros\Support\ChargeFlow;
 use Walter\Cobros\Support\FakeGateway;
 use Walter\Cobros\Support\GatewayThrottle;
 use Walter\Cobros\Tests\TestCase;
@@ -72,6 +73,38 @@ final class ThrottleTest extends TestCase
         $other->payWithQr();
 
         $this->assertSame(1, $this->gateway->createdRequests() !== [] ? 1 : 0);
+    }
+
+    public function test_la_anulacion_tambien_consume_cuota(): void
+    {
+        config(['cobros.rate_limit.max_attempts' => 2, 'cobros.rate_limit.decay_seconds' => 60]);
+
+        $charge = $this->charge();
+        $payment = $charge->payWithQr(); // 1 llamada (crear)
+
+        // La anulación es la 2.ª: dentro del límite.
+        app(ChargeFlow::class)->cancelIfPossible($payment->refresh());
+
+        // La 3.ª (consulta o nueva llamada) ya se rechaza.
+        $this->expectException(Rejected::class);
+
+        $this->gateway->willPayAfter(0);
+        app(ChargeFlow::class)->poll($payment->refresh());
+    }
+
+    public function test_el_healthcheck_del_doctor_consume_cuota(): void
+    {
+        config(['cobros.rate_limit.max_attempts' => 5, 'cobros.rate_limit.decay_seconds' => 60]);
+
+        RateLimiter::clear('cobros:gateway:fake:global');
+
+        $throttle = app(GatewayThrottle::class);
+        $before = $throttle->remaining('fake', null);
+
+        $this->artisan('cobros:doctor')->assertFailed();
+
+        // El comando pegó al banco: la cuota bajó (falla luego por credenciales).
+        $this->assertSame($before - 1, $throttle->remaining('fake', null));
     }
 
     public function test_el_throttle_expone_intentos_restantes_y_se_puede_limpiar(): void
