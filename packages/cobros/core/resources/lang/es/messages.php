@@ -10,7 +10,17 @@ return [
 
     'errors' => [
         'cannot_void_paid' => 'No se puede anular un cobro que ya tiene pagos completados.',
+        'amount_must_be_positive' => 'El importe del pago debe ser mayor que cero.',
         'charge_voided' => 'El cobro está anulado y no admite pagos.',
+    ],
+
+    'payment_status' => [
+        'processing' => 'En proceso',
+        'pending_verification' => 'Pendiente de verificación',
+        'completed' => 'Completado',
+        'rejected' => 'Rechazado',
+        'requires_review' => 'En revisión',
+        'cancelled' => 'Anulado',
     ],
 
     'status' => [

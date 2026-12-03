@@ -50,6 +50,7 @@ class CobrosServiceProvider extends PackageServiceProvider
                 '0001_01_01_000004_create_cobros_webhook_calls_table',
                 '0001_01_01_000005_create_cobros_credentials_table',
                 '0001_01_01_000006_create_cobros_credential_audits_table',
+                '0001_01_01_000007_add_payment_verification_columns',
             ])
             ->hasCommands([
                 Console\PollChargesCommand::class,

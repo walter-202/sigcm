@@ -43,9 +43,10 @@ final readonly class Money implements JsonSerializable, Stringable
      * hay ambos separadores, el último es el decimal. Se rechaza cualquier valor
      * que al redondear a centavos cambie el monto.
      *
+     * Un `int` se interpreta como **unidades** (BOB) y se multiplica por 100.
      * Los `float` **no** se aceptan: `150.005` ya perdió precisión al llegar
-     * como binario y redondearlo en silencio esconde el error. Usa `int` de
-     * centavos o una cadena decimal explícita.
+     * como binario y redondearlo en silencio esconde el error. Usa una cadena
+     * decimal explícita o construye `new Money($cents)` con centavos.
      */
     public static function ofDecimal(string|int $value, string $currency = self::DEFAULT_CURRENCY): self
     {

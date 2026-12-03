@@ -31,6 +31,7 @@ use Walter\Cobros\Exceptions\AuthFailed;
 use Walter\Cobros\Exceptions\CancelNotConfirmed;
 use Walter\Cobros\Exceptions\CobrosException;
 use Walter\Cobros\Exceptions\OutsideBusinessHours;
+use Walter\Cobros\Exceptions\ReconsultNeedsReview;
 use Walter\Cobros\Exceptions\Rejected;
 use Walter\Cobros\Exceptions\Unreachable;
 use Walter\Cobros\Facades\Cobros;
@@ -349,8 +350,16 @@ final class ChargeFlow
             $result = $gateway->queryChargeStatus($externalId, $context);
             $this->settle($oldPayment->refresh(), $result);
 
-            if ($oldPayment->refresh()->isCompleted()) {
-                return $oldPayment->refresh();
+            $oldPayment->refresh();
+
+            if ($oldPayment->isCompleted()) {
+                return $oldPayment;
+            }
+
+            // Estado desconocido o monto distinto: la reconsulta lo dejó en
+            // revisión. No se anula localmente ni se crea otro QR.
+            if ($oldPayment->needsReview()) {
+                throw ReconsultNeedsReview::forPayment($externalId, $oldPayment->review_reason);
             }
         }
 
@@ -369,8 +378,9 @@ final class ChargeFlow
         }
 
         // B2 (decisión tomada): un pago que rechazamos localmente y el banco
-        // luego reporta pagado con el mismo monto se aplica igual, como en
-        // clinic CLN-01. Queda trazado en el propio pago.
+        // luego reporta pagado se aplica igual, como en clinic CLN-01. Si el
+        // monto difiere, la decisión de B2 también aplica: se traza la
+        // reapertura y el cobro se marca para revisión por el monto.
         $wasLocallyRejected = $payment->status === PaymentStatus::Rejected;
 
         $paidAmount = $result->paidAmount ?? $payment->amount;
@@ -382,15 +392,27 @@ final class ChargeFlow
                 ? __('cobros::messages.review.late_payment')
                 : __('cobros::messages.review.different_amount');
 
+            $metadata = (array) $payment->metadata;
+
+            if ($wasLocallyRejected) {
+                $metadata['reopened_after_local_reject'] = $this->reopenTrace($payment, $result);
+                $this->logReopen($payment);
+            }
+
             $payment->forceFill([
                 'status' => PaymentStatus::RequiresReview,
                 'received_cents' => $paidAmount->cents,
                 'completed_at' => $result->paidAt ?? now(),
-                'review_reason' => $reason,
+                'review_reason' => $this->reviewReason($payment, $wasLocallyRejected, $reason),
+                'metadata' => $metadata === [] ? null : $metadata,
             ])->save();
 
             $charge->flagForReview($reason);
             PaymentNeedsReview::dispatch($charge, $payment, $reason);
+
+            if ($wasLocallyRejected) {
+                ReopenedAfterLocalReject::dispatch($payment);
+            }
 
             if ($isLate) {
                 LatePaymentReceived::dispatch($charge, $payment, $reason);
@@ -402,11 +424,7 @@ final class ChargeFlow
         $metadata = (array) $payment->metadata;
 
         if ($wasLocallyRejected) {
-            $metadata['reopened_after_local_reject'] = [
-                'at' => now()->toIso8601String(),
-                'previous_reason' => $payment->review_reason,
-                'bank_status' => $result->status->rawCode,
-            ];
+            $metadata['reopened_after_local_reject'] = $this->reopenTrace($payment, $result);
         }
 
         $payment->forceFill([
@@ -415,19 +433,11 @@ final class ChargeFlow
             'completed_at' => $result->paidAt ?? now(),
             'receipt_number' => $result->receiptNumber,
             'metadata' => $metadata === [] ? null : $metadata,
-            'review_reason' => $wasLocallyRejected
-                ? trim((string) $payment->review_reason.' | reopened_after_local_reject')
-                : $payment->review_reason,
+            'review_reason' => $this->reviewReason($payment, $wasLocallyRejected, null),
         ])->save();
 
         if ($wasLocallyRejected) {
-            Log::channel((string) config('cobros.log_channel') ?: config('logging.default'))
-                ->info('cobros.reopened_after_local_reject', [
-                    'payment' => $payment->public_id,
-                    'external_id' => $payment->external_id,
-                    'driver' => $payment->driver,
-                ]);
-
+            $this->logReopen($payment);
             ReopenedAfterLocalReject::dispatch($payment);
         }
 
@@ -435,6 +445,56 @@ final class ChargeFlow
         PaymentCompleted::dispatch($charge, $payment);
         // `applyPaidAmount()` es el único punto que emite `ChargePaid` cuando el
         // cobro pasa a pagado; no se duplica aquí.
+    }
+
+    /**
+     * Traza de reapertura que se guarda en `metadata`.
+     *
+     * @return array<string, mixed>
+     */
+    private function reopenTrace(Payment $payment, ChargeStatusResult $result): array
+    {
+        return [
+            'at' => now()->toIso8601String(),
+            'previous_reason' => $payment->review_reason,
+            'bank_status' => $result->status->rawCode,
+        ];
+    }
+
+    /**
+     * `review_reason` final tras una reapertura.
+     *
+     * Si el pago no tenía motivo previo, se escribe solo la marca (sin el pipe
+     * colgante `| reopened...`). Si hay un motivo nuevo (monto distinto o pago
+     * tardío), se conserva y se añade la marca.
+     */
+    private function reviewReason(Payment $payment, bool $wasLocallyRejected, ?string $newReason): ?string
+    {
+        $previous = trim((string) $payment->review_reason);
+
+        if (! $wasLocallyRejected) {
+            return $newReason ?? $payment->review_reason;
+        }
+
+        $parts = array_values(array_filter(
+            [$previous, $newReason, 'reopened_after_local_reject'],
+            static fn (?string $part): bool => $part !== null && trim($part) !== '',
+        ));
+
+        return implode(' | ', array_unique($parts));
+    }
+
+    /**
+     * Deja la reapertura en el log del módulo, sin datos sensibles.
+     */
+    private function logReopen(Payment $payment): void
+    {
+        Log::channel((string) config('cobros.log_channel') ?: config('logging.default'))
+            ->info('cobros.reopened_after_local_reject', [
+                'payment' => $payment->public_id,
+                'external_id' => $payment->external_id,
+                'driver' => $payment->driver,
+            ]);
     }
 
     private function storeQr(Payment $payment, QrResult $result): void
