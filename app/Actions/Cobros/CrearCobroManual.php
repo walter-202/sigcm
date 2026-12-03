@@ -8,11 +8,11 @@ use App\Models\Patient;
 use App\Models\Service;
 use App\Models\ServicePrice;
 use App\Support\Sites\CurrentSite;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Models\Charge;
@@ -65,6 +65,8 @@ final class CrearCobroManual
      * Crea el cobro con una referencia explícita, en una transacción.
      *
      * @throws InvalidArgumentException
+     * @throws UniqueConstraintViolationException cuando la
+     *                                            referencia (p. ej. `CONSULTA-{id}`) ya existe
      */
     private function create(int $patientId, int $serviceId, ?int $siteId = null, ?string $reference = null): Charge
     {

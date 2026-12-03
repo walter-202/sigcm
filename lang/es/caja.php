@@ -58,6 +58,8 @@ return [
         'pending_number' => 'Pendiente de asignar',
         'pending_footer' => 'Documento provisional: el número de recibo se asigna cuando el pago se confirma.',
         'amount_informed' => 'Importe informado',
+        'reference' => 'Referencia del pago',
+        'site_code' => 'Código de sede',
         'no_site' => 'Sede',
         'phone' => 'Teléfono',
         'footer' => 'Recibo :number · Documento sin valor fiscal. Conserve este recibo para cualquier reclamo.',

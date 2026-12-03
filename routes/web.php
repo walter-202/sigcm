@@ -142,6 +142,7 @@ Route::middleware('auth')->group(function (): void {
             'balance' => $balanceAfter,
             'status' => $payment->status,
             'confirmed' => $confirmed,
+            'reference' => $payment->getAttribute('reference'),
             'cashier' => $payment->getAttribute('registered_by') === null
                 ? null
                 : (User::query()->find((int) $payment->getAttribute('registered_by'))?->name),

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Actions\Cobros;
 
-use App\Models\Charge;
 use Illuminate\Support\Facades\Auth;
 use InvalidArgumentException;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Enums\PaymentStatus;
+use Walter\Cobros\Models\Charge;
 
 /**
  * Anula un cobro abierto sin atención asociada (P0-C / F6).
