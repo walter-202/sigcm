@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\Appointments\Pages;
 
+use App\Actions\Cobros\SincronizarCobroDeCita;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
+use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Support\Appointments\AppointmentSchedulePolicy;
@@ -93,7 +95,14 @@ class CreateAppointment extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         try {
-            return parent::handleRecordCreation($data);
+            $appointment = parent::handleRecordCreation($data);
+
+            // #38: la cita nace con su cobro y el precio vigente congelado.
+            if ($appointment instanceof Appointment) {
+                app(SincronizarCobroDeCita::class)->execute($appointment);
+            }
+
+            return $appointment;
         } catch (QueryException $exception) {
             Notification::make()
                 ->title('Error de integridad en agenda')
