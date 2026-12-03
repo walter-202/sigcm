@@ -1,0 +1,16 @@
+# Configuración de GitGuardian para este repositorio.
+#
+# Alcance: lo lee `ggshield` (CLI y hook de pre-commit). La GitHub App que
+# publica el check «GitGuardian Security Checks» en los PR **no** lee este
+# archivo: su alcance se configura en el panel (Settings → Exclusions) o
+# resolviendo el incidente concreto. Por eso un ignore aquí no pone verde un
+# check ya rojo; sirve para que el mismo fixture no vuelva a saltar en local.
+version: 2
+
+secret:
+  # Exclusiones acotadas a fixtures de prueba, nunca a código de producción.
+  ignored_paths:
+    # Vector público del proveedor (llave de muestra del PDF de Baneco) usado
+    # como fixture de cifrado. No es una credencial real: no abre ninguna
+    # cuenta ni endpoint, y el propio banco lo publica en su documentación.
+    - 'packages/cobros/baneco/tests/**'
