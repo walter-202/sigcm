@@ -36,7 +36,11 @@ class SitePolicy
 
     public function update(AuthUser $authUser, Site $site): bool
     {
-        return $authUser->can('Update:Site');
+        // Administrar una sede incluye sus datos operativos (nombre, color,
+        // dirección), pero no crear sedes nuevas ni cambiar la sede por defecto
+        // de la clínica: eso sigue siendo de `super_admin`.
+        return $authUser->can('Update:Site')
+            && $this->belongsToUserSite($authUser, $site);
     }
 
     /**

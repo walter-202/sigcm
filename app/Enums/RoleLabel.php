@@ -17,6 +17,7 @@ enum RoleLabel: string implements HasLabel
     case SuperAdmin = 'super_admin';
     case Medico = 'medico';
     case Recepcion = 'recepcion';
+    case AdminSede = 'admin_sede';
 
     public function getLabel(): string
     {

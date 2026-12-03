@@ -86,6 +86,20 @@ class UserForm
                     ->description(__('sigcm.users.sections.doctor_link_desc'))
                     ->columnSpanFull()
                     ->schema([
+                        Select::make('site_ids')
+                            ->label(__('sigcm.fields.sites'))
+                            ->helperText(__('sigcm.users.helpers.sites'))
+                            // La sede se puede asignar en el alta: antes solo se
+                            // hacía desde Sedes → Editar, y un usuario sin sede no
+                            // podía operar. Es opcional al crear (un médico se
+                            // vincula a su perfil y trabaja en las sedes del
+                            // especialista); se puede completar después.
+                            ->relationship('sites', 'name')
+                            ->multiple()
+                            ->preload()
+                            ->searchable()
+                            ->visible(fn (): bool => auth()->user()?->can('ViewAny:Site') ?? false)
+                            ->columnSpan(['default' => 12, 'md' => 6]),
                         Select::make('linked_doctor_id')
                             ->label(__('sigcm.fields.linked_doctor'))
                             ->helperText(__('sigcm.users.helpers.doctor_link'))

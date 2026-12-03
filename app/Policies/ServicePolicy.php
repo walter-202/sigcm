@@ -10,6 +10,9 @@ use Illuminate\Foundation\Auth\User as AuthUser;
 
 /**
  * Catálogo de servicios (#37): lo administra `super_admin`; el resto consulta.
+ *
+ * Un administrador de sede crea y edita el catálogo, pero solo puede publicar
+ * precios de su propia sede (lo acota `ServicePricePolicy`).
  */
 class ServicePolicy
 {

@@ -21,7 +21,9 @@ return [
 
     'shield_resource' => [
         'slug' => 'shield/roles',
-        'show_model_path' => true,
+        // Sin la ruta del modelo (`App\Models\X`) bajo cada entidad: a quien
+        // administra la clínica no le dice nada y ensucia el formulario.
+        'show_model_path' => false,
         'cluster' => null,
         'tabs' => [
             'pages' => true,
@@ -168,7 +170,11 @@ return [
     */
 
     'localization' => [
-        'enabled' => false,
+        // Los permisos se muestran con las etiquetas de
+        // `lang/es/filament-shield.resource_permission_prefixes_labels.php` y, en
+        // su defecto, con el nombre del recurso («Servicios», «Cobros»), no con
+        // `App\Models\X`.
+        'enabled' => true,
         'key' => 'filament-shield::filament-shield.resource_permission_prefixes_labels',
     ],
 

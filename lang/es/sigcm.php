@@ -134,6 +134,7 @@ return [
         ],
         'errors' => [
             'doctor_required' => 'Debe indicar el médico tratante de la consulta.',
+            'appointment_not_own' => 'Solo puedes atender las citas de tu propia agenda.',
         ],
     ],
 
@@ -375,6 +376,7 @@ return [
         'first_names' => 'Nombres',
         'last_names' => 'Apellidos',
         'full_name' => 'Nombre completo',
+        'sites' => 'Sedes',
         'document_type' => 'Tipo de documento',
         'document_type_short' => 'Tipo doc.',
         'document_number' => 'Número de documento',
@@ -675,6 +677,7 @@ return [
             'active_panel' => 'Cuando está desactivado, el usuario no puede iniciar sesión en el panel clínico.',
             'password_edit' => 'Déjalo en blanco si no deseas modificar la contraseña actual.',
             'doctor_link' => 'Solo disponible para cuentas vinculadas a médicos sin otro usuario asignado.',
+            'sites' => 'Sedes donde puede operar la cuenta. Sin sede, el usuario no ve agenda ni cobros.',
         ],
     ],
 ];
