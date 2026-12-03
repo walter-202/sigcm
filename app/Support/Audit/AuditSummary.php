@@ -325,9 +325,11 @@ final class AuditSummary
     /**
      * Campos de fecha/hora del detalle auditado.
      *
-     * Incluye `*_at` (starts_at, signed_at, email_verified_at, deleted_at…) y
-     * fecha de nacimiento. Los campos de auditoría conservan además el nombre
-     * exacto por si el esquema agrega columnas sin el sufijo.
+     * Incluye `*_at` (starts_at, signed_at, email_verified_at, deleted_at…),
+     * las fechas puras (`*_date`) y los extremos de un rango que el trigger de
+     * agenda guarda como `previous_start`, `new_start`, `previous_end` y
+     * `new_end`. Los campos de auditoría conservan además el nombre exacto por
+     * si el esquema agrega columnas sin sufijo.
      */
     private static function isTimestamp(string $key, string $value): bool
     {
@@ -335,7 +337,10 @@ final class AuditSummary
             return true;
         }
 
-        return str_ends_with($key, '_at') || str_ends_with($key, '_date');
+        return str_ends_with($key, '_at')
+            || str_ends_with($key, '_date')
+            || str_ends_with($key, '_start')
+            || str_ends_with($key, '_end');
     }
 
     /**

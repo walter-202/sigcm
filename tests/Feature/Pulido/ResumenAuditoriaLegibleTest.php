@@ -125,6 +125,70 @@ class ResumenAuditoriaLegibleTest extends TestCase
         $this->assertStringNotContainsString('sigcm_app', implode(' ', $lineas));
     }
 
+    public function test_el_evento_real_del_trigger_de_agenda_muestra_las_fechas_del_rango_en_d_m_y_h_i(): void
+    {
+        $connection = DB::connection('pgsql');
+        $connection->beginTransaction();
+
+        try {
+            // Genera el evento con el trigger real: un UPDATE de inicio/fin en una
+            // cita deja previous_start/new_start/previous_end/new_end en ISO.
+            $cita = DB::table('appointments')->orderBy('id')->first();
+            $this->assertNotNull($cita);
+
+            DB::table('appointments')->where('id', $cita->id)->update([
+                'starts_at' => '2026-12-01 19:00:00+00',
+                'ends_at' => '2026-12-01 19:30:00+00',
+                'status' => 'expired',
+            ]);
+
+            $payload = DB::table('audit_events')
+                ->where('entity_name', 'appointments')
+                ->where('entity_id', $cita->id)
+                ->whereRaw("jsonb_exists(changed_fields, 'new_start')")
+                ->orderByDesc('id')
+                ->value('changed_fields');
+
+            $this->assertIsString($payload);
+
+            $decoded = json_decode($payload, true);
+            $this->assertIsArray($decoded);
+            $this->assertArrayHasKey('new_start', $decoded);
+            $this->assertStringContainsString('T', (string) $decoded['new_start'], 'El trigger debe guardar ISO.');
+
+            $lineas = AuditSummary::lines($payload);
+            $texto = implode(' | ', $lineas);
+
+            // 19:00 UTC son las 15:00 en La Paz.
+            $this->assertContains('Nuevo inicio: 01/12/2026 15:00', $lineas);
+            $this->assertContains('Nuevo fin: 01/12/2026 15:30', $lineas);
+            $this->assertStringContainsString('Inicio anterior:', $texto);
+            $this->assertStringContainsString('Fin anterior:', $texto);
+
+            $this->assertStringNotContainsString('T15:00:00', $texto);
+            $this->assertStringNotContainsString('2026-12-01T', $texto);
+            $this->assertStringNotContainsString('+00:00', $texto);
+        } finally {
+            $connection->rollBack();
+        }
+    }
+
+    public function test_el_payload_del_trigger_se_muestra_legible_aunque_no_haya_nombres(): void
+    {
+        // Copia literal del JSONB que emite fn_auditoria_citas (ver sql/02).
+        $payload = '{"db_user": "postgres", "new_end": "2026-12-01T19:30:00+00:00",'
+            .' "new_start": "2026-12-01T19:00:00+00:00", "new_status": "expired",'
+            .' "previous_end": "2026-10-05T14:00:00+00:00", "system_actor": false,'
+            .' "previous_start": "2026-10-05T13:00:00+00:00", "previous_status": "completed"}';
+
+        $lineas = AuditSummary::lines($payload);
+
+        $this->assertContains('Nuevo inicio: 01/12/2026 15:00', $lineas);
+        $this->assertContains('Estado: Completada → Vencida', $lineas);
+        $this->assertContains('Actor del sistema: No', $lineas);
+        $this->assertStringNotContainsString('T15:00:00', implode(' ', $lineas));
+    }
+
     public function test_los_ids_muestran_el_nombre_legible_cuando_el_evento_lo_trae(): void
     {
         $lineas = AuditSummary::lines([
