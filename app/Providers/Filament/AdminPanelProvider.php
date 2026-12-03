@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Widgets\AppointmentsByStatusChartWidget;
 use App\Filament\Widgets\ClinicalActivityByDoctorChartWidget;
 use App\Filament\Widgets\SigcmStatsOverviewWidget;
@@ -53,6 +54,10 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Teal,
             ])
+            // El enum fija el orden del menú: Agenda, Atención clínica y Seguridad.
+            // Se pasa la clase (no una lista de casos) para que Filament convierta
+            // cada caso a su NavigationGroup con la etiqueta del enum.
+            ->navigationGroups(NavigationGroup::class)
             ->databaseNotifications()
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
@@ -81,7 +86,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->plugins([
                 FilamentShieldPlugin::make()
-                    ->navigationGroup(fn (): string => __('sigcm.nav.security_admin')),
+                    ->navigationGroup(NavigationGroup::Security),
                 CalendarPlugin::make(),
             ])
             ->authMiddleware([
