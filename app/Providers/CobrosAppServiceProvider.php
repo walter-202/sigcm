@@ -6,10 +6,12 @@ namespace App\Providers;
 
 use App\Listeners\Cobros\AttachPaymentToCashSession;
 use App\Models\Charge;
+use Filament\Panel;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Walter\Cobros\CobrosServiceProvider as CoreCobrosServiceProvider;
 use Walter\Cobros\Events\PaymentCompleted;
+use Walter\Cobros\Filament\CobrosPlugin;
 use Walter\Cobros\Models\Payment;
 
 /**
@@ -27,6 +29,18 @@ final class CobrosAppServiceProvider extends ServiceProvider
         // estado `pending_verification` sin tocar el paquete.
         CoreCobrosServiceProvider::useChargeModel(Charge::class);
         CoreCobrosServiceProvider::usePaymentModel(Payment::class);
+
+        // Las pantallas de cobros (paquete `walter-202/filament-cobros`) se
+        // añaden al panel sin tocar `AdminPanelProvider`. Debe registrarse en
+        // `register()`: cuando Filament construye el panel (en el boot de sus
+        // providers) la lista de plugins ya tiene que estar disponible.
+        if ((bool) config('cobros-filament.enabled', true)) {
+            Panel::configureUsing(function (Panel $panel): void {
+                if ($panel->getId() === (string) config('cobros-filament.panel', 'admin')) {
+                    $panel->plugin(CobrosPlugin::make());
+                }
+            });
+        }
     }
 
     public function boot(): void

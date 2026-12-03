@@ -19,9 +19,11 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
+use Livewire\Attributes\On;
 use Throwable;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
+use Walter\Cobros\Filament\Actions\CobrarConQrAction;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Models\Payment;
 use Walter\Cobros\Money;
@@ -29,8 +31,9 @@ use Walter\Cobros\Money;
 /**
  * Ficha del cobro con las acciones de pago manual y verificación (#39).
  *
- * El botón «Cobrar con QR» queda pendiente hasta que el carril Baneco publique
- * el driver: aquí no se muestra para no ofrecer un cobro que fallaría.
+ * «Cobrar con QR» viene del paquete `walter-202/filament-cobros` y solo se pinta
+ * si el cobro es pagable, la sede tiene credenciales activas del banco y el
+ * usuario puede cobrar (ver `CobrarConQrAction::isVisibleFor`).
  */
 class ViewCharge extends ViewRecord
 {
@@ -49,11 +52,27 @@ class ViewCharge extends ViewRecord
     }
 
     /**
+     * El panel QR avisa cuando el pago local pasa a completado: se cierra el
+     * modal de la acción y se refresca la ficha (el toast lo emite el panel,
+     * una sola vez).
+     */
+    #[On('cobros-qr-completed')]
+    public function cerrarCobroQr(int $paymentId): void
+    {
+        if ($this->getMountedAction()?->getName() === 'cobrarConQr') {
+            $this->unmountAction();
+        }
+
+        $this->record->refresh();
+    }
+
+    /**
      * @return array<int, Action>
      */
     protected function getHeaderActions(): array
     {
         return [
+            CobrarConQrAction::make(),
             $this->registrarPagoAction(),
             $this->verificarPagoAction(),
             $this->rechazarPagoAction(),
