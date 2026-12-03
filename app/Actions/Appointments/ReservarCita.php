@@ -12,6 +12,8 @@ use App\Models\Doctor;
 use App\Models\Patient;
 use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Database\PostgresErrorTranslator;
+use App\Support\Sites\CurrentSite;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -54,10 +56,14 @@ final class ReservarCita
             throw new EstadoNoAgendable($data->status);
         }
 
+        $siteId = $this->resolveSiteId($data);
+        $this->assertDoctorWorksAtSite($doctor, $siteId);
+
         try {
             return DB::transaction(fn (): Appointment => Appointment::query()->create([
                 'patient_id' => $data->patientId,
                 'doctor_id' => $data->doctorId,
+                'site_id' => $siteId,
                 'created_by_user_id' => $data->createdByUserId,
                 'starts_at' => $start,
                 'ends_at' => $end,
@@ -66,6 +72,45 @@ final class ReservarCita
             ]));
         } catch (\Throwable $exception) {
             throw $this->translator->translate($exception);
+        }
+    }
+
+    /**
+     * Sede explícita del Data, la sede actual de la sesión o, si el usuario solo
+     * tiene una sede asignada, esa misma (evita obligarlo a elegir cuando no hay
+     * ambigüedad).
+     */
+    private function resolveSiteId(ReservarCitaData $data): int
+    {
+        if ($data->siteId !== null) {
+            return $data->siteId;
+        }
+
+        $currentSiteId = app(CurrentSite::class)->id();
+
+        if ($currentSiteId !== null) {
+            return $currentSiteId;
+        }
+
+        $user = Auth::user();
+        $available = app(CurrentSite::class)->availableFor($user);
+
+        if ($available->count() === 1) {
+            return (int) $available->first()->getKey();
+        }
+
+        throw new InvalidArgumentException(__('sedes.errors.site_required'));
+    }
+
+    /**
+     * Un médico solo puede recibir citas en las sedes donde atiende.
+     */
+    private function assertDoctorWorksAtSite(Doctor $doctor, int $siteId): void
+    {
+        $worksThere = $doctor->sites()->whereKey($siteId)->exists();
+
+        if (! $worksThere) {
+            throw new InvalidArgumentException(__('sedes.errors.doctor_not_in_site'));
         }
     }
 }

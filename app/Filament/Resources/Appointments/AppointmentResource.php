@@ -19,6 +19,7 @@ use App\Filament\Resources\Appointments\Tables\AppointmentsTable;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
+use App\Models\Scopes\SiteScope;
 use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -78,6 +79,16 @@ class AppointmentResource extends Resource
             'medicalConsultation',
             'createdByUser',
         ]);
+    }
+
+    /**
+     * La búsqueda por URL resuelve sin el scope de sede para que una cita de otra
+     * sede devuelva 403 desde la Policy en lugar de un 404 indistinguible de
+     * «no existe». El listado sí queda acotado por `getEloquentQuery()`.
+     */
+    public static function getRecordRouteBindingEloquentQuery(): Builder
+    {
+        return parent::getRecordRouteBindingEloquentQuery()->withoutGlobalScope(SiteScope::class);
     }
 
     public static function canDelete(Model $record): bool
