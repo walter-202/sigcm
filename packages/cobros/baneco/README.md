@@ -15,7 +15,7 @@ Endpoints reales del banco:
 |---|---|---|
 | Login | `POST {base}/api/authentication/authenticate` con `{userName, password}` | `{responseCode: 0, token}` |
 | Crear QR | `POST {base}/api/qrsimple/generateQR` | `{responseCode: 0, qrId, qrImage}` |
-| Estado | `GET {base}/api/qrsimple/v2/statusQR/{qrId}` | `{responseCode: 0, statusQrCode, payment[]}` |
+| Estado | `GET {base}/api/qrsimple/v2/statusQR/{qrId}` | `{responseCode: 0, statusQrCode, payment}` |
 | Anular | `DELETE {base}/api/qrsimple/cancelQR` con `{qrId}` | `{responseCode: 0}` |
 
 Hosts: producción `https://apimkt.baneco.com.bo/ApiGateway`, DESA
@@ -52,6 +52,23 @@ también ahí. El payload de credenciales nunca se imprime.
 | `9` | Anulado | `cancelled` |
 | otro | No documentado | `unknown` (va a revisión) |
 
+### Forma del pago en la consulta de estado
+
+`payment` viene como **lista** (`[{…}]`, fixture de clinic) o como **objeto
+único** (`{…}`, tabla del PDF). Se aceptan las dos; se toma el primer pago y se
+leen:
+
+| Campo | Uso |
+|---|---|
+| `paymentDate` | Fecha del pago. Puede venir como `2021-06-14T00:00:00`: se recorta la parte horaria. |
+| `paymentTime` | Hora real del pago (`17:06:29`). |
+| `date` / `time` | Equivalentes, por compatibilidad. |
+| `amount` | Monto pagado. |
+| `transactionId` | Referencia del banco. |
+
+Sin `paymentDate`/`date` el pago no tiene fecha y el núcleo no puede detectar un
+pago tardío, así que `paidAt` queda informado siempre que el banco lo envíe.
+
 ## Avisos del banco
 
 Baneco publica a `qrsimple/notifyPaymentQR`. El provider monta
@@ -68,8 +85,40 @@ El ack es siempre `{"responseCode": 0, "message": ""}` con HTTP 200, también
 para un aviso descartado: así el banco no reintenta en bucle y no se revela al
 emisor si su firma pasó. El motivo queda en el log de diagnóstico.
 
-La sede llega como `?site_id=N` en la URL registrada en el banco. Sin sede, el
-aviso no se atribuye a ningún comercio.
+### Forma del aviso
+
+El aviso real anida el QR dentro de `payment`:
+
+```json
+{
+  "payment": {
+    "qrId": "26082901016246000074",
+    "transactionId": "3161056",
+    "amount": 88,
+    "senderName": "NOMBRECLIENTE 409182"
+  }
+}
+```
+
+El identificador se resuelve en este orden: `payment.qrId`, `payment.qr_id`,
+raíz `qrId`/`qr_id`/`transactionId`. El `transactionId` **anidado** es la
+referencia del banco, no el identificador del QR, y no se usa como
+`external_id`.
+
+Los datos del pagador (`senderName`, documento, cuenta) no se necesitan para
+cobrar: antes de delegar al núcleo se reemplaza el cuerpo por una lista blanca
+(`qrId`, `transactionId`, `amount`, `currency`, `status`), así que no quedan en
+`cobros_webhook_calls` ni en la bitácora.
+
+### La sede se resuelve por el `qrId`, no por el query
+
+`?site_id=N` es público y se puede falsificar. El alias busca el pago en
+`cobros_payments` por `driver = baneco` y `external_id = qrId` (índice único) y
+verifica la firma con las credenciales de **esa** sede. `?site_id` queda solo
+como pista para el log y nunca gana al `qrId`.
+
+Sin pago conocido no se usa ninguna credencial de comercio: el aviso se registra
+sin sede y no dispara consulta. Tampoco se encola el poll de un pago ajeno.
 
 ## Reglas que no se relajan
 

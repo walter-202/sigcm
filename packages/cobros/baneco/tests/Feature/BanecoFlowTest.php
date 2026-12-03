@@ -176,10 +176,20 @@ final class BanecoFlowTest extends TestCase
     {
         // El banco pagó justo antes de regenerar: la anulación no confirma el 9
         // (el QR ya está pagado) y la reconsulta revela el pago.
-        $this->fakeBanco([
-            ['responseCode' => 0, 'statusQrCode' => 1, 'payment' => [['amount' => 150.00]]],
-            ['responseCode' => 0, 'statusQrCode' => 1, 'payment' => [['amount' => 150.00]]],
-        ]);
+        $paid = [
+            'responseCode' => 0,
+            'statusQrCode' => 1,
+            'payment' => [[
+                'qrId' => 'QR-NUEVO-1',
+                'transactionId' => '1236342',
+                'paymentDate' => '2026-12-03T00:00:00',
+                'paymentTime' => '10:15:00',
+                'currency' => 'BOB',
+                'amount' => 150.00,
+            ]],
+        ];
+
+        $this->fakeBanco([$paid, $paid]);
 
         Event::fake([PaymentCompleted::class, PaymentNeedsReview::class]);
 

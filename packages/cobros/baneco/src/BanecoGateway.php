@@ -202,9 +202,9 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
         // El estado sale solo de statusQrCode/statusQRCode.
         $status = BanecoStatus::fromResponse($body);
 
-        // El detalle del pago viene en `payment[0]` cuando existe.
-        /** @var array<string, mixed> $payment */
-        $payment = is_array($body['payment'][0] ?? null) ? $body['payment'][0] : [];
+        // `payment` viene como lista (fixture de clinic) o como objeto único
+        // (tabla del PDF): se aceptan las dos formas.
+        $payment = $this->firstPayment($body);
 
         return new ChargeStatusResult(
             status: $status,
@@ -216,39 +216,93 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
     }
 
     /**
+     * Primer pago de la respuesta de estado.
+     *
+     * @param  array<string, mixed>  $body
+     * @return array<string, mixed>
+     */
+    private function firstPayment(array $body): array
+    {
+        $payment = $body['payment'] ?? $body['payments'] ?? null;
+
+        if (is_array($payment) && array_is_list($payment)) {
+            $first = $payment[0] ?? null;
+
+            return is_array($first) ? $first : [];
+        }
+
+        return is_array($payment) ? $payment : [];
+    }
+
+    /**
      * Anula el QR y **espera** la confirmación del banco.
      *
-     * `cancelQR` responde `responseCode: 0` cuando la anulación se registró; la
-     * confirmación definitiva es el `statusQrCode` 9. Si el banco no confirma,
-     * se lanza `Rejected` para que el núcleo no genere otro QR sobre uno vivo.
+     * Se consulta el estado después de pedir la anulación, aunque `cancelQR`
+     * devuelva un error de negocio: el banco pudo cobrarlo justo antes.
+     *
+     * - `statusQrCode` 9 (anulado) → retorna.
+     * - `statusQrCode` 1 (pagado) → **retorna sin lanzar**: el núcleo, que
+     *   reconsulta tras un `cancelStrict` exitoso, aplicará ese pago en vez de
+     *   crear un segundo QR. Lanzar aquí perdía un pago real (regresión de #98).
+     * - Pendiente, desconocido, timeout o error sin estado → `Rejected` /
+     *   `AmbiguousOutcome`, para que el núcleo no genere otro QR sobre uno vivo.
      */
     public function cancelQr(string $externalId, GatewayContext $context): void
     {
+        $cancelFailed = false;
+        $cancelCode = null;
+
         try {
             $this->client->cancel($externalId, $context);
         } catch (BanecoRejected $exception) {
-            throw Rejected::withReason(BanecoMessages::forCode($exception->bankCode), $exception->bankCode);
+            // Un rechazo al anular no impide averiguar qué pasó con el cobro.
+            $cancelFailed = true;
+            $cancelCode = $exception->bankCode;
         }
 
         $confirmation = BanecoStatus::fromResponse($this->client->status($externalId, $context));
 
-        if ($confirmation->status !== ChargeStatus::Cancelled) {
+        // Pagado o anulado: en ambos casos el QR ya no puede cobrarse de nuevo.
+        if ($confirmation->status === ChargeStatus::Paid || $confirmation->status === ChargeStatus::Cancelled) {
+            return;
+        }
+
+        if ($cancelFailed) {
             throw Rejected::withReason(
-                BanecoMessages::text('errors.cancel_not_confirmed'),
-                $confirmation->rawCode,
+                BanecoMessages::forCode((string) $cancelCode),
+                (string) $cancelCode,
             );
         }
+
+        throw Rejected::withReason(
+            BanecoMessages::text('errors.cancel_not_confirmed'),
+            $confirmation->rawCode,
+        );
     }
 
     /**
      * Identificador del aviso, sin interpretar el pago.
+     *
+     * El aviso oficial de Baneco anida el QR en `payment.qrId`:
+     *
+     *     {"payment": {"qrId": "26082901016246000074", "transactionId": "3161056", …}}
+     *
+     * Se resuelve en este orden: `payment.qrId`, `payment.qr_id`, y en la raíz
+     * `qrId`/`qr_id`/`transactionId`. El `transactionId` **anidado** no se usa
+     * como `external_id`: es la referencia del banco, no el identificador del QR.
+     * Tampoco se leen ni persisten `senderName` ni datos del pagador.
      */
     public function extractExternalId(Request $request, GatewayContext $context): ?string
     {
         $payload = $request->all();
 
+        $payment = is_array($payload['payment'] ?? null) ? $payload['payment'] : [];
+
         $candidates = [
+            $payment['qrId'] ?? null,
+            $payment['qr_id'] ?? null,
             $payload['qrId'] ?? null,
+            $payload['qr_id'] ?? null,
             $payload['transactionId'] ?? null,
         ];
 
@@ -329,17 +383,35 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
     }
 
     /**
-     * Fecha y hora del pago a partir de los campos `date`/`time` del banco.
+     * Fecha y hora del pago.
+     *
+     * La fixture oficial de clinic usa `paymentDate` (`2021-06-14T00:00:00`,
+     * con la hora siempre a cero) y `paymentTime` (`17:06:29`). Se aceptan
+     * también `date`/`time` por compatibilidad, y se recorta la parte horaria de
+     * `paymentDate` cuando viene en cero, como hace clinic.
      *
      * @param  array<string, mixed>  $payment
      */
     private function parsePaymentMoment(array $payment): ?Carbon
     {
-        $date = $this->stringOrNull($payment, 'date');
-        $time = $this->stringOrNull($payment, 'time');
+        $date = $this->stringOrNull($payment, 'paymentDate')
+            ?? $this->stringOrNull($payment, 'date');
+        $time = $this->stringOrNull($payment, 'paymentTime')
+            ?? $this->stringOrNull($payment, 'time');
 
         if ($date === null) {
             return null;
+        }
+
+        // `2021-06-14T00:00:00` → `2021-06-14`: la hora real viene aparte.
+        if (str_contains($date, 'T')) {
+            [$datePart, $timePart] = explode('T', $date, 2) + [1 => ''];
+
+            $date = $datePart;
+
+            if ($time === null && $timePart !== '' && ! str_starts_with($timePart, '00:00:00')) {
+                $time = $timePart;
+            }
         }
 
         try {

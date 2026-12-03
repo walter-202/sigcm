@@ -223,6 +223,8 @@ final class BanecoGatewayTest extends TestCase
         Http::fake([
             '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
             '*/api/qrsimple/cancelQR' => Http::response(['responseCode' => 9, 'message' => 'Error de negocio']),
+            // Tras el rechazo se consulta el estado: sigue pendiente.
+            '*/api/qrsimple/v2/statusQR/*' => Http::response(['responseCode' => 0, 'statusQrCode' => 0]),
         ]);
 
         try {
@@ -377,6 +379,135 @@ final class BanecoGatewayTest extends TestCase
                     && ! str_contains($serialized, 'BANECO.TRX');
             })
             ->atLeast()->once();
+    }
+
+    public function test_la_fixture_oficial_de_clinic_llena_monto_referencia_y_fecha(): void
+    {
+        // Fixture portada del PDF v1.3.0 (la que usa clinic en su suite).
+        $this->fakeBanco([[
+            'responseCode' => 0,
+            'statusQrCode' => 1,
+            'payment' => [[
+                'qrId' => '26082901016246000074',
+                'transactionId' => '1236342',
+                'paymentDate' => '2021-06-14T00:00:00',
+                'paymentTime' => '17:06:29',
+                'currency' => 'BOB',
+                'amount' => 150.00,
+            ]],
+        ]]);
+
+        $result = $this->gateway()->queryChargeStatus('26082901016246000074', $this->context());
+
+        $this->assertTrue($result->isPaid());
+        $this->assertSame(15000, $result->paidAmount?->cents);
+        $this->assertSame('1236342', $result->bankReference);
+
+        // `paymentDate` viene con la hora en cero: la hora real es `paymentTime`.
+        $this->assertNotNull($result->paidAt, 'paidAt debe salir de paymentDate/paymentTime.');
+        $this->assertSame('2021-06-14 17:06:29', $result->paidAt?->format('Y-m-d H:i:s'));
+    }
+
+    public function test_payment_como_objeto_unico_tambien_llena_el_pago(): void
+    {
+        // La tabla del PDF documenta `payment` como un objeto, no solo lista.
+        $this->fakeBanco([[
+            'responseCode' => 0,
+            'statusQrCode' => 1,
+            'payment' => [
+                'qrId' => '26082901016246000074',
+                'transactionId' => '1236342',
+                'paymentDate' => '2021-06-14T00:00:00',
+                'paymentTime' => '17:06:29',
+                'amount' => 88.50,
+            ],
+        ]]);
+
+        $result = $this->gateway()->queryChargeStatus('QR-1', $this->context());
+
+        $this->assertTrue($result->isPaid());
+        $this->assertSame(8850, $result->paidAmount?->cents);
+        $this->assertSame('1236342', $result->bankReference);
+        $this->assertNotNull($result->paidAt);
+    }
+
+    public function test_payment_vacio_o_ausente_no_rompe_la_consulta_de_estado(): void
+    {
+        $this->fakeBanco([['responseCode' => 0, 'statusQrCode' => 0]]);
+
+        $result = $this->gateway()->queryChargeStatus('QR-1', $this->context());
+
+        $this->assertFalse($result->isPaid());
+        $this->assertNull($result->paidAmount);
+        $this->assertNull($result->paidAt);
+    }
+
+    public function test_el_aviso_oficial_anida_el_qr_id_en_payment(): void
+    {
+        // Cuerpo exacto del aviso de Baneco (clinic BanecoQrConnectorTest).
+        $request = HttpRequest::create('/x', 'POST', [
+            'payment' => [
+                'qrId' => '26082901016246000074',
+                'transactionId' => '3161056',
+                'amount' => 88,
+                'senderName' => 'NOMBRECLIENTE 409182',
+            ],
+        ]);
+
+        $id = $this->gateway()->extractExternalId($request, $this->context());
+
+        // El id es el qrId anidado, nunca el transactionId del banco.
+        $this->assertSame('26082901016246000074', $id);
+        $this->assertNotSame('3161056', $id);
+    }
+
+    public function test_el_aviso_acepta_las_variantes_documentadas_sin_usar_el_transaction_id_anidado(): void
+    {
+        $context = $this->context();
+
+        $this->assertSame('QR-A', $this->gateway()->extractExternalId(
+            HttpRequest::create('/x', 'POST', ['payment' => ['qr_id' => 'QR-A', 'transactionId' => 'TX']]),
+            $context,
+        ));
+
+        $this->assertSame('QR-B', $this->gateway()->extractExternalId(
+            HttpRequest::create('/x', 'POST', ['qrId' => 'QR-B']),
+            $context,
+        ));
+
+        // Solo con transactionId anidado no hay identificador de QR.
+        $this->assertNull($this->gateway()->extractExternalId(
+            HttpRequest::create('/x', 'POST', ['payment' => ['transactionId' => 'TX-ONLY']]),
+            $context,
+        ));
+    }
+
+    public function test_cancel_no_lanza_cuando_el_qr_resulto_pagado(): void
+    {
+        // El banco cobró justo antes de anular: cancel puede fallar, pero el
+        // estado dice pagado y el núcleo debe poder aplicar ese pago.
+        Http::fake([
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/cancelQR' => Http::response(['responseCode' => 1, 'message' => 'QR ya pagado']),
+            '*/api/qrsimple/v2/statusQR/*' => Http::response([
+                'responseCode' => 0,
+                'statusQrCode' => 1,
+                'payment' => [['amount' => 150.00, 'paymentDate' => '2026-12-03T00:00:00', 'paymentTime' => '10:00:00']],
+            ]),
+        ]);
+
+        $this->gateway()->cancelQr('QR-1', $this->context());
+
+        $this->assertTrue(true, 'cancelQr no debe lanzar si el QR está pagado.');
+    }
+
+    public function test_cancel_sigue_lanzando_si_el_qr_queda_pendiente(): void
+    {
+        $this->fakeBanco([['responseCode' => 0, 'statusQrCode' => 0]]);
+
+        $this->expectException(Rejected::class);
+
+        $this->gateway()->cancelQr('QR-1', $this->context());
     }
 
     public function test_el_health_check_no_lanza_y_detecta_configuracion_invalida(): void

@@ -8,10 +8,18 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Walter\Cobros\Baneco\BanecoServiceProvider;
 use Walter\Cobros\Baneco\Tests\TestCase;
+use Walter\Cobros\Enums\ChargeState;
+use Walter\Cobros\Enums\PaymentMethod;
+use Walter\Cobros\Enums\PaymentStatus;
+use Walter\Cobros\Enums\WebhookVerdict;
 use Walter\Cobros\Http\Middleware\VerifyWebhookIp;
+use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Models\Credential;
+use Walter\Cobros\Models\Payment;
+use Walter\Cobros\Models\WebhookCall;
 
 /**
  * El alias `qrsimple/notifyPaymentQR` debe respetar la allowlist de IP del
@@ -130,6 +138,104 @@ final class BanecoWebhookTest extends TestCase
         $this->assertSame('baneco', $route->defaults['driver'] ?? null);
     }
 
+    public function test_la_sede_se_resuelve_por_el_qr_id_y_no_por_el_query(): void
+    {
+        // Sede 1 con secreto, sede 2 sin secreto.
+        $this->credencial(1, 'secreto-sede-1');
+        $this->credencial(2, null);
+
+        $pago = $this->pago('QR-SEDE-1', siteId: 1);
+
+        // Aviso SIN firma a ?site_id=2 con el qrId de la sede 1: si el query
+        // mandara, se verificaría contra la sede 2 (sin secreto) y colaría.
+        $this->postJson('/cobros/webhooks/qrsimple/notifyPaymentQR?site_id=2', [
+            'payment' => ['qrId' => 'QR-SEDE-1', 'transactionId' => '3161056', 'amount' => 88],
+        ])->assertStatus(200);
+
+        $call = WebhookCall::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
+
+        // Se verificó con la credencial de la sede dueña (1), no con la 2.
+        $this->assertSame(1, (int) $call->site_id);
+        $this->assertSame('QR-SEDE-1', $call->external_id);
+        $this->assertSame(WebhookVerdict::UnsignedNeedsPoll, $call->verdict);
+        $this->assertSame($pago->getKey(), $call->payment_id);
+    }
+
+    public function test_un_aviso_sin_site_id_resuelve_la_sede_del_pago(): void
+    {
+        $this->credencial(1, null);
+
+        $pago = $this->pago('QR-SIN-QUERY', siteId: 1);
+
+        // Cuerpo oficial del aviso, sin ?site_id.
+        $this->postJson('/cobros/webhooks/qrsimple/notifyPaymentQR', [
+            'payment' => [
+                'qrId' => 'QR-SIN-QUERY',
+                'transactionId' => '3161056',
+                'amount' => 88,
+                'senderName' => 'NOMBRECLIENTE 409182',
+            ],
+        ])->assertStatus(200)->assertExactJson(['responseCode' => 0, 'message' => '']);
+
+        $call = WebhookCall::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
+
+        $this->assertSame(1, (int) $call->site_id);
+        $this->assertSame('QR-SIN-QUERY', $call->external_id);
+        $this->assertSame($pago->getKey(), $call->payment_id);
+
+        // No se persistieron datos del pagador.
+        $payload = (string) json_encode($call->payload_redacted);
+        $this->assertStringNotContainsString('NOMBRECLIENTE', $payload);
+        $this->assertStringNotContainsString('409182', $payload);
+    }
+
+    public function test_un_qr_id_desconocido_no_usa_credenciales_de_ningun_comercio(): void
+    {
+        $this->credencial(1, null);
+
+        $this->postJson('/cobros/webhooks/qrsimple/notifyPaymentQR?site_id=1', [
+            'payment' => ['qrId' => 'QR-QUE-NO-EXISTE', 'transactionId' => '999'],
+        ])->assertStatus(200)->assertExactJson(['responseCode' => 0, 'message' => '']);
+
+        $call = WebhookCall::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
+
+        // Sin pago conocido no se atribuye a la sede del query ni se encola poll.
+        $this->assertNull($call->site_id);
+        $this->assertNull($call->payment_id);
+    }
+
+    public function test_un_aviso_de_otra_sede_no_pollea_el_pago_ajeno(): void
+    {
+        $this->credencial(1, 'secreto-sede-1');
+        $this->credencial(2, 'secreto-sede-2');
+
+        $pagoSede1 = $this->pago('QR-AJENO', siteId: 1);
+
+        // Aviso a ?site_id=2 con el qrId de la sede 1 y firma de la sede 2.
+        $body = (string) json_encode(['payment' => ['qrId' => 'QR-AJENO']]);
+
+        $this->call(
+            'POST',
+            '/cobros/webhooks/qrsimple/notifyPaymentQR?site_id=2',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X-BANECO-SIGNATURE' => hash_hmac('sha256', $body, 'secreto-sede-2'),
+            ],
+            $body,
+        )->assertStatus(200);
+
+        $call = WebhookCall::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
+
+        // Se validó contra el secreto de la sede dueña: la firma no coincide.
+        $this->assertSame(1, (int) $call->site_id);
+        $this->assertSame(WebhookVerdict::Invalid, $call->verdict);
+        $this->assertNull($call->payment_id);
+        $this->assertSame(0, (int) $pagoSede1->fresh()?->poll_attempts);
+    }
+
     public function test_un_aviso_desde_cualquier_ip_sin_allowlist_tambien_recibe_el_ack(): void
     {
         // Sin lista configurada el middleware no restringe (modo abierto).
@@ -138,5 +244,67 @@ final class BanecoWebhookTest extends TestCase
         ])
             ->assertStatus(200)
             ->assertExactJson(['responseCode' => 0, 'message' => '']);
+    }
+
+    private function credencial(int $siteId, ?string $webhookSecret): void
+    {
+        $payload = [
+            'username' => 'comercio-'.$siteId,
+            'password' => 'secreto',
+            'aes_key' => self::AES_KEY,
+            'account_credit' => '1234567890',
+            'branch_code' => '001',
+        ];
+
+        if ($webhookSecret !== null) {
+            $payload['webhook_secret'] = $webhookSecret;
+        }
+
+        $existing = Credential::query()
+            ->withoutGlobalScopes()
+            ->where('driver', 'baneco')
+            ->where('environment', 'production')
+            ->where('site_id', $siteId)
+            ->first();
+
+        $credential = $existing ?? new Credential([
+            'driver' => 'baneco',
+            'environment' => 'production',
+        ]);
+
+        $credential->fill([
+            'is_active' => true,
+            'payload' => $payload,
+            'public_config' => ['base_url' => 'https://apimkt.baneco.com.bo/ApiGateway'],
+        ]);
+
+        $credential->forceFill(['site_id' => $siteId])->save();
+    }
+
+    private function pago(string $qrId, int $siteId): Payment
+    {
+        $charge = Charge::query()->create([
+            'status' => ChargeState::Open,
+            'amount_cents' => 8800,
+            'currency' => 'BOB',
+            'concept' => 'Consulta',
+            'site_id' => $siteId,
+        ]);
+
+        $payment = new Payment([
+            'charge_id' => $charge->getKey(),
+            'status' => PaymentStatus::Processing,
+            'method' => PaymentMethod::Qr,
+            'driver' => 'baneco',
+            'currency' => 'BOB',
+            'amount_cents' => 8800,
+            'idempotency_key' => (string) Str::ulid(),
+            'external_id' => $qrId,
+            'expires_at' => now()->addMinutes(15),
+        ]);
+
+        $payment->forceFill(['site_id' => $siteId])->save();
+
+        return $payment;
     }
 }
