@@ -1,5 +1,6 @@
 @php
     use Livewire\Livewire;
+    use Walter\Cobros\Filament\Support\QrImageResolver;
 @endphp
 
 <div class="cobros-qr" wire:poll.3s="refreshPaymentStatus">
@@ -18,9 +19,11 @@
     </div>
 
     @unless ($completed)
-        @if ($qrImageUrl)
+        {{-- Solo se pinta una imagen embebida y decodificable: nunca una URL
+             externa que pueda no existir (antes producía un icono roto). --}}
+        @if ($qrImageUrl && QrImageResolver::isDecodablePng($qrImageUrl))
             <div class="cobros-qr__image">
-                <img src="{{ $qrImageUrl }}" alt="{{ __('cobros-filament::qr.image_alt') }}" loading="lazy" />
+                <img src="{{ $qrImageUrl }}" alt="{{ __('cobros-filament::qr.image_alt') }}" />
             </div>
         @else
             <x-filament::callout

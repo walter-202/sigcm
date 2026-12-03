@@ -166,10 +166,14 @@ final class FakeGateway implements CancelsQrCharges, CreatesQrCharges, Gateway, 
 
         $externalId = 'FAKE-'.$request->idempotencyKey;
 
+        // El banco falso no sirve imágenes por red: devuelve un texto estable
+        // (`fake-qr:{referencia}`) y deja `qrImageUrl` nulo. La capa de UI genera
+        // el PNG a partir de ese texto; una URL a un host muerto solo producía
+        // un icono roto en el modal.
         return new QrResult(
             externalId: $externalId,
             qrPayload: 'fake-qr:'.$request->reference,
-            qrImageUrl: 'https://fake.invalid/qr/'.$externalId.'.png',
+            qrImageUrl: null,
             bankExpiresAt: $request->expiresAt,
             status: new RemoteStatus('PENDING', ChargeStatus::Pending),
         );

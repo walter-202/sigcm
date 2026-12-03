@@ -21,6 +21,7 @@ use Walter\Cobros\Exceptions\CancelNotConfirmed;
 use Walter\Cobros\Exceptions\CobrosException;
 use Walter\Cobros\Exceptions\ReconsultNeedsReview;
 use Walter\Cobros\Facades\Cobros;
+use Walter\Cobros\Filament\Support\QrImageResolver;
 use Walter\Cobros\Filament\Support\SiteAccess;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Models\Payment;
@@ -276,14 +277,25 @@ class QrChargePanel extends Component implements HasActions, HasSchemas
         /** @var array<string, mixed> $metadata */
         $metadata = (array) $payment->metadata;
 
-        $this->paymentId = (int) $payment->getKey();
-        $this->amount = $payment->amount->format();
-        $this->qrImageUrl = isset($metadata['qr_image_url']) && is_string($metadata['qr_image_url'])
+        $rawImageUrl = isset($metadata['qr_image_url']) && is_string($metadata['qr_image_url'])
             ? $metadata['qr_image_url']
             : null;
-        $this->qrPayload = isset($metadata['qr_payload']) && is_string($metadata['qr_payload'])
+        $rawPayload = isset($metadata['qr_payload']) && is_string($metadata['qr_payload'])
             ? $metadata['qr_payload']
             : null;
+
+        $this->paymentId = (int) $payment->getKey();
+        $this->amount = $payment->amount->format();
+
+        // El modal siempre necesita una imagen decodificable: si el driver solo
+        // dio texto, aquí se genera el QR; si la URL no sirve, se descarta.
+        $this->qrImageUrl = QrImageResolver::resolve($rawImageUrl, $rawPayload);
+
+        // El payload solo se muestra como texto (nunca un PNG en base64).
+        $this->qrPayload = is_string($rawPayload) && $rawPayload !== '' && ! QrImageResolver::isBase64Png($rawPayload)
+            && ! QrImageResolver::isDataImage($rawPayload)
+                ? $rawPayload
+                : null;
         $this->expiresAt = $payment->getAttribute('expires_at')?->format('d/m/Y H:i');
         $this->status = $payment->status?->label();
         $this->completed = $payment->isCompleted();

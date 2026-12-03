@@ -180,13 +180,23 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
             throw new AmbiguousOutcome('Baneco no devolvió el identificador del QR (qrId).');
         }
 
-        // `qrImage` es la imagen del QR en base64, según el PDF.
+        // `qrImage` es la **imagen PNG** del QR en base64 (API Market v1.3.0).
+        // Se expone como data URI para que la UI la pinte directamente; no es un
+        // payload EMV y no debe viajar en `qrPayload`.
         $qrImage = $this->stringOrNull($body, 'qrImage');
+
+        if ($qrImage === null) {
+            throw new AmbiguousOutcome('Baneco no devolvió la imagen del QR (qrImage).');
+        }
+
+        $qrImageUrl = str_starts_with($qrImage, 'data:')
+            ? $qrImage
+            : 'data:image/png;base64,'.$qrImage;
 
         return new QrResult(
             externalId: $qrId,
-            qrPayload: $qrImage ?? '',
-            qrImageUrl: null,
+            qrPayload: '',
+            qrImageUrl: $qrImageUrl,
             bankExpiresAt: Carbon::instance(Carbon::parse($request->expiresAt)),
             status: BanecoStatus::map(BanecoStatus::PENDING),
         );
