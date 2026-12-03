@@ -28,6 +28,11 @@ abstract class TestCase extends Orchestra
 
     protected function defineEnvironment($app): void
     {
+        // Clave de aplicación efímera para la suite: nunca se versiona una
+        // literal (GitGuardian la lee como credencial). El cifrado de la app
+        // solo necesita 32 bytes y no se comparte entre corridas.
+        $app['config']->set('app.key', 'base64:'.base64_encode(random_bytes(32)));
+
         $app['config']->set('database.default', 'pgsql');
         $app['config']->set('database.connections.pgsql', [
             'driver' => 'pgsql',
