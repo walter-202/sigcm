@@ -6,20 +6,17 @@ namespace App\Listeners\Cobros;
 
 use App\Events\Cobros\PaymentPendingVerification;
 use App\Models\UserSiteNotificationRecipient;
-use Illuminate\Notifications\Notification;
+use App\Support\Cobros\PaymentNotificationFactory;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
-use Walter\Cobros\Models\Payment;
 
 /**
  * Avisa a quien puede verificar cuando entra una transferencia por verificar.
  *
- * Recepción registra el pago, pero el dinero no está confirmado hasta que un
- * administrador de sede (o `super_admin`) lo aprueba. En vez de que alguien
- * descubra la pestaña «Por verificar», la notificación llega a su campana.
- *
- * Es notificación **en la base de datos** (`->database()`), para que quede en
- * la campana del panel aunque nadie esté conectado en ese momento.
+ * Recepción registra el pago, pero el dinero no está confirmado hasta que lo
+ * aprueba el administrador de la sede o el superadministrador. El aviso se
+ * escribe con el formato de Filament y una acción que abre el cobro: si no, la
+ * campana no lo muestra (solo pinta registros con `data->format = filament`).
  */
 final class NotifyPaymentPendingVerification
 {
@@ -46,49 +43,13 @@ final class NotifyPaymentPendingVerification
 
         $recipients = UserSiteNotificationRecipient::verifiersFor((int) $siteId);
 
-        foreach ($recipients as $recipient) {
-            $recipient->notify(new class($payment, (int) $siteId) extends Notification
-            {
-                public function __construct(
-                    private readonly Payment $payment,
-                    private readonly int $siteId,
-                ) {}
-
-                /**
-                 * @return list<string>
-                 */
-                public function via(object $notifiable): array
-                {
-                    return ['database'];
-                }
-
-                /**
-                 * @return array<string, mixed>
-                 */
-                public function toArray(object $notifiable): array
-                {
-                    return [
-                        'icon' => 'heroicon-o-banknotes',
-                        'title' => __('caja.notifications.pending_title'),
-                        'body' => __('caja.notifications.pending_body', [
-                            'amount' => $this->payment->amount?->format() ?? '',
-                            'reference' => (string) ($this->payment->getAttribute('reference') ?? $this->payment->public_id),
-                        ]),
-                        'payment_id' => $this->payment->getKey(),
-                        'charge_id' => $this->payment->getAttribute('charge_id'),
-                        'site_id' => $this->siteId,
-                        'type' => NotifyPaymentPendingVerification::NOTIFICATION_TYPE,
-                    ];
-                }
-
-                /**
-                 * @return array<string,mixed>
-                 */
-                public function toDatabase(object $notifiable): array
-                {
-                    return $this->toArray($notifiable);
-                }
-            });
+        if ($recipients === []) {
+            return;
         }
+
+        // Constructor de Filament + `sendToDatabase()`: agrega `format=filament`
+        // y la acción al cobro, así la campana la pinta y se puede abrir.
+        PaymentNotificationFactory::pendingVerification($payment)
+            ->sendToDatabase($recipients);
     }
 }

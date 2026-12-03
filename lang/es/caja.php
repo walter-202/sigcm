@@ -113,6 +113,7 @@ return [
         'verified_body' => 'Se confirmó tu pago de :amount con referencia :reference.',
         'rejected_title' => 'Pago rechazado',
         'rejected_body' => 'Se rechazó tu pago de :amount con referencia :reference. Motivo: :reason',
+        'open_charge' => 'Abrir cobro',
     ],
 
     'errors' => [

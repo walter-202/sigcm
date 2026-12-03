@@ -92,8 +92,12 @@ class MedicoSoloSuAgendaTest extends TestCase
                 'Un médico no debe operar sobre la cita de otro médico.',
             );
 
-            // Puede verla: la agenda ajena queda en modo lectura.
-            $this->assertTrue($medico->can('view', $ajena));
+            // Decisión de Walter: tampoco puede verla. La agenda ajena no está
+            // en modo lectura: no existe para él.
+            $this->assertFalse(
+                $medico->can('view', $ajena),
+                'Un médico no ve la cita de otro médico, ni siquiera por URL.',
+            );
         });
     }
 

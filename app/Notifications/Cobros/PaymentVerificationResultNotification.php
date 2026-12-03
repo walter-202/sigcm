@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Notifications\Cobros;
 
+use App\Support\Cobros\PaymentNotificationFactory;
 use Illuminate\Notifications\Notification;
 use Walter\Cobros\Models\Payment;
 
 /**
  * Resultado de la verificación de un pago, para quien lo registró.
  *
- * Se envía por la campana del panel (`database`), no por correo: recepción está
- * trabajando en el sistema y necesita verlo al volver a su sesión.
+ * La clase es **nombrada** (antes era anónima dentro del listener): así el
+ * registro de la base tiene un tipo legible y serializable, y el aviso se arma
+ * con el constructor de Filament para que la campana lo muestre.
  */
 final class PaymentVerificationResultNotification extends Notification
 {
@@ -38,21 +40,7 @@ final class PaymentVerificationResultNotification extends Notification
      */
     public function toArray(object $notifiable): array
     {
-        $verified = $this->result === self::VERIFIED;
-
-        return [
-            'icon' => $verified ? 'heroicon-o-check-circle' : 'heroicon-o-x-circle',
-            'title' => __($verified ? 'caja.notifications.verified_title' : 'caja.notifications.rejected_title'),
-            'body' => __($verified ? 'caja.notifications.verified_body' : 'caja.notifications.rejected_body', [
-                'amount' => $this->payment->amount?->format() ?? '',
-                'reference' => (string) ($this->payment->getAttribute('reference') ?? $this->payment->public_id),
-                'reason' => (string) $this->reason,
-            ]),
-            'payment_id' => $this->payment->getKey(),
-            'charge_id' => $this->payment->getAttribute('charge_id'),
-            'site_id' => $this->payment->getAttribute('site_id'),
-            'type' => 'cobros.payment.'.$this->result,
-        ];
+        return $this->filamentNotification()->getDatabaseMessage();
     }
 
     /**
@@ -60,6 +48,15 @@ final class PaymentVerificationResultNotification extends Notification
      */
     public function toDatabase(object $notifiable): array
     {
-        return $this->toArray($notifiable);
+        return $this->filamentNotification()->getDatabaseMessage();
+    }
+
+    private function filamentNotification(): \Filament\Notifications\Notification
+    {
+        return PaymentNotificationFactory::verificationResult(
+            $this->payment,
+            $this->result === self::VERIFIED,
+            $this->reason,
+        );
     }
 }

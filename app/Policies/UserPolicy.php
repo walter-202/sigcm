@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Models\User;
+use App\Support\Users\UserAssignmentGuard;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Foundation\Auth\User as AuthUser;
 
@@ -12,8 +13,9 @@ use Illuminate\Foundation\Auth\User as AuthUser;
  * Usuarios del panel.
  *
  * `super_admin` administra todas las cuentas. `admin_sede` administra solo las
- * cuentas que operan en alguna de sus sedes, y no puede conceder roles de
- * administración global ni tocar cuentas de fuera de su sede.
+ * cuentas que operan en su sede y **nunca las suyas**: cambiarse el rol, la sede
+ * o el estado fue una escalada de privilegios en la ronda 1 de QA. Las reglas
+ * viven en `UserAssignmentGuard`, que también valida el payload en las páginas.
  */
 class UserPolicy
 {
@@ -27,7 +29,7 @@ class UserPolicy
     public function view(AuthUser $authUser, User $user): bool
     {
         return ($authUser->can('ViewAny:User') || $authUser->hasRole('super_admin'))
-            && $this->sharesSite($authUser, $user);
+            && $this->canReachAccount($authUser, $user);
     }
 
     public function create(AuthUser $authUser): bool
@@ -36,21 +38,16 @@ class UserPolicy
     }
 
     /**
-     * No se edita una cuenta de otra sede ni una que sea `super_admin`, salvo
-     * que quien edite también lo sea.
+     * Editar la cuenta: no la propia, no un superadmin y solo dentro de la sede
+     * del actor.
      */
     public function update(AuthUser $authUser, User $user): bool
     {
-        if (! ($authUser->can('Update:User') || $authUser->hasRole('super_admin'))
-            || ! $this->sharesSite($authUser, $user)) {
+        if (! ($authUser->can('Update:User') || $authUser->hasRole('super_admin'))) {
             return false;
         }
 
-        // El actor ya pasó por `sharesSite()`, que exige ser `super_admin` o
-        // compartir sede; aquí solo se impide que un administrador de sede toque
-        // una cuenta con el rol global.
-        return $this->isSuperAdmin($authUser)
-            || ! $user->hasRole('super_admin');
+        return $this->canReachAccount($authUser, $user);
     }
 
     public function delete(AuthUser $authUser, User $user): bool
@@ -64,27 +61,19 @@ class UserPolicy
     }
 
     /**
-     * `super_admin` ve todas las cuentas; un administrador de sede solo las que
-     * comparten alguna de sus sedes.
+     * El alcance de la cuenta lo decide el guard, para que la pantalla y el
+     * servidor usen exactamente la misma regla.
      */
-    private function sharesSite(AuthUser $authUser, User $user): bool
+    private function canReachAccount(AuthUser $authUser, User $user): bool
     {
-        if ($this->isSuperAdmin($authUser)) {
-            return true;
-        }
-
         if (! $authUser instanceof User) {
             return false;
         }
 
-        $ownSites = $authUser->sites()->pluck('sites.id')->all();
+        if ($authUser->hasRole('super_admin')) {
+            return true;
+        }
 
-        return $ownSites !== []
-            && $user->sites()->whereIn('sites.id', $ownSites)->exists();
-    }
-
-    private function isSuperAdmin(AuthUser $authUser): bool
-    {
-        return $authUser instanceof User && $authUser->hasRole('super_admin');
+        return UserAssignmentGuard::canManageAccount($authUser, $user);
     }
 }

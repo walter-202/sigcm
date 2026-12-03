@@ -16,8 +16,10 @@ use App\Filament\Resources\Appointments\Schemas\AppointmentForm;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
+use App\Models\User;
 use App\Policies\AppointmentPolicy;
 use App\Support\Appointments\AppointmentSchedulePolicy;
+use App\Support\Appointments\AppointmentScope;
 use App\Support\Database\PostgresErrorTranslator;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
@@ -169,7 +171,11 @@ class AgendaCalendarWidget extends CalendarWidget
     #[On('agenda-filter-updated')]
     public function applyFilters(?int $doctorId = null, ?string $statusFilter = null): void
     {
-        $this->doctorId = $doctorId ?: null;
+        // Un médico no puede abrir el resto de la agenda ni desde el filtro: se
+        // queda en su propio id aunque el payload traiga otro.
+        $ownDoctorId = AppointmentPolicy::doctorIdFor(Auth::user() ?? new User);
+
+        $this->doctorId = $ownDoctorId ?? ($doctorId ?: null);
         $this->statusFilter = $statusFilter ?: null;
         $this->refreshRecords();
     }
@@ -191,7 +197,9 @@ class AgendaCalendarWidget extends CalendarWidget
      */
     protected function getEvents(FetchInfo $info): Collection
     {
-        return Appointment::query()
+        // El médico ve solo su agenda: el filtro de la barra no puede abrirle
+        // la de otro médico aunque lo intente por Livewire.
+        return AppointmentScope::apply(Appointment::query())
             ->with(['patient', 'doctor', 'medicalConsultation'])
             ->when($this->doctorId !== null, fn (Builder $query): Builder => $query->where('doctor_id', $this->doctorId))
             ->when(filled($this->statusFilter), fn (Builder $query): Builder => $query->where('status', $this->statusFilter))
@@ -199,7 +207,9 @@ class AgendaCalendarWidget extends CalendarWidget
             ->where('ends_at', '>', $info->start)
             ->orderBy('starts_at')
             ->get()
-            ->map(function (Appointment $appointment): CalendarEvent {
+            ->map(function (Model $model): CalendarEvent {
+                /** @var Appointment $appointment */
+                $appointment = $model;
                 [$bgColor, $textColor] = $this->resolveStatusColors($appointment->status);
                 $isActive = in_array($appointment->status, [
                     AppointmentStatus::Pending,

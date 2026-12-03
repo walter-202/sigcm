@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Support\Sites\CurrentSite;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Placeholder;
+use Filament\Livewire\DatabaseNotifications;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -211,11 +212,58 @@ class TransferenciasPorVerificarTest extends TestCase
             $notifications = $adminSede->notifications()->get();
 
             $this->assertCount(1, $notifications, 'El administrador de la sede debe recibir el aviso.');
-            $this->assertSame(
-                'cobros.payment.pending_verification',
-                $notifications->first()->data['type'] ?? null,
+
+            $data = $notifications->first()->data;
+
+            // Sin `format=filament` la campana no pinta el aviso: es exactamente
+            // el fallo que reportó QA.
+            $this->assertSame('filament', $data['format'] ?? null);
+            $this->assertSame(__('caja.notifications.pending_title'), $data['title'] ?? null);
+            $this->assertStringContainsString('TRF-PENDIENTE-1', (string) ($data['body'] ?? ''));
+
+            // El aviso lleva una acción que abre el cobro.
+            $actions = $data['actions'] ?? [];
+
+            $this->assertIsArray($actions);
+            $this->assertSame('abrirCobro', $actions[0]['name'] ?? null);
+            $this->assertStringContainsString(
+                '/charges/'.$cobro->id,
+                (string) ($actions[0]['url'] ?? ''),
             );
-            $this->assertSame((int) $cobro->id, (int) ($notifications->first()->data['charge_id'] ?? 0));
+        });
+    }
+
+    public function test_la_campana_muestra_el_aviso_al_administrador_de_la_sede(): void
+    {
+        $this->enTransaccion(function (): void {
+            $sedes = $this->sedes();
+            $recepcion = $this->usuario('recepcion@sigcm.local', 'recepcion', $sedes['central']);
+            $adminSede = $this->usuario('admin@sigcm.local', 'admin_sede', $sedes['central']);
+
+            $this->actingAs($recepcion);
+            app(CurrentSite::class)->set($sedes['central']->id);
+
+            $cobro = $this->cobroEn($sedes['central']);
+            $this->transferenciaPendiente($cobro, 'TRF-CAMPANA-1');
+
+            // La campana real de Filament filtra por `data->format = filament`.
+            // Antes el aviso estaba en la tabla pero decía «No hay notificaciones».
+            Filament::setCurrentPanel('admin');
+            $this->actingAs($adminSede->refresh());
+
+            $bell = Livewire::test(DatabaseNotifications::class)->assertOk();
+
+            $this->assertSame(
+                1,
+                $bell->instance()->getUnreadNotificationsCount(),
+                'La campana debe contar el aviso pendiente.',
+            );
+
+            // El listado se pinta al abrir la campana.
+            $bell->set('isOpen', true)
+                ->assertSee(__('caja.notifications.pending_title'))
+                ->assertSee('TRF-CAMPANA-1')
+                ->assertSee(__('caja.notifications.open_charge'));
         });
     }
 
@@ -246,7 +294,11 @@ class TransferenciasPorVerificarTest extends TestCase
 
             $notifications = $recepcion->notifications()->get();
             $this->assertCount(1, $notifications);
-            $this->assertSame('cobros.payment.verified', $notifications->first()->data['type'] ?? null);
+
+            $data = $notifications->first()->data;
+
+            $this->assertSame('filament', $data['format'] ?? null);
+            $this->assertSame(__('caja.notifications.verified_title'), $data['title'] ?? null);
         });
     }
 
@@ -281,7 +333,8 @@ class TransferenciasPorVerificarTest extends TestCase
             $notification = $recepcion->notifications()->first();
 
             $this->assertNotNull($notification);
-            $this->assertSame('cobros.payment.rejected', $notification->data['type'] ?? null);
+            $this->assertSame('filament', $notification->data['format'] ?? null);
+            $this->assertSame(__('caja.notifications.rejected_title'), $notification->data['title'] ?? null);
             $this->assertStringContainsString('Comprobante ilegible', (string) ($notification->data['body'] ?? ''));
         });
     }
@@ -331,6 +384,51 @@ class TransferenciasPorVerificarTest extends TestCase
                 'El modal debe mostrar el comprobante para revisarlo.',
             );
             $this->assertStringContainsString('<iframe', $html, 'Un PDF se muestra embebido.');
+        });
+    }
+
+    public function test_el_modal_embebe_una_imagen_de_comprobante(): void
+    {
+        $this->enTransaccion(function (): void {
+            $sedes = $this->sedes();
+            $recepcion = $this->usuario('recepcion@sigcm.local', 'recepcion', $sedes['central']);
+            $adminSede = $this->usuario('admin@sigcm.local', 'admin_sede', $sedes['central']);
+
+            Storage::disk('local')->put('comprobantes/TRF-IMG-1.png', 'fake-image');
+
+            $this->actingAs($recepcion);
+            app(CurrentSite::class)->set($sedes['central']->id);
+
+            $cobro = $this->cobroEn($sedes['central']);
+
+            app(RegistrarPagoManual::class)->execute(
+                charge: $cobro,
+                amount: Money::ofDecimal('100.00'),
+                method: PaymentMethod::Transfer,
+                reference: 'TRF-IMG-1',
+                receiptPath: 'comprobantes/TRF-IMG-1.png',
+            );
+
+            $payment = $cobro->payments()->where('status', PaymentStatus::PendingVerification->value)->firstOrFail();
+
+            $this->actingAs($adminSede);
+
+            $component = Livewire::test(ViewCharge::class, ['record' => $cobro->getRouteKey()])
+                ->mountAction('verificarPago');
+
+            $schemaName = $component->instance()->getMountedActionSchemaName();
+            $this->assertNotNull($schemaName);
+
+            /** @var Schema $schema */
+            $schema = $component->instance()->{$schemaName};
+            $placeholder = $schema->getFlatComponents(withHidden: true)['receipt_preview'] ?? null;
+
+            $this->assertInstanceOf(Placeholder::class, $placeholder);
+
+            $html = (string) $placeholder->getContent();
+
+            $this->assertStringContainsString('<img', $html, 'Una imagen se muestra embebida.');
+            $this->assertStringContainsString(route('sigcm.cobros.receipt', ['payment' => $payment->getKey()]), $html);
         });
     }
 

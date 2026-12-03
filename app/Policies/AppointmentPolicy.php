@@ -34,7 +34,9 @@ class AppointmentPolicy
     public function view(AuthUser $authUser, Appointment $appointment): bool
     {
         return $authUser->can('View:Appointment')
-            && $this->belongsToUserSite($authUser, $appointment);
+            && $this->belongsToUserSite($authUser, $appointment)
+            // Un médico no abre por URL la cita de otro médico (P1-D).
+            && self::canActOnAppointment($authUser, $appointment);
     }
 
     public function create(AuthUser $authUser): bool

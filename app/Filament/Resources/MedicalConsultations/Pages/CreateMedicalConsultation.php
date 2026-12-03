@@ -24,6 +24,31 @@ class CreateMedicalConsultation extends CreateRecord
 {
     protected static string $resource = MedicalConsultationResource::class;
 
+    /**
+     * Una cita de otro médico no se abre ni se precarga: el formulario llegaba
+     * con «CITA-#21 · paciente» de otra agenda y solo fallaba al guardar.
+     */
+    public function mount(): void
+    {
+        parent::mount();
+
+        $appointmentId = request()->integer('appointment_id') ?: null;
+
+        if ($appointmentId === null) {
+            return;
+        }
+
+        $appointment = Appointment::query()->find($appointmentId);
+
+        if (! $appointment instanceof Appointment) {
+            abort(404);
+        }
+
+        if (! (Auth::user()?->can('update', $appointment) ?? false)) {
+            abort(403);
+        }
+    }
+
     protected function getCreateFormAction(): Action
     {
         return parent::getCreateFormAction()

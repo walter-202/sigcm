@@ -6,8 +6,10 @@ use App\Enums\AppointmentStatus;
 use App\Enums\NavigationGroup;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
+use App\Models\User;
 use App\Policies\AppointmentPolicy;
 use App\Services\SigcmDatabaseService;
+use App\Support\Appointments\AppointmentScope;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -94,11 +96,22 @@ class AgendaMedicaPage extends Page
      */
     protected function getViewData(): array
     {
+        $limitedToOwnAgenda = AppointmentScope::limitedToOwnDoctor(Auth::user() ?? new User);
+        $ownDoctorId = AppointmentPolicy::doctorIdFor(Auth::user() ?? new User);
+
+        $doctors = app(SigcmDatabaseService::class)->getDoctorOptions();
+
+        // Un médico no ve la lista de sus colegas en la agenda: solo su nombre.
+        if ($limitedToOwnAgenda && $ownDoctorId !== null) {
+            $doctors = array_intersect_key($doctors, [(string) $ownDoctorId => true]);
+        }
+
         return [
-            'doctors' => app(SigcmDatabaseService::class)->getDoctorOptions(),
+            'doctors' => $doctors,
             'statuses' => collect(AppointmentStatus::cases())
                 ->mapWithKeys(fn (AppointmentStatus $status): array => [$status->value => $status->getLabel()])
                 ->all(),
+            'limitedToOwnAgenda' => $limitedToOwnAgenda,
         ];
     }
 }

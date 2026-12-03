@@ -25,6 +25,33 @@ class EditRole extends ShieldEditRole
     protected static string $resource = RoleResource::class;
 
     /**
+     * Título y migas con el nombre en español («Editar Administrador de sede»),
+     * no con el identificador técnico `admin_sede`.
+     */
+    public function getTitle(): string
+    {
+        return __('roles.edit_title', ['label' => RoleResource::roleLabel($this->roleName())]);
+    }
+
+    public function getBreadcrumb(): string
+    {
+        return RoleResource::roleLabel($this->roleName());
+    }
+
+    /**
+     * El guard siempre es `web`: se oculta el campo del formulario de Shield.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        $data['guard_name'] = 'web';
+
+        return $data;
+    }
+
+    /**
      * @return array<int, Action>
      */
     protected function getHeaderActions(): array
@@ -61,6 +88,16 @@ class EditRole extends ShieldEditRole
                 }),
             ...parent::getHeaderActions(),
         ];
+    }
+
+    /**
+     * Role name of the record being edited/seen.
+     */
+    private function roleName(): string
+    {
+        $name = $this->getRecord()->getAttribute('name');
+
+        return is_string($name) ? $name : '';
     }
 
     /**

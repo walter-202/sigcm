@@ -20,6 +20,7 @@ use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
 use App\Models\Scopes\SiteScope;
+use App\Support\Appointments\AppointmentScope;
 use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -73,12 +74,17 @@ class AppointmentResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with([
-            'patient',
-            'doctor',
-            'medicalConsultation',
-            'createdByUser',
-        ]);
+        // Un médico ve solo sus citas (decisión P1-D): ni listado ni búsqueda
+        // global le muestran la agenda de otro.
+        return AppointmentScope::apply(
+            parent::getEloquentQuery()
+                ->with([
+                    'patient',
+                    'doctor',
+                    'medicalConsultation',
+                    'createdByUser',
+                ]),
+        );
     }
 
     /**
