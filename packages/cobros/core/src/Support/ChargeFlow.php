@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Walter\Cobros\Support;
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 use Walter\Cobros\CobrosServiceProvider;
@@ -24,8 +25,10 @@ use Walter\Cobros\Events\LatePaymentReceived;
 use Walter\Cobros\Events\PaymentCompleted;
 use Walter\Cobros\Events\PaymentNeedsReview;
 use Walter\Cobros\Events\PaymentRejected;
+use Walter\Cobros\Events\ReopenedAfterLocalReject;
 use Walter\Cobros\Exceptions\AmbiguousOutcome;
 use Walter\Cobros\Exceptions\AuthFailed;
+use Walter\Cobros\Exceptions\CancelNotConfirmed;
 use Walter\Cobros\Exceptions\CobrosException;
 use Walter\Cobros\Exceptions\OutsideBusinessHours;
 use Walter\Cobros\Exceptions\Rejected;
@@ -230,6 +233,10 @@ final class ChargeFlow
 
     /**
      * Anula el QR en el banco si el driver puede; un rechazo no rompe el pago.
+     *
+     * Tolerante a propósito: se usa en `poll()` por vencimiento del TTL, donde
+     * **no** se crea otro QR después, así que un fallo de anulación solo se
+     * registra. `regenerate()` usa {@see cancelStrict()} en su lugar.
      */
     public function cancelIfPossible(Payment $payment, ?GatewayContext $context = null): void
     {
@@ -248,6 +255,8 @@ final class ChargeFlow
 
         $context ??= $this->credentials->contextFor($driver, $payment->getAttribute($this->tenantColumn()));
 
+        $this->throttle->hit($driver, $payment->getAttribute($this->tenantColumn()));
+
         try {
             $gateway->cancelQr($externalId, $context);
         } catch (CobrosException $exception) {
@@ -256,31 +265,92 @@ final class ChargeFlow
     }
 
     /**
-     * Regenar el QR de un cobro abierto: anula el viejo y crea otro.
+     * Anula el QR y **exige** confirmación del banco.
      *
-     * Si el QR viejo resultó pagado, se aplica ese pago en vez de crear uno
-     * nuevo (corrección B2 de QA).
+     * Si el driver soporta anulación y falla, lanza {@see CancelNotConfirmed}:
+     * el llamador no debe crear otro QR mientras el viejo siga vivo (doble
+     * cobro). Si el driver no implementa `CancelsQrCharges`, no hay nada que
+     * anular y se considera confirmado.
+     *
+     * @throws CancelNotConfirmed
+     */
+    public function cancelStrict(Payment $payment, ?GatewayContext $context = null): void
+    {
+        $driver = (string) $payment->driver;
+        $externalId = $payment->external_id;
+
+        if ($externalId === null) {
+            return;
+        }
+
+        $gateway = Cobros::driver($driver);
+
+        if (! $gateway instanceof CancelsQrCharges) {
+            return;
+        }
+
+        $context ??= $this->credentials->contextFor($driver, $payment->getAttribute($this->tenantColumn()));
+
+        $this->throttle->hit($driver, $payment->getAttribute($this->tenantColumn()));
+
+        try {
+            $gateway->cancelQr($externalId, $context);
+        } catch (CobrosException $exception) {
+            $this->recordAttempt($payment, $driver, 'cancel_qr', 'error', $exception);
+
+            // Se deja constancia en el pago para que la UI y la caja sepan por
+            // qué no se regeneró.
+            $payment->forceFill([
+                'review_reason' => __('cobros::messages.review.cancel_not_confirmed'),
+            ])->save();
+
+            throw CancelNotConfirmed::forPayment($externalId, $exception->getMessage());
+        }
+    }
+
+    /**
+     * Regenerar el QR de un cobro abierto: anula el viejo y crea otro.
+     *
+     * La anulación es **estricta**: si el banco no la confirma (500, timeout,
+     * falta el `9`), se lanza {@see CancelNotConfirmed} y **no** se crea un QR
+     * nuevo, porque el viejo podría seguir cobrable (doble cobro).
+     *
+     * Si la anulación se confirma y la reconsulta dice que el viejo se pagó, se
+     * aplica ese pago en vez de crear otro (corrección B2 de QA).
+     *
+     * @throws CancelNotConfirmed
      */
     public function regenerate(Charge $charge, Payment $oldPayment, ?int $ttlSeconds = null): Payment
     {
         $driver = (string) $oldPayment->driver;
         $context = $this->credentials->contextFor($driver, $oldPayment->getAttribute($this->tenantColumn()));
 
-        $this->cancelIfPossible($oldPayment, $context);
-
-        // Tras anular, se reconsulta: el banco pudo cobrarlo justo antes.
         $externalId = $oldPayment->external_id;
 
-        if ($externalId !== null) {
-            $gateway = Cobros::driver($driver);
+        if ($externalId === null) {
+            // Nunca se creó un QR en el banco: se puede generar otro sin riesgo.
+            $oldPayment->forceFill([
+                'status' => PaymentStatus::Cancelled,
+                'rejected_at' => now(),
+            ])->save();
 
-            if ($gateway instanceof QueriesChargeStatus) {
-                $result = $gateway->queryChargeStatus($externalId, $context);
-                $this->settle($oldPayment->refresh(), $result);
+            return $this->startQr($charge, $driver, $ttlSeconds);
+        }
 
-                if ($oldPayment->refresh()->isCompleted()) {
-                    return $oldPayment->refresh();
-                }
+        // Si no se confirma la anulación, se sale antes de tocar nada.
+        $this->cancelStrict($oldPayment, $context);
+
+        // Tras anular, se reconsulta: el banco pudo cobrarlo justo antes.
+        $gateway = Cobros::driver($driver);
+
+        if ($gateway instanceof QueriesChargeStatus) {
+            $this->throttle->hit($driver, $oldPayment->getAttribute($this->tenantColumn()));
+
+            $result = $gateway->queryChargeStatus($externalId, $context);
+            $this->settle($oldPayment->refresh(), $result);
+
+            if ($oldPayment->refresh()->isCompleted()) {
+                return $oldPayment->refresh();
             }
         }
 
@@ -297,6 +367,11 @@ final class ChargeFlow
         if ($payment->isCompleted()) {
             return;
         }
+
+        // B2 (decisión tomada): un pago que rechazamos localmente y el banco
+        // luego reporta pagado con el mismo monto se aplica igual, como en
+        // clinic CLN-01. Queda trazado en el propio pago.
+        $wasLocallyRejected = $payment->status === PaymentStatus::Rejected;
 
         $paidAmount = $result->paidAmount ?? $payment->amount;
         $isLate = $charge->isPaid();
@@ -324,12 +399,37 @@ final class ChargeFlow
             return;
         }
 
+        $metadata = (array) $payment->metadata;
+
+        if ($wasLocallyRejected) {
+            $metadata['reopened_after_local_reject'] = [
+                'at' => now()->toIso8601String(),
+                'previous_reason' => $payment->review_reason,
+                'bank_status' => $result->status->rawCode,
+            ];
+        }
+
         $payment->forceFill([
             'status' => PaymentStatus::Completed,
             'received_cents' => $paidAmount->cents,
             'completed_at' => $result->paidAt ?? now(),
             'receipt_number' => $result->receiptNumber,
+            'metadata' => $metadata === [] ? null : $metadata,
+            'review_reason' => $wasLocallyRejected
+                ? trim((string) $payment->review_reason.' | reopened_after_local_reject')
+                : $payment->review_reason,
         ])->save();
+
+        if ($wasLocallyRejected) {
+            Log::channel((string) config('cobros.log_channel') ?: config('logging.default'))
+                ->info('cobros.reopened_after_local_reject', [
+                    'payment' => $payment->public_id,
+                    'external_id' => $payment->external_id,
+                    'driver' => $payment->driver,
+                ]);
+
+            ReopenedAfterLocalReject::dispatch($payment);
+        }
 
         $charge->applyPaidAmount($paidAmount);
         PaymentCompleted::dispatch($charge, $payment);

@@ -198,17 +198,17 @@ class Charge extends Model
     {
         $paid = ($this->paid_amount ?? Money::zero($this->amount->currency))->add($amount);
 
-        // Se escribe directo sobre la columna: `paid_amount` es un accessor de
-        // solo lectura y Eloquent intentaría persistirlo como columna propia.
-        $this->setRawAttributes(array_merge($this->getAttributes(), [
+        // `paid_amount` es un accessor de solo lectura: hay que escribir en la
+        // columna `*_cents`. Se usa `forceFill` (no `setRawAttributes`, que
+        // reemplaza los originales y hacía que el `save()` no detectara cambios,
+        // de modo que un pago parcial no se persistía).
+        $this->forceFill([
             'paid_amount_cents' => $paid->cents,
-            'status' => ($paid->greaterThan($this->amount) || $paid->equals($this->amount)
+            'status' => $paid->greaterThan($this->amount) || $paid->equals($this->amount)
                 ? ChargeState::Paid
-                : $this->status)->value,
-            'paid_at' => ($this->paid_at ?? now())->format('Y-m-d H:i:sP'),
-        ]));
-
-        $this->save();
+                : $this->status,
+            'paid_at' => $this->paid_at ?? now(),
+        ])->save();
 
         if ($this->status === ChargeState::Paid) {
             ChargePaid::dispatch($this);

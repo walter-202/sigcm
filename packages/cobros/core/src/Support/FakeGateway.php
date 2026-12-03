@@ -46,6 +46,12 @@ final class FakeGateway implements CancelsQrCharges, CreatesQrCharges, Gateway, 
     /** Escenario: el banco rechaza la anulación. */
     public const string SCENARIO_REJECT_CANCEL = 'reject_cancel';
 
+    /** Escenario: la anulación no recibe respuesta (timeout). */
+    public const string SCENARIO_TIMEOUT_CANCEL = 'timeout_cancel';
+
+    /** Escenario: consultas pendientes y anulación rechazada. */
+    public const string SCENARIO_PENDING_FAIL_CANCEL = 'pending_fail_cancel';
+
     /** @var list<array{request: QrRequest, context: GatewayContext}> */
     private array $created = [];
 
@@ -73,6 +79,16 @@ final class FakeGateway implements CancelsQrCharges, CreatesQrCharges, Gateway, 
         return $this;
     }
 
+    /**
+     * Mantiene el pago pendiente pero hace fallar la anulación.
+     */
+    public function willFailCancelWhilePending(): self
+    {
+        $this->scenario = self::SCENARIO_PENDING_FAIL_CANCEL;
+
+        return $this;
+    }
+
     public function willTimeoutOnCreate(): self
     {
         $this->scenario = self::SCENARIO_TIMEOUT_ON_CREATE;
@@ -90,6 +106,16 @@ final class FakeGateway implements CancelsQrCharges, CreatesQrCharges, Gateway, 
     public function willRejectCancel(): self
     {
         $this->scenario = self::SCENARIO_REJECT_CANCEL;
+
+        return $this;
+    }
+
+    /**
+     * Simula que la anulación se queda sin respuesta (timeout de red).
+     */
+    public function willTimeoutOnCancel(): self
+    {
+        $this->scenario = self::SCENARIO_TIMEOUT_CANCEL;
 
         return $this;
     }
@@ -160,6 +186,7 @@ final class FakeGateway implements CancelsQrCharges, CreatesQrCharges, Gateway, 
 
         $paid = match ($this->scenario) {
             self::SCENARIO_PAY_AFTER => $this->polls[$externalId] > $this->payAfterPolls,
+            self::SCENARIO_PENDING_FAIL_CANCEL => false,
             default => true,
         };
 
@@ -196,8 +223,12 @@ final class FakeGateway implements CancelsQrCharges, CreatesQrCharges, Gateway, 
 
     public function cancelQr(string $externalId, GatewayContext $context): void
     {
-        if ($this->scenario === self::SCENARIO_REJECT_CANCEL) {
+        if (in_array($this->scenario, [self::SCENARIO_REJECT_CANCEL, self::SCENARIO_PENDING_FAIL_CANCEL], true)) {
             throw Rejected::withReason('El banco falso no permite anular este QR', 'FAKE_CANNOT_CANCEL');
+        }
+
+        if ($this->scenario === self::SCENARIO_TIMEOUT_CANCEL) {
+            throw Unreachable::forDriver('fake', 'timeout simulado al anular el QR');
         }
 
         $this->cancelled[] = ['externalId' => $externalId, 'context' => $context];
