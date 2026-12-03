@@ -1,0 +1,12 @@
+# Análisis estático del driver Baneco.
+#
+# Nivel 6 sobre `src` (el mismo criterio que el núcleo): el paquete queda fuera
+# del `phpstan.neon` de la app, que solo analiza `app/`.
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 6
+    paths:
+        - src
+    treatPhpDocTypesAsCertain: false

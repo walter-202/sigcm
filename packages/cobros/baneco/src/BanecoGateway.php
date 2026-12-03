@@ -23,33 +23,41 @@ use Walter\Cobros\Data\GatewayContext;
 use Walter\Cobros\Data\QrRequest;
 use Walter\Cobros\Data\QrResult;
 use Walter\Cobros\Data\WebhookVerification;
+use Walter\Cobros\Enums\ChargeStatus;
 use Walter\Cobros\Enums\GatewayCapability;
 use Walter\Cobros\Exceptions\AmbiguousOutcome;
 use Walter\Cobros\Exceptions\Rejected;
 
 /**
- * Driver de Banco Económico (Baneco) para QR Simple.
+ * Driver de Banco Económico (Baneco) para QR Simple, API Market v1.3.0.
  *
  * Reglas que incorpora de entrada, tomadas de las correcciones de clinic
  * (CLN-01), sin copiar su implementación:
  *
  * 1. El vencimiento local **nunca** rechaza por sí solo: `cancelQr` solo anula
- *    y el núcleo reconsulta; solo un estado `9` confirmado cierra el cobro.
+ *    y el núcleo reconsulta; solo un `statusQrCode` 9 confirmado cierra el cobro.
  * 2. Regenerar exige anular **y esperar** la confirmación: si el banco no
  *    confirma la anulación, se lanza `Rejected` y el núcleo no genera otro QR.
- * 3. Si el banco dice pagado, se aplica: el driver devuelve `Paid` aunque el
- *    cobro se hubiera rechazado localmente (el núcleo lo manda a revisión).
+ * 3. Si el banco dice pagado, se aplica: el driver devuelve `Paid` con el monto
+ *    y la fecha informados por el banco, aunque el cobro se hubiera rechazado
+ *    localmente (el núcleo lo manda a revisión).
  * 4. Ninguna llamada HTTP ocurre dentro de una transacción con bloqueo: el
  *    driver solo habla con el banco y no abre transacciones.
  * 5. Un aviso sin firma solo dispara una consulta de estado, nunca confirma.
- * 6. Monto distinto o pago tardío los decide el núcleo con el monto que este
- *    driver devuelve tal cual lo informó el banco.
+ *
+ * El texto que devuelve el banco nunca sale al usuario: `RemoteStatus.message`
+ * y las excepciones usan textos propios de `BanecoMessages`.
  */
 final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway, HandlesWebhooks, QueriesChargeStatus
 {
     public const string NAME = 'baneco';
 
     public const string SIGNATURE_HEADER = 'X-Baneco-Signature';
+
+    /**
+     * Moneda por omisión del QR Simple.
+     */
+    public const string DEFAULT_CURRENCY = 'BOB';
 
     public function __construct(private readonly BanecoClient $client) {}
 
@@ -106,7 +114,7 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
                 'label' => 'Llave AES del comercio',
                 'required' => true,
                 'secret' => true,
-                'hint' => 'Hexadecimal de 64 caracteres.',
+                'hint' => '32 caracteres tal como los entrega el banco.',
             ],
             'account_credit' => [
                 'label' => 'Cuenta de abono',
@@ -123,7 +131,13 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
                 'label' => 'URL base de Baneco',
                 'required' => true,
                 'secret' => false,
-                'hint' => 'https://… (DESA no se admite en producción)',
+                'hint' => 'https://apimkt.baneco.com.bo/ApiGateway (DESA no se admite en producción)',
+            ],
+            'webhook_secret' => [
+                'label' => 'Secreto de firma de avisos',
+                'required' => false,
+                'secret' => true,
+                'hint' => 'Opcional: si se define, se valida la firma HMAC del aviso.',
             ],
         ];
     }
@@ -131,48 +145,53 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
     /**
      * Crea el QR en el banco.
      *
-     * El monto va como texto decimal y se cifra con la llave del comercio; el
-     * banco devuelve el identificador y la imagen del QR.
+     * Cuerpo real de `generateQR`: `transactionId` estable por intento,
+     * `accountCredit` **cifrado**, `amount` numérico (desde centavos, sin
+     * float), `dueDate` como fecha y `singleUse`/`modifyAmount` fijos.
      */
     public function createQr(QrRequest $request, GatewayContext $context): QrResult
     {
         $payload = [
-            'accountCredit' => (string) ($context->credentials['account_credit'] ?? ''),
-            'branchCode' => (string) ($context->credentials['branch_code'] ?? ''),
-            'amount' => BanecoAmount::toBankString($request->amount),
-            'currency' => $request->amount->currency,
-            'gloss' => $request->gloss ?? $request->description,
-            'reference' => $request->reference,
-            'idempotencyKey' => $request->idempotencyKey,
-            'expiresAt' => Carbon::instance(
-                Carbon::parse($request->expiresAt)
-            )->toIso8601String(),
-            'callbackUrl' => (string) ($context->options['callback_url'] ?? ''),
+            'transactionId' => $this->transactionId($request),
+            'accountCredit' => $this->client->encrypt(
+                (string) ($context->credentials['account_credit'] ?? ''),
+                $context,
+            ),
+            'currency' => $request->amount->currency ?: self::DEFAULT_CURRENCY,
+            'amount' => BanecoAmount::toBankNumber($request->amount),
+            'description' => $request->gloss ?? $request->description,
+            'dueDate' => Carbon::instance(Carbon::parse($request->expiresAt))->format('Y-m-d'),
+            'singleUse' => true,
+            'modifyAmount' => false,
         ];
+
+        $branchCode = (string) ($context->credentials['branch_code'] ?? '');
+
+        if ($branchCode !== '') {
+            $payload['branchCode'] = $branchCode;
+        }
 
         try {
             $body = $this->client->createQr($payload, $context);
         } catch (BanecoRejected $exception) {
-            // Mensaje propio: el crudo del banco nunca llega al usuario.
             throw Rejected::withReason(BanecoMessages::forCode($exception->bankCode), $exception->bankCode);
         }
 
-        $externalId = $this->stringOrNull($body, ['qrId', 'transactionId', 'data.qrId', 'data.transactionId']);
+        $qrId = $this->stringOrNull($body, 'qrId');
 
-        if ($externalId === null) {
-            throw new AmbiguousOutcome('Baneco no devolvió el identificador del QR.');
+        if ($qrId === null) {
+            throw new AmbiguousOutcome('Baneco no devolvió el identificador del QR (qrId).');
         }
 
-        $qrPayload = $this->stringOrNull($body, ['qr', 'qrPayload', 'qrString', 'data.qr'])
-            ?? $externalId;
+        // `qrImage` es la imagen del QR en base64, según el PDF.
+        $qrImage = $this->stringOrNull($body, 'qrImage');
 
         return new QrResult(
-            externalId: $externalId,
-            qrPayload: $qrPayload,
-            qrImageUrl: $this->stringOrNull($body, ['qrImageUrl', 'qrImage', 'data.qrImage']),
-            bankExpiresAt: $this->parseDate($this->stringOrNull($body, ['expiresAt', 'data.expiresAt']))
-                ?? Carbon::instance(Carbon::parse($request->expiresAt)),
-            status: BanecoStatus::map($this->stringOrNull($body, ['status', 'responseCode', 'data.status'])),
+            externalId: $qrId,
+            qrPayload: $qrImage ?? '',
+            qrImageUrl: null,
+            bankExpiresAt: Carbon::instance(Carbon::parse($request->expiresAt)),
+            status: BanecoStatus::map(BanecoStatus::PENDING),
         );
     }
 
@@ -180,42 +199,43 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
     {
         $body = $this->client->status($externalId, $context);
 
-        $status = BanecoStatus::map(
-            $this->stringOrNull($body, ['status', 'responseCode', 'data.status']),
-            $this->stringOrNull($body, ['message', 'responseMessage']),
-        );
+        // El estado sale solo de statusQrCode/statusQRCode.
+        $status = BanecoStatus::fromResponse($body);
+
+        // El detalle del pago viene en `payment[0]` cuando existe.
+        /** @var array<string, mixed> $payment */
+        $payment = is_array($body['payment'][0] ?? null) ? $body['payment'][0] : [];
 
         return new ChargeStatusResult(
             status: $status,
-            paidAmount: BanecoAmount::fromBankString(
-                $this->scalarOrNull($body, ['amount', 'paidAmount', 'data.amount', 'data.paidAmount'])
-            ),
-            paidAt: $this->parseDate($this->stringOrNull($body, ['paidAt', 'paymentDate', 'data.paidAt'])),
-            bankReference: $this->stringOrNull($body, ['bankReference', 'transactionId', 'data.transactionId']),
-            receiptNumber: $this->stringOrNull($body, ['receiptNumber', 'voucherNumber', 'data.receiptNumber']),
+            paidAmount: BanecoAmount::fromBankString($payment['amount'] ?? null),
+            paidAt: $this->parsePaymentMoment($payment),
+            bankReference: $this->stringOrNull($payment, 'transactionId'),
+            receiptNumber: null,
         );
     }
 
     /**
      * Anula el QR y **espera** la confirmación del banco.
      *
-     * Una respuesta sin estado `9` no cuenta como anulación: se lanza `Rejected`
-     * para que el núcleo no genere otro QR sobre uno que quizá sigue vivo.
+     * `cancelQR` responde `responseCode: 0` cuando la anulación se registró; la
+     * confirmación definitiva es el `statusQrCode` 9. Si el banco no confirma,
+     * se lanza `Rejected` para que el núcleo no genere otro QR sobre uno vivo.
      */
     public function cancelQr(string $externalId, GatewayContext $context): void
     {
         try {
-            $body = $this->client->cancel($externalId, $context);
+            $this->client->cancel($externalId, $context);
         } catch (BanecoRejected $exception) {
             throw Rejected::withReason(BanecoMessages::forCode($exception->bankCode), $exception->bankCode);
         }
 
-        $code = $this->stringOrNull($body, ['status', 'responseCode', 'data.status']);
+        $confirmation = BanecoStatus::fromResponse($this->client->status($externalId, $context));
 
-        if (! BanecoStatus::isCancelled($code)) {
+        if ($confirmation->status !== ChargeStatus::Cancelled) {
             throw Rejected::withReason(
                 BanecoMessages::text('errors.cancel_not_confirmed'),
-                $code ?? 'SIN_ESTADO',
+                $confirmation->rawCode,
             );
         }
     }
@@ -230,9 +250,6 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
         $candidates = [
             $payload['qrId'] ?? null,
             $payload['transactionId'] ?? null,
-            data_get($payload, 'data.qrId'),
-            data_get($payload, 'data.transactionId'),
-            $payload['external_id'] ?? null,
         ];
 
         foreach ($candidates as $candidate) {
@@ -250,9 +267,6 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
      * - Con firma válida: se acepta, pero el núcleo igual consulta el estado.
      * - Sin firma: solo se usa como señal para consultar (`UnsignedNeedsPoll`).
      * - Firma presente pero incorrecta: se descarta.
-     *
-     * Baneco no firma los avisos en QR Simple, así que el caso normal es
-     * `UnsignedNeedsPoll`; cuando el banco habilite firma, se valida aquí.
      */
     public function verify(Request $request, GatewayContext $context): WebhookVerification
     {
@@ -269,7 +283,6 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
         $secret = (string) ($context->credentials['webhook_secret'] ?? '');
 
         if ($secret === '') {
-            // Hay firma pero no hay secreto configurado: no se puede validar.
             return WebhookVerification::unsignedNeedsPoll(
                 $externalId,
                 BanecoMessages::text('webhook.secret_missing'),
@@ -288,16 +301,25 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
     }
 
     /**
-     * Primer valor de texto no vacío presente en la respuesta.
+     * Identificador estable por intento (B6): no se regenera en reintentos.
+     */
+    private function transactionId(QrRequest $request): string
+    {
+        return $request->idempotencyKey !== ''
+            ? $request->idempotencyKey
+            : $request->reference;
+    }
+
+    /**
+     * Primer valor de texto no vacío del cuerpo para una clave.
      *
      * @param  array<string, mixed>  $body
-     * @param  list<string>  $paths
      */
-    private function stringOrNull(array $body, array $paths): ?string
+    private function stringOrNull(array $body, string $key): ?string
     {
-        $value = $this->scalarOrNull($body, $paths);
+        $value = $body[$key] ?? null;
 
-        if ($value === null) {
+        if (! is_string($value) && ! is_int($value)) {
             return null;
         }
 
@@ -307,30 +329,23 @@ final class BanecoGateway implements CancelsQrCharges, CreatesQrCharges, Gateway
     }
 
     /**
-     * @param  array<string, mixed>  $body
-     * @param  list<string>  $paths
+     * Fecha y hora del pago a partir de los campos `date`/`time` del banco.
+     *
+     * @param  array<string, mixed>  $payment
      */
-    private function scalarOrNull(array $body, array $paths): string|int|float|null
+    private function parsePaymentMoment(array $payment): ?Carbon
     {
-        foreach ($paths as $path) {
-            $value = data_get($body, $path);
+        $date = $this->stringOrNull($payment, 'date');
+        $time = $this->stringOrNull($payment, 'time');
 
-            if (is_string($value) || is_int($value) || is_float($value)) {
-                return $value;
-            }
-        }
-
-        return null;
-    }
-
-    private function parseDate(?string $value): ?Carbon
-    {
-        if ($value === null) {
+        if ($date === null) {
             return null;
         }
 
         try {
-            return Carbon::parse($value);
+            return $time === null
+                ? Carbon::parse($date)
+                : Carbon::parse($date.' '.$time);
         } catch (\Throwable) {
             return null;
         }

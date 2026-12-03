@@ -7,18 +7,17 @@ namespace Walter\Cobros\Baneco\Exceptions;
 use Walter\Cobros\Exceptions\CobrosException;
 
 /**
- * El banco respondió con un error de negocio propio de QR Simple.
+ * El banco respondió con un error de negocio.
  *
- * Conserva el código del banco para el log. El mensaje crudo del banco no se
- * propaga al usuario: `BanecoMessages` lo traduce a un texto propio.
+ * Solo conserva el código: el mensaje del banco no se guarda ni se propaga,
+ * porque acababa en `review_reason` y en eventos visibles al usuario (B8). El
+ * diagnóstico vive en el log del cliente, con el código y un hash del mensaje.
  */
 final class BanecoRejected extends CobrosException
 {
-    public function __construct(
-        public readonly string $bankCode,
-        private readonly string $bankMessage = '',
-    ) {
-        parent::__construct("Baneco rechazó la operación ({$bankCode}).");
+    public function __construct(public readonly string $bankCode)
+    {
+        parent::__construct('Baneco rechazó la operación ('.$bankCode.').');
     }
 
     /**
@@ -29,13 +28,5 @@ final class BanecoRejected extends CobrosException
     public function context(): array
     {
         return ['bank_code' => $this->bankCode];
-    }
-
-    /**
-     * Mensaje del banco, solo para diagnóstico interno.
-     */
-    public function bankMessage(): string
-    {
-        return $this->bankMessage;
     }
 }

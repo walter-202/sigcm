@@ -7,7 +7,9 @@ namespace Walter\Cobros\Baneco\Tests\Feature;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Walter\Cobros\Baneco\BanecoGateway;
+use Walter\Cobros\Baneco\Support\BanecoCrypto;
 use Walter\Cobros\Baneco\Tests\TestCase;
 use Walter\Cobros\Contracts\CancelsQrCharges;
 use Walter\Cobros\Contracts\CreatesQrCharges;
@@ -21,16 +23,14 @@ use Walter\Cobros\Money;
 use Walter\Cobros\Support\GatewayContractTests;
 
 /**
- * Reglas de negocio del driver, con el banco falso por HTTP.
- *
- * Cubre las correcciones de clinic (CLN-01) que no pueden depender del núcleo:
- * qué hace el driver con cada código del banco y con cada aviso.
+ * Reglas de negocio del driver con el banco falso por HTTP, usando las formas
+ * reales de la API Market v1.3.0.
  */
 final class BanecoGatewayTest extends TestCase
 {
     use GatewayContractTests;
 
-    private const string AES_KEY = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
+    private const string AES_KEY = '40A318B299F245C2B697176723088629';
 
     protected function gateway(): BanecoGateway
     {
@@ -42,8 +42,11 @@ final class BanecoGatewayTest extends TestCase
         return $this->contextFor();
     }
 
+    /**
+     * @param  array<string, mixed>  $extra
+     */
     private function contextFor(
-        string $baseUrl = 'https://qrsimple.baneco.com.bo',
+        string $baseUrl = 'https://apimkt.baneco.com.bo/ApiGateway',
         bool $production = false,
         array $extra = [],
     ): GatewayContext {
@@ -62,16 +65,25 @@ final class BanecoGatewayTest extends TestCase
         );
     }
 
-    private function fakeBanco(array $statusByCall): void
+    /**
+     * @param  list<array<string, mixed>>  $statusResponses
+     */
+    private function fakeBanco(array $statusResponses = []): void
     {
         $calls = 0;
 
-        Http::fake(function (Request $request) use (&$calls, $statusByCall) {
-            if (str_contains($request->url(), 'login')) {
-                return Http::response(['token' => 'TOKEN', 'responseCode' => '0']);
+        Http::fake(function (Request $request) use (&$calls, $statusResponses) {
+            $url = $request->url();
+
+            if (str_contains($url, 'authenticate')) {
+                return Http::response(['responseCode' => 0, 'token' => 'TOKEN']);
             }
 
-            $response = $statusByCall[$calls] ?? end($statusByCall);
+            if (str_contains($url, 'cancelQR')) {
+                return Http::response(['responseCode' => 0]);
+            }
+
+            $response = $statusResponses[$calls] ?? ['responseCode' => 0, 'statusQrCode' => 0];
             $calls++;
 
             return Http::response($response);
@@ -92,53 +104,139 @@ final class BanecoGatewayTest extends TestCase
         $this->assertInstanceOf(CancelsQrCharges::class, $this->gateway());
     }
 
-    public function test_genera_un_qr_con_el_monto_sin_float_y_el_branch_code_de_la_sede(): void
+    public function test_el_esquema_incluye_el_secreto_de_avisos_y_la_llave_de_32_caracteres(): void
+    {
+        $schema = $this->gateway()->credentialSchema();
+
+        $this->assertArrayHasKey('webhook_secret', $schema);
+        $this->assertFalse($schema['webhook_secret']['required']);
+        $this->assertTrue($schema['webhook_secret']['secret']);
+
+        $this->assertArrayHasKey('aes_key', $schema);
+        $this->assertStringContainsString('32 caracteres', (string) $schema['aes_key']['hint']);
+    }
+
+    public function test_genera_un_qr_con_el_cuerpo_real_del_banco(): void
     {
         $captured = null;
 
         Http::fake(function (Request $request) use (&$captured) {
-            if (str_contains($request->url(), 'login')) {
-                return Http::response(['token' => 'TOKEN']);
+            if (str_contains($request->url(), 'authenticate')) {
+                return Http::response(['responseCode' => 0, 'token' => 'TOKEN']);
             }
 
             $captured = $request->data();
 
             return Http::response([
-                'responseCode' => '0',
+                'responseCode' => 0,
                 'qrId' => 'QR-123',
-                'qr' => '00020101021243650016COM.BANECO...',
-                'qrImageUrl' => 'https://baneco.example/qr/QR-123.png',
-                'status' => '0',
+                'qrImage' => 'iVBORw0KGgoAAAANSUhEUg==',
             ]);
         });
 
         $result = $this->gateway()->createQr($this->sampleQrRequest(), $this->context());
 
         $this->assertSame('QR-123', $result->externalId);
-        $this->assertSame('00020101021243650016COM.BANECO...', $result->qrPayload);
+        $this->assertSame('iVBORw0KGgoAAAANSUhEUg==', $result->qrPayload);
         $this->assertSame(ChargeStatus::Pending, $result->status->status);
 
-        // El monto viaja como texto con punto, no como float.
         $this->assertIsArray($captured);
-        $this->assertSame('150.00', $captured['amount']);
+
+        // Campos reales del contrato.
+        $this->assertSame('01JTESTULID0000000000000000', $captured['transactionId']);
+        $this->assertSame('BOB', $captured['currency']);
+        $this->assertSame(150, $captured['amount']);
+        $this->assertTrue($captured['singleUse']);
+        $this->assertFalse($captured['modifyAmount']);
+        $this->assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', (string) $captured['dueDate']);
         $this->assertSame('001', $captured['branchCode']);
-        $this->assertSame('1234567890', $captured['accountCredit']);
-        $this->assertSame('TEST-1', $captured['reference']);
+
+        // `accountCredit` viaja cifrado, nunca en claro.
+        $this->assertNotSame('1234567890', $captured['accountCredit']);
+        $crypto = new BanecoCrypto(self::AES_KEY);
+        $this->assertSame('1234567890', $crypto->decrypt((string) $captured['accountCredit']));
+
+        // Ya no se envían claves inventadas.
+        $this->assertArrayNotHasKey('reference', $captured);
+        $this->assertArrayNotHasKey('idempotencyKey', $captured);
+        $this->assertArrayNotHasKey('callbackUrl', $captured);
     }
 
-    public function test_un_codigo_de_estado_desconocido_queda_en_unknown_para_revision(): void
+    public function test_el_transaction_id_no_cambia_entre_reintentos(): void
     {
-        $this->fakeBanco([['responseCode' => '0', 'status' => '7', 'message' => 'estado no documentado']]);
+        Http::fake([
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/generateQR' => Http::response(['responseCode' => 0, 'qrId' => 'QR-1', 'qrImage' => 'x']),
+        ]);
+
+        $request = $this->sampleQrRequest();
+        $this->gateway()->createQr($request, $this->context());
+        $this->gateway()->createQr($request, $this->context());
+
+        $ids = collect(Http::recorded())
+            ->filter(fn (array $pair): bool => str_contains($pair[0]->url(), 'generateQR'))
+            ->map(fn (array $pair): string => (string) $pair[0]->data()['transactionId'])
+            ->unique()
+            ->values();
+
+        $this->assertCount(1, $ids, 'El transactionId debe ser estable por intento.');
+    }
+
+    public function test_response_code_cero_con_status_qr_code_uno_es_pagado(): void
+    {
+        $this->fakeBanco([[
+            'responseCode' => 0,
+            'statusQrCode' => 1,
+            'payment' => [[
+                'amount' => 150.00,
+                'transactionId' => 'TX-9',
+                'date' => '2026-12-03',
+                'time' => '10:15:00',
+            ]],
+        ]]);
+
+        $result = $this->gateway()->queryChargeStatus('QR-1', $this->context());
+
+        $this->assertTrue($result->isPaid());
+        $this->assertSame(15000, $result->paidAmount?->cents);
+        $this->assertNotNull($result->paidAt);
+        $this->assertSame('TX-9', $result->bankReference);
+    }
+
+    public function test_un_codigo_de_estado_desconocido_queda_en_unknown_sin_texto_del_banco(): void
+    {
+        $this->fakeBanco([[
+            'responseCode' => 0,
+            'statusQrCode' => 7,
+            'message' => 'RAW BANK TEXT ORA-00001 interno',
+        ]]);
 
         $result = $this->gateway()->queryChargeStatus('QR-1', $this->context());
 
         $this->assertSame(ChargeStatus::Unknown, $result->status->status);
-        $this->assertSame('7', $result->status->rawCode);
+        $this->assertNull($result->status->message);
+    }
+
+    public function test_un_error_de_negocio_nunca_se_lee_como_pagado_ni_como_anulado(): void
+    {
+        // responseCode 9 en la anulación es un error, no un «anulado».
+        Http::fake([
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/cancelQR' => Http::response(['responseCode' => 9, 'message' => 'Error de negocio']),
+        ]);
+
+        try {
+            $this->gateway()->cancelQr('QR-1', $this->context());
+            $this->fail('Se esperaba un rechazo del banco.');
+        } catch (Rejected $exception) {
+            $this->assertStringNotContainsString('Error de negocio', $exception->getMessage());
+            $this->assertStringContainsString('rechazó', $exception->getMessage());
+        }
     }
 
     public function test_el_estado_9_del_banco_se_interpreta_como_anulado(): void
     {
-        $this->fakeBanco([['status' => '9']]);
+        $this->fakeBanco([['responseCode' => 0, 'statusQrCode' => 9]]);
 
         $result = $this->gateway()->queryChargeStatus('QR-1', $this->context());
 
@@ -147,10 +245,9 @@ final class BanecoGatewayTest extends TestCase
 
     public function test_el_vencimiento_local_no_anula_sin_confirmar_el_9(): void
     {
-        // El banco responde a la anulación con 0 (sigue pendiente) en vez de 9.
+        // cancelQR responde 0 (aceptado) pero el estado sigue pendiente.
         $this->fakeBanco([
-            ['status' => '0'],
-            ['responseCode' => '0', 'status' => '0'],
+            ['responseCode' => 0, 'statusQrCode' => 0],
         ]);
 
         try {
@@ -163,34 +260,25 @@ final class BanecoGatewayTest extends TestCase
 
     public function test_la_anulacion_confirmada_con_9_no_lanza(): void
     {
-        $this->fakeBanco([['responseCode' => '0', 'status' => '9']]);
+        $this->fakeBanco([['responseCode' => 0, 'statusQrCode' => 9]]);
 
         $this->gateway()->cancelQr('QR-1', $this->context());
 
         $this->assertTrue(true, 'La anulación con estado 9 debe completarse.');
     }
 
-    public function test_si_el_banco_dice_pagado_el_estado_es_paid_aunque_el_cobro_local_estuviera_rechazado(): void
-    {
-        // El driver no decide sobre el cobro local: informa lo que dice el banco.
-        $this->fakeBanco([['status' => '1', 'amount' => '150.00', 'paidAt' => '2026-12-03T10:15:00-04:00']]);
-
-        $result = $this->gateway()->queryChargeStatus('QR-1', $this->context());
-
-        $this->assertTrue($result->isPaid());
-        $this->assertSame(15000, $result->paidAmount?->cents);
-        $this->assertNotNull($result->paidAt);
-    }
-
     public function test_el_monto_pagado_distinto_se_informa_tal_cual_para_que_el_nucleo_lo_mande_a_revision(): void
     {
-        $this->fakeBanco([['status' => '1', 'amount' => '100.00']]);
+        $this->fakeBanco([[
+            'responseCode' => 0,
+            'statusQrCode' => 1,
+            'payment' => [['amount' => 100.00, 'date' => '2026-12-03', 'time' => '10:00:00']],
+        ]]);
 
         $result = $this->gateway()->queryChargeStatus('QR-1', $this->context());
 
         $this->assertTrue($result->isPaid());
         $this->assertSame(10000, $result->paidAmount?->cents);
-        // El driver no corrige el monto: el núcleo compara contra el esperado.
         $this->assertNotSame(Money::ofDecimal('150.00')->cents, $result->paidAmount?->cents);
     }
 
@@ -205,13 +293,12 @@ final class BanecoGatewayTest extends TestCase
 
         $this->assertSame(WebhookVerdict::UnsignedNeedsPoll, $verification->verdict);
         $this->assertSame('QR-9', $verification->externalId);
-        // Un aviso «pagado» no se traduce aquí en pago: el núcleo consulta.
         $this->assertNotNull($verification->reason);
     }
 
     public function test_un_aviso_con_firma_invalida_se_descarta(): void
     {
-        $request = HttpRequest::create('/cobros/webhooks/qrsimple/notifyPaymentQR', 'POST', ['qrId' => 'QR-9'], [], [], [
+        $request = HttpRequest::create('/x', 'POST', ['qrId' => 'QR-9'], [], [], [
             'HTTP_X-BANECO-SIGNATURE' => 'firma-que-no-corresponde',
         ]);
 
@@ -226,7 +313,7 @@ final class BanecoGatewayTest extends TestCase
         $secret = 'shh';
 
         $request = HttpRequest::create(
-            '/cobros/webhooks/qrsimple/notifyPaymentQR',
+            '/x',
             'POST',
             [],
             [],
@@ -241,33 +328,30 @@ final class BanecoGatewayTest extends TestCase
         $this->assertSame('QR-9', $verification->externalId);
     }
 
-    public function test_el_identificador_del_aviso_sale_de_las_claves_documentadas(): void
+    public function test_el_identificador_del_aviso_sale_de_qr_id(): void
     {
         $context = $this->context();
 
-        $casos = [
-            ['qrId' => 'A'],
-            ['transactionId' => 'B'],
-            ['data' => ['qrId' => 'C']],
-            ['data' => ['transactionId' => 'D']],
-            ['external_id' => 'E'],
-        ];
+        $this->assertSame('A', $this->gateway()->extractExternalId(
+            HttpRequest::create('/x', 'POST', ['qrId' => 'A']),
+            $context,
+        ));
 
-        foreach ($casos as $index => $payload) {
-            $expected = ['A', 'B', 'C', 'D', 'E'][$index];
-            $request = HttpRequest::create('/x', 'POST', $payload);
-
-            $this->assertSame($expected, $this->gateway()->extractExternalId($request, $context));
-        }
+        $this->assertSame('B', $this->gateway()->extractExternalId(
+            HttpRequest::create('/x', 'POST', ['transactionId' => 'B']),
+            $context,
+        ));
 
         $this->assertNull($this->gateway()->extractExternalId(HttpRequest::create('/x', 'POST', []), $context));
     }
 
-    public function test_el_mensaje_crudo_del_banco_no_se_expone_al_usuario(): void
+    public function test_el_mensaje_crudo_del_banco_no_se_expone_ni_queda_en_logs(): void
     {
+        Log::spy();
+
         Http::fake([
-            '*/qrsimple/login' => Http::response(['token' => 'TOKEN']),
-            '*/qrsimple/createQr' => Http::response([
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/generateQR' => Http::response([
                 'responseCode' => 'invalid_branch',
                 'message' => 'ERROR ORACLE 1234: PK constraint violated on BANECO.TRX',
             ]),
@@ -279,8 +363,20 @@ final class BanecoGatewayTest extends TestCase
         } catch (Rejected $exception) {
             $this->assertStringNotContainsString('ORACLE', $exception->getMessage());
             $this->assertStringNotContainsString('BANECO.TRX', $exception->getMessage());
+            // El usuario ve el texto propio del código, no el del banco.
             $this->assertStringContainsString('sucursal', $exception->getMessage());
         }
+
+        // Se registra el fallo, pero sin el texto crudo del banco.
+        Log::shouldHaveReceived('warning')
+            ->withArgs(function (string $message, array $context): bool {
+                $serialized = (string) json_encode($context);
+
+                return $message === 'cobros.baneco.request_failed'
+                    && ! str_contains($serialized, 'ORACLE')
+                    && ! str_contains($serialized, 'BANECO.TRX');
+            })
+            ->atLeast()->once();
     }
 
     public function test_el_health_check_no_lanza_y_detecta_configuracion_invalida(): void
@@ -293,7 +389,7 @@ final class BanecoGatewayTest extends TestCase
         $this->assertStringContainsString('HTTPS', $bad->message);
 
         $desaProduction = $this->gateway()->healthCheck(
-            $this->contextFor(baseUrl: 'https://qrsimple.desa.baneco.com.bo', production: true),
+            $this->contextFor(baseUrl: 'https://apimktdesa.baneco.com.bo/ApiGateway', production: true),
         );
         $this->assertFalse($desaProduction->ok);
     }

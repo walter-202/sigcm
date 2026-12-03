@@ -10,13 +10,15 @@ use RuntimeException;
 /**
  * Cifrado AES que exige Baneco para el material sensible del QR.
  *
- * El banco entrega una `aes_key` en hexadecimal por comercio y espera los
- * campos cifrados con AES-256-CBC, IV aleatorio y PKCS#7. El resultado viaja
- * como `base64(iv || ciphertext)`, que es lo que documenta el PDF de QR Simple
- * y lo que el banco descifra del otro lado.
+ * El banco entrega una `aes_key` de **32 caracteres** que se usan tal cual como
+ * 32 bytes UTF-8. No es hexadecimal: no se decodifica. (Si se hiciera
+ * `hex2bin`, la llave real fallaría.)
  *
- * El vector de prueba del PDF se reproduce en `BanecoCryptoTest`: si el banco
- * cambia el formato, esa prueba falla antes que la integración real.
+ * Formato del resultado: AES-256-CBC, IV aleatorio, PKCS#7 y
+ * `base64(iv || ciphertext)`, que es lo que el banco descifra del otro lado.
+ *
+ * El vector oficial se reproduce en `BanecoCryptoTest`: si el banco cambia el
+ * formato, esa prueba falla antes que la integración real.
  */
 final class BanecoCrypto
 {
@@ -26,17 +28,16 @@ final class BanecoCrypto
 
     private readonly string $key;
 
-    public function __construct(string $hexKey)
+    public function __construct(string $key)
     {
-        $normalized = strtolower(trim($hexKey));
-
-        if (preg_match('/^[0-9a-f]{64}$/', $normalized) !== 1) {
+        if (strlen($key) !== self::KEY_BYTES) {
+            // Nunca se repite la llave en el mensaje.
             throw new InvalidArgumentException(
-                'La aes_key de Baneco debe ser hexadecimal de 64 caracteres (32 bytes).'
+                'La aes_key de Baneco debe tener exactamente 32 caracteres, tal como la entrega el banco.'
             );
         }
 
-        $this->key = (string) hex2bin($normalized);
+        $this->key = $key;
     }
 
     /**

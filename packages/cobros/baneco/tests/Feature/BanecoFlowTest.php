@@ -33,7 +33,7 @@ final class BanecoFlowTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const string AES_KEY = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
+    private const string AES_KEY = '40A318B299F245C2B697176723088629';
 
     protected function setUp(): void
     {
@@ -74,7 +74,7 @@ final class BanecoFlowTest extends TestCase
                 'account_credit' => '1234567890',
                 'branch_code' => '001',
             ],
-            'public_config' => ['base_url' => 'https://qrsimple.baneco.com.bo'],
+            'public_config' => ['base_url' => 'https://apimkt.baneco.com.bo/ApiGateway'],
         ]);
 
         // `site_id` es la columna de tenant de la app y no está en `$fillable`.
@@ -98,28 +98,30 @@ final class BanecoFlowTest extends TestCase
     private function fakeBanco(array $statusResponses = [], array $createResponse = []): void
     {
         $calls = 0;
+        $creates = 0;
 
-        Http::fake(function (Request $request) use (&$calls, $statusResponses, $createResponse) {
+        Http::fake(function (Request $request) use (&$calls, &$creates, $statusResponses, $createResponse) {
             $url = $request->url();
 
-            if (str_contains($url, 'login')) {
+            if (str_contains($url, 'authenticate')) {
                 return Http::response(['token' => 'TOKEN', 'responseCode' => '0']);
             }
 
-            if (str_contains($url, 'createQr')) {
+            if (str_contains($url, 'generateQR')) {
+                $creates++;
+
                 return Http::response($createResponse + [
-                    'responseCode' => '0',
-                    'qrId' => 'QR-NUEVO',
-                    'qr' => 'qr-payload',
-                    'status' => '0',
+                    'responseCode' => 0,
+                    'qrId' => 'QR-NUEVO-'.$creates,
+                    'qrImage' => 'qr-image-base64',
                 ]);
             }
 
-            if (str_contains($url, 'cancel')) {
-                return Http::response(['responseCode' => '0', 'status' => '9']);
+            if (str_contains($url, 'cancelQR')) {
+                return Http::response(['responseCode' => 0]);
             }
 
-            $response = $statusResponses[$calls] ?? ['status' => '0'];
+            $response = $statusResponses[$calls] ?? ['responseCode' => 0, 'statusQrCode' => 0];
             $calls++;
 
             return Http::response($response);
@@ -139,16 +141,18 @@ final class BanecoFlowTest extends TestCase
         $payment = app(ChargeFlow::class)->startQr($charge);
 
         $this->assertSame('baneco', $payment->driver);
-        $this->assertSame('QR-NUEVO', $payment->external_id);
+        $this->assertStringStartsWith('QR-NUEVO-', (string) $payment->external_id);
         $this->assertNotNull($payment->expires_at);
     }
 
     public function test_el_qr_vencido_se_anula_y_se_reconsulta_sin_rechazar_por_el_reloj_local(): void
     {
-        // 1.ª consulta: pendiente. Tras anular, el banco dice pagado.
+        // Secuencia: consulta pendiente → confirmación de anulación (9) →
+        // reconsulta que revela el pago.
         $this->fakeBanco([
-            ['status' => '0'],
-            ['status' => '1', 'amount' => '150.00'],
+            ['responseCode' => 0, 'statusQrCode' => 0],
+            ['responseCode' => 0, 'statusQrCode' => 9],
+            ['responseCode' => 0, 'statusQrCode' => 1, 'payment' => [['amount' => 150.00]]],
         ]);
 
         Event::fake([PaymentCompleted::class, PaymentNeedsReview::class]);
@@ -168,10 +172,14 @@ final class BanecoFlowTest extends TestCase
         Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'cancel'));
     }
 
-    public function test_si_el_qr_viejo_esta_pagado_al_regenerar_no_se_crea_otro(): void
+    public function test_si_el_qr_viejo_esta_pagado_al_regenerar_se_aplica_ese_pago(): void
     {
-        // status del QR viejo: pagado.
-        $this->fakeBanco([['status' => '1', 'amount' => '150.00']]);
+        // El banco pagó justo antes de regenerar: la anulación no confirma el 9
+        // (el QR ya está pagado) y la reconsulta revela el pago.
+        $this->fakeBanco([
+            ['responseCode' => 0, 'statusQrCode' => 1, 'payment' => [['amount' => 150.00]]],
+            ['responseCode' => 0, 'statusQrCode' => 1, 'payment' => [['amount' => 150.00]]],
+        ]);
 
         Event::fake([PaymentCompleted::class, PaymentNeedsReview::class]);
 
@@ -186,7 +194,7 @@ final class BanecoFlowTest extends TestCase
         $this->assertTrue($result->isCompleted());
 
         $creates = collect(Http::recorded())
-            ->filter(fn (array $pair): bool => str_contains($pair[0]->url(), 'createQr'))
+            ->filter(fn (array $pair): bool => str_contains($pair[0]->url(), 'generateQR'))
             ->count();
 
         $this->assertSame(1, $creates, 'No debe generarse un segundo QR tras detectar el pago.');
@@ -194,25 +202,27 @@ final class BanecoFlowTest extends TestCase
 
     public function test_regenerar_crea_un_qr_nuevo_cuando_el_viejo_quedo_anulado(): void
     {
-        $calls = 0;
+        $creates = 0;
 
-        Http::fake(function (Request $request) use (&$calls) {
+        Http::fake(function (Request $request) use (&$creates) {
             $url = $request->url();
 
-            if (str_contains($url, 'login')) {
-                return Http::response(['token' => 'TOKEN']);
+            if (str_contains($url, 'authenticate')) {
+                return Http::response(['responseCode' => 0, 'token' => 'TOKEN']);
             }
 
-            if (str_contains($url, 'cancel')) {
-                return Http::response(['status' => '9']);
+            if (str_contains($url, 'cancelQR')) {
+                return Http::response(['responseCode' => 0]);
             }
 
-            if (str_contains($url, 'createQr')) {
-                return Http::response(['qrId' => 'QR-'.(++$calls), 'qr' => 'payload', 'status' => '0']);
+            if (str_contains($url, 'generateQR')) {
+                $creates++;
+
+                return Http::response(['responseCode' => 0, 'qrId' => 'QR-'.$creates, 'qrImage' => 'img']);
             }
 
             // El banco confirma que el viejo quedó anulado (9).
-            return Http::response(['status' => '9']);
+            return Http::response(['responseCode' => 0, 'statusQrCode' => 9]);
         });
 
         $charge = $this->cobro();
@@ -223,6 +233,7 @@ final class BanecoFlowTest extends TestCase
 
         $this->assertNotSame($old->getKey(), $new->getKey());
         $this->assertSame('QR-2', $new->external_id);
+        $this->assertSame(2, $creates);
     }
 
     public function test_un_401_durante_el_flujo_no_rompe_el_pago(): void
@@ -232,14 +243,14 @@ final class BanecoFlowTest extends TestCase
         Http::fake(function (Request $request) use (&$login) {
             $url = $request->url();
 
-            if (str_contains($url, 'login')) {
+            if (str_contains($url, 'authenticate')) {
                 $login++;
 
-                return Http::response(['token' => 'TOKEN-'.$login]);
+                return Http::response(['responseCode' => 0, 'token' => 'TOKEN-'.$login]);
             }
 
-            if (str_contains($url, 'createQr')) {
-                return Http::response(['qrId' => 'QR-1', 'qr' => 'payload', 'status' => '0']);
+            if (str_contains($url, 'generateQR')) {
+                return Http::response(['responseCode' => 0, 'qrId' => 'QR-1', 'qrImage' => 'img']);
             }
 
             // Primer status con token viejo: 401; con el nuevo: pagado.
@@ -247,7 +258,7 @@ final class BanecoFlowTest extends TestCase
                 return Http::response([], 401);
             }
 
-            return Http::response(['status' => '1', 'amount' => '150.00']);
+            return Http::response(['responseCode' => 0, 'statusQrCode' => 1, 'payment' => [['amount' => 150.00]]]);
         });
 
         Event::fake([PaymentCompleted::class]);
@@ -265,17 +276,18 @@ final class BanecoFlowTest extends TestCase
     public function test_un_aviso_sin_firma_no_cobra_por_si_solo(): void
     {
         // El banco, consultado, dice pendiente: el aviso «pagado» no basta.
-        $this->fakeBanco([['status' => '0']]);
+        $this->fakeBanco([['responseCode' => 0, 'statusQrCode' => 0]]);
 
         $charge = $this->cobro();
         $flow = app(ChargeFlow::class);
         $payment = $flow->startQr($charge);
 
         $this->postJson('/cobros/webhooks/qrsimple/notifyPaymentQR?site_id=1', [
-            'qrId' => 'QR-NUEVO',
+            'qrId' => (string) $payment->external_id,
             'status' => '1',
             'amount' => '150.00',
-        ])->assertStatus(202);
+        ])->assertStatus(200)
+            ->assertExactJson(['responseCode' => 0, 'message' => '']);
 
         // El aviso no cambió el pago por sí mismo.
         $this->assertFalse($payment->refresh()->isCompleted());
@@ -283,7 +295,7 @@ final class BanecoFlowTest extends TestCase
 
     public function test_un_pago_tardio_o_de_monto_distinto_va_a_revision(): void
     {
-        $this->fakeBanco([['status' => '1', 'amount' => '100.00']]);
+        $this->fakeBanco([['responseCode' => 0, 'statusQrCode' => 1, 'payment' => [['amount' => 100.00]]]]);
 
         Event::fake([PaymentNeedsReview::class, PaymentCompleted::class]);
 
@@ -306,14 +318,14 @@ final class BanecoFlowTest extends TestCase
         $niveles = [];
 
         Http::fake(function (Request $request) use (&$niveles) {
-            if (str_contains($request->url(), 'login')) {
-                return Http::response(['token' => 'TOKEN']);
+            if (str_contains($request->url(), 'authenticate')) {
+                return Http::response(['responseCode' => 0, 'token' => 'TOKEN']);
             }
 
             // Nivel de transacción de la conexión durante la llamada.
             $niveles[] = DB::connection()->transactionLevel();
 
-            return Http::response(['qrId' => 'QR-1', 'qr' => 'payload', 'status' => '0']);
+            return Http::response(['responseCode' => 0, 'qrId' => 'QR-1', 'qrImage' => 'img']);
         });
 
         // Nivel de referencia: `RefreshDatabase` envuelve la prueba en una

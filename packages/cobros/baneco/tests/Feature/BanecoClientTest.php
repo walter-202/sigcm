@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Walter\Cobros\Baneco\BanecoGateway;
+use Walter\Cobros\Baneco\Exceptions\BanecoRejected;
 use Walter\Cobros\Baneco\Support\BanecoCrypto;
 use Walter\Cobros\Baneco\Tests\TestCase;
 use Walter\Cobros\Data\GatewayContext;
@@ -19,20 +20,13 @@ use Walter\Cobros\Money;
 
 final class BanecoClientTest extends TestCase
 {
-    private const string AES_KEY = '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f';
+    private const string AES_KEY = '40A318B299F245C2B697176723088629';
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        config(['cobros.baneco.token_ttl_seconds' => 1500]);
-    }
-
-    public function test_autentica_una_sola_vez_y_reusa_el_token_cacheado(): void
+    public function test_autentica_en_el_endpoint_real_y_reusa_el_token(): void
     {
         Http::fake([
-            '*/qrsimple/login' => Http::response(['token' => 'TOKEN-1', 'responseCode' => '0']),
-            '*/qrsimple/status' => Http::response(['status' => '0']),
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN-1']),
+            '*/api/qrsimple/v2/statusQR/*' => Http::response(['responseCode' => 0, 'statusQrCode' => 0]),
         ]);
 
         $gateway = $this->gateway();
@@ -41,8 +35,19 @@ final class BanecoClientTest extends TestCase
         $gateway->queryChargeStatus('QR-1', $context);
         $gateway->queryChargeStatus('QR-2', $context);
 
-        Http::assertSentCount(3); // 1 login + 2 consultas
-        $this->assertSame(1, $this->loginCalls());
+        // 1 login + 2 consultas: el token se reutiliza.
+        $this->assertSame(1, $this->callsTo('/api/authentication/authenticate'));
+        $this->assertSame(2, $this->callsTo('/api/qrsimple/v2/statusQR/'));
+
+        // El login manda `userName` y la contraseña cifrada.
+        $login = $this->firstRequestTo('/api/authentication/authenticate');
+        $this->assertNotNull($login);
+        $data = $login->data();
+        $this->assertSame('comercio-1', $data['userName']);
+        $this->assertArrayNotHasKey('username', $data);
+
+        $crypto = new BanecoCrypto(self::AES_KEY);
+        $this->assertSame('secreto', $crypto->decrypt((string) $data['password']));
     }
 
     public function test_ante_un_401_reloguea_y_reintenta_una_sola_vez(): void
@@ -50,32 +55,30 @@ final class BanecoClientTest extends TestCase
         $login = 0;
 
         Http::fake(function (Request $request) use (&$login) {
-            if (str_contains($request->url(), 'login')) {
+            if (str_contains($request->url(), 'authenticate')) {
                 $login++;
 
-                return Http::response(['token' => 'TOKEN-'.$login, 'responseCode' => '0']);
+                return Http::response(['responseCode' => 0, 'token' => 'TOKEN-'.$login]);
             }
 
-            // El primer status con el token viejo vence; con el nuevo funciona.
             if ($request->hasHeader('Authorization', 'Bearer TOKEN-1')) {
-                return Http::response(['message' => 'expired'], 401);
+                return Http::response(['responseCode' => 401], 401);
             }
 
-            return Http::response(['status' => '1', 'amount' => '150.00']);
+            return Http::response(['responseCode' => 0, 'statusQrCode' => 1]);
         });
 
         $result = $this->gateway()->queryChargeStatus('QR-1', $this->context());
 
         $this->assertTrue($result->isPaid());
         $this->assertSame(2, $login, 'Debe reloguear exactamente una vez.');
-        $this->assertSame(4, $this->totalCalls()); // login, status 401, login, status ok
     }
 
     public function test_un_segundo_401_consecutivo_falla_la_autenticacion(): void
     {
         Http::fake([
-            '*/qrsimple/login' => Http::response(['token' => 'TOKEN', 'responseCode' => '0']),
-            '*/qrsimple/*' => Http::response(['message' => 'expired'], 401),
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/v2/statusQR/*' => Http::response(['responseCode' => 401], 401),
         ]);
 
         $this->expectException(AuthFailed::class);
@@ -85,33 +88,46 @@ final class BanecoClientTest extends TestCase
 
     public function test_el_password_viaja_cifrado_con_la_llave_del_comercio(): void
     {
-        $captured = null;
-
-        Http::fake(function (Request $request) use (&$captured) {
-            if (str_contains($request->url(), 'login')) {
-                $captured = $request->data();
-            }
-
-            return Http::response(['token' => 'TOKEN', 'responseCode' => '0']);
-        });
+        Http::fake([
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/v2/statusQR/*' => Http::response(['responseCode' => 0, 'statusQrCode' => 0]),
+        ]);
 
         $this->gateway()->queryChargeStatus('QR-1', $this->context());
 
-        $this->assertIsArray($captured);
-        $this->assertArrayHasKey('password', $captured);
-        $this->assertNotSame('secreto', $captured['password']);
+        $data = $this->firstRequestTo('/api/authentication/authenticate')?->data();
+        $this->assertIsArray($data);
+        $this->assertNotSame('secreto', $data['password']);
 
-        // Se descifra con la misma aes_key: la contraseña no viajó en claro.
         $crypto = new BanecoCrypto(self::AES_KEY);
-        $this->assertSame('secreto', $crypto->decrypt((string) $captured['password']));
-        $this->assertSame('comercio-1', $captured['username']);
+        $this->assertSame('secreto', $crypto->decrypt((string) $data['password']));
     }
 
-    public function test_un_fallo_de_conexion_es_unreachable_o_ambiguo_nunca_silencio(): void
+    public function test_un_response_code_distinto_de_cero_es_error_de_negocio(): void
     {
         Http::fake([
-            '*/qrsimple/login' => Http::response(['token' => 'TOKEN', 'responseCode' => '0']),
-            '*/qrsimple/status' => fn () => throw new ConnectionException('timeout'),
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/v2/statusQR/*' => Http::response([
+                'responseCode' => 1,
+                'message' => 'Error de negocio',
+            ]),
+        ]);
+
+        try {
+            $this->gateway()->queryChargeStatus('QR-1', $this->context());
+            $this->fail('Se esperaba BanecoRejected.');
+        } catch (BanecoRejected $exception) {
+            $this->assertSame('1', $exception->bankCode);
+            // El mensaje del banco no viaja en la excepción pública.
+            $this->assertStringNotContainsString('Error de negocio', $exception->getMessage());
+        }
+    }
+
+    public function test_un_fallo_de_conexion_es_ambiguo_y_no_silencio(): void
+    {
+        Http::fake([
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/v2/statusQR/*' => fn () => throw new ConnectionException('timeout'),
         ]);
 
         $this->expectException(AmbiguousOutcome::class);
@@ -125,8 +141,8 @@ final class BanecoClientTest extends TestCase
 
         try {
             $this->gateway()->createQr(
-                $this->sampleRequest(),
-                $this->context(baseUrl: 'https://qrsimple.desa.baneco.com.bo', production: true),
+                $this->sampleQrRequest(),
+                $this->context(baseUrl: 'https://apimktdesa.baneco.com.bo/ApiGateway', production: true),
             );
             $this->fail('Se esperaba el rechazo del ambiente DESA en producción.');
         } catch (InvalidCredentials $exception) {
@@ -136,6 +152,54 @@ final class BanecoClientTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_la_anulacion_usa_delete_con_el_cuerpo_json(): void
+    {
+        Http::fake([
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/cancelQR' => Http::response(['responseCode' => 0]),
+            '*/api/qrsimple/v2/statusQR/*' => Http::response(['responseCode' => 0, 'statusQrCode' => 9]),
+        ]);
+
+        $this->gateway()->cancelQr('QR-1', $this->context());
+
+        $cancel = $this->firstRequestTo('/api/qrsimple/cancelQR');
+        $this->assertNotNull($cancel);
+        $this->assertSame('DELETE', $cancel->method());
+        $this->assertSame('QR-1', $cancel->data()['qrId']);
+    }
+
+    public function test_el_ttl_del_token_sale_del_exp_del_jwt(): void
+    {
+        $jwt = $this->jwt(['exp' => now()->addSeconds(600)->getTimestamp()]);
+
+        Http::fake([
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => $jwt]),
+            '*/api/qrsimple/v2/statusQR/*' => Http::response(['responseCode' => 0, 'statusQrCode' => 0]),
+        ]);
+
+        $this->gateway()->queryChargeStatus('QR-1', $this->context());
+
+        // 600 - 120 de margen = 480 s cacheados: pasados 481 s se vuelve a pedir.
+        $this->travel(481)->seconds();
+        $this->gateway()->queryChargeStatus('QR-2', $this->context());
+
+        $this->assertSame(2, $this->callsTo('/api/authentication/authenticate'));
+    }
+
+    public function test_la_clave_de_cache_del_token_cambia_con_el_usuario_o_la_cuenta(): void
+    {
+        Http::fake([
+            '*/api/authentication/authenticate' => Http::response(['responseCode' => 0, 'token' => 'TOKEN']),
+            '*/api/qrsimple/v2/statusQR/*' => Http::response(['responseCode' => 0, 'statusQrCode' => 0]),
+        ]);
+
+        $this->gateway()->queryChargeStatus('QR-1', $this->context());
+        $this->gateway()->queryChargeStatus('QR-2', $this->context(overrides: ['account_credit' => '999']));
+
+        // Otro comercio no reutiliza el token del anterior.
+        $this->assertSame(2, $this->callsTo('/api/authentication/authenticate'));
+    }
+
     // ------------------------------------------------------------------
 
     private function gateway(): BanecoGateway
@@ -143,9 +207,13 @@ final class BanecoClientTest extends TestCase
         return $this->app->make(BanecoGateway::class);
     }
 
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
     private function context(
-        string $baseUrl = 'https://qrsimple.baneco.com.bo',
+        string $baseUrl = 'https://apimkt.baneco.com.bo/ApiGateway',
         bool $production = false,
+        array $overrides = [],
     ): GatewayContext {
         return new GatewayContext(
             tenantId: 1,
@@ -156,12 +224,13 @@ final class BanecoClientTest extends TestCase
                 'aes_key' => self::AES_KEY,
                 'account_credit' => '1234567890',
                 'branch_code' => '001',
+                ...$overrides,
             ],
             options: ['base_url' => $baseUrl],
         );
     }
 
-    private function sampleRequest(): QrRequest
+    private function sampleQrRequest(): QrRequest
     {
         return new QrRequest(
             reference: 'TEST-1',
@@ -172,15 +241,28 @@ final class BanecoClientTest extends TestCase
         );
     }
 
-    private function loginCalls(): int
+    /**
+     * @param  array<string, mixed>  $claims
+     */
+    private function jwt(array $claims): string
+    {
+        $encode = fn (array $data): string => rtrim(strtr(base64_encode((string) json_encode($data)), '+/', '-_'), '=');
+
+        return $encode(['alg' => 'HS256']).'.'.$encode($claims).'.firma';
+    }
+
+    private function callsTo(string $fragment): int
     {
         return collect(Http::recorded())
-            ->filter(fn (array $pair): bool => str_contains($pair[0]->url(), 'login'))
+            ->filter(fn (array $pair): bool => str_contains($pair[0]->url(), $fragment))
             ->count();
     }
 
-    private function totalCalls(): int
+    private function firstRequestTo(string $fragment): ?Request
     {
-        return count(Http::recorded());
+        $pair = collect(Http::recorded())
+            ->first(fn (array $pair): bool => str_contains($pair[0]->url(), $fragment));
+
+        return $pair[0] ?? null;
     }
 }

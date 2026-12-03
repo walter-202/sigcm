@@ -9,6 +9,7 @@ use Illuminate\Support\ServiceProvider;
 use Walter\Cobros\Baneco\Http\BanecoClient;
 use Walter\Cobros\Baneco\Http\Controllers\NotifyPaymentQrController;
 use Walter\Cobros\CobrosManager;
+use Walter\Cobros\Http\Middleware\VerifyWebhookIp;
 
 /**
  * Registro del driver Baneco (QR Simple) en el núcleo de cobros.
@@ -63,21 +64,22 @@ final class BanecoServiceProvider extends ServiceProvider
     /**
      * Ruta del aviso del banco.
      *
-     * Se monta en el prefijo de webhooks del núcleo (`cobros/webhooks`) para
-     * heredar su middleware y su allowlist de IP, y se le da el alias que usa
-     * Baneco al notificar.
+     * Se monta en el prefijo de webhooks del núcleo (`cobros/webhooks`) y usa el
+     * mismo `VerifyWebhookIp`: `->defaults('driver', 'baneco')` fija el driver
+     * en los parámetros de la ruta para que el middleware encuentre
+     * `allowed_ips['baneco']` (en el alias no hay segmento `{driver}`).
      */
     private function registerWebhookRoute(): void
     {
         $prefix = trim((string) config('cobros.webhooks.prefix', 'cobros/webhooks'), '/');
         $middleware = (array) config('cobros.webhooks.middleware', ['api']);
 
-        Route::middleware($middleware)
+        Route::middleware([...$middleware, VerifyWebhookIp::class])
             ->prefix($prefix)
             ->group(function (): void {
                 Route::post(self::NOTIFY_ROUTE, NotifyPaymentQrController::class)
                     ->name('cobros.baneco.notify')
-                    ->withoutMiddleware(['web']);
+                    ->defaults('driver', BanecoGateway::NAME);
             });
     }
 }
