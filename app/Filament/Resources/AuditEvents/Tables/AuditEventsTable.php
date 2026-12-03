@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\AuditEvents\Tables;
 
+use App\Filament\Exports\AuditEventExporter;
 use App\Filament\Pages\BitacoraAuditoriaPage;
 use App\Models\AuditEvent;
 use App\Models\User;
 use App\Support\Audit\AuditSummary;
 use Filament\Actions\Action;
+use Filament\Actions\ExportAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Support\Icons\Heroicon;
@@ -15,8 +17,6 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use pxlrbt\FilamentExcel\Actions\ExportAction;
-use pxlrbt\FilamentExcel\Exports\ExcelExport;
 
 class AuditEventsTable
 {
@@ -109,12 +109,10 @@ class AuditEventsTable
                     ->color('gray')
                     ->url(fn (): string => BitacoraAuditoriaPage::getUrl()),
                 ExportAction::make('exportarAuditoria')
-                    ->label(__('sigcm.actions.export_excel'))
-                    ->exports([
-                        ExcelExport::make()
-                            ->fromTable()
-                            ->withFilename('auditoria-sigcm-'.date('Y-m-d')),
-                    ]),
+                    ->label(__('exportaciones.actions.export_audit_events'))
+                    ->exporter(AuditEventExporter::class)
+                    ->visible(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false)
+                    ->authorize(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false),
             ])
             ->recordActions([
                 ViewAction::make(),

@@ -2,12 +2,13 @@
 
 namespace App\Filament\Resources\Patients\RelationManagers;
 
+use App\Actions\Appointments\ConfirmarCita;
+use App\Actions\Appointments\RegistrarLlegada;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
-use App\Services\SigcmDatabaseService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -106,7 +107,7 @@ class AppointmentsRelationManager extends RelationManager
                     ->visible(fn (Appointment $record): bool => $record->status === AppointmentStatus::Pending)
                     ->action(function (Appointment $record): void {
                         try {
-                            app(SigcmDatabaseService::class)->confirmarCita($record, Auth::id());
+                            app(ConfirmarCita::class)->handle($record, Auth::id());
                             Notification::make()->title('Cita confirmada')->success()->send();
                         } catch (Throwable $exception) {
                             Notification::make()->title('No se pudo confirmar')->body($exception->getMessage())->danger()->send();
@@ -122,7 +123,7 @@ class AppointmentsRelationManager extends RelationManager
                     ], true))
                     ->action(function (Appointment $record): void {
                         try {
-                            app(SigcmDatabaseService::class)->registrarLlegadaCita($record, Auth::id());
+                            app(RegistrarLlegada::class)->handle($record, Auth::id());
                             Notification::make()->title('Paciente registrado en sala')->success()->send();
                         } catch (Throwable $exception) {
                             Notification::make()->title('No se pudo registrar llegada')->body($exception->getMessage())->danger()->send();

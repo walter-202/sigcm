@@ -3,8 +3,11 @@
 namespace App\Filament\Resources\Appointments;
 
 use App\Actions\Appointments\CancelarCita;
+use App\Actions\Appointments\RegistrarLlegada;
 use App\Actions\Appointments\ReprogramarCita;
+use App\Data\Appointments\ReprogramarCitaData;
 use App\Enums\AppointmentStatus;
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\Appointments\Pages\CreateAppointment;
 use App\Filament\Resources\Appointments\Pages\EditAppointment;
 use App\Filament\Resources\Appointments\Pages\ListAppointments;
@@ -16,7 +19,7 @@ use App\Filament\Resources\Appointments\Tables\AppointmentsTable;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
-use App\Services\SigcmDatabaseService;
+use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
@@ -30,7 +33,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
 
@@ -42,16 +44,26 @@ class AppointmentResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDateRange;
 
-    protected static ?string $modelLabel = 'Cita Médica';
+    protected static ?string $modelLabel = null;
 
-    protected static ?string $pluralModelLabel = 'Citas Médicas';
-
-    protected static ?int $navigationSort = 4;
+    protected static ?string $pluralModelLabel = null;
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('sigcm.nav.clinical_management');
+        return NavigationGroup::Agenda;
     }
+
+    public static function getModelLabel(): string
+    {
+        return __('panel.resources.appointment');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('panel.resources.appointments');
+    }
+
+    protected static ?int $navigationSort = 4;
 
     public static function getNavigationLabel(): string
     {
@@ -123,7 +135,7 @@ class AppointmentResource extends Resource
                 && $record->currentStatus()->isActive()
                 && ! $record->isPastTolerance()
                 && (Auth::user()?->can('create', MedicalConsultation::class) ?? false))
-            ->action(function (Appointment $record, SigcmDatabaseService $service): mixed {
+            ->action(function (Appointment $record): mixed {
                 if ($record->isPastTolerance()) {
                     Notification::make()
                         ->title(__('sigcm.schedule.errors.past_tolerance'))
@@ -136,11 +148,11 @@ class AppointmentResource extends Resource
 
                 if (in_array($record->status, [AppointmentStatus::Pending, AppointmentStatus::Confirmed], true)) {
                     try {
-                        $service->registrarLlegadaCita($record, Auth::id());
+                        app(RegistrarLlegada::class)->handle($record, Auth::id());
                     } catch (Throwable $exception) {
                         Notification::make()
                             ->title('No se pudo preparar la atención de la cita')
-                            ->body($service->formatDatabaseException($exception))
+                            ->body(app(PostgresErrorTranslator::class)->message($exception))
                             ->danger()
                             ->persistent()
                             ->send();
@@ -190,7 +202,7 @@ class AppointmentResource extends Resource
                     ->required()
                     ->maxLength(300),
             ])
-            ->action(function (Appointment $record, array $data, SigcmDatabaseService $service): void {
+            ->action(function (Appointment $record, array $data): void {
                 try {
                     app(CancelarCita::class)->handle(
                         appointment: $record,
@@ -205,9 +217,7 @@ class AppointmentResource extends Resource
                 } catch (Throwable $exception) {
                     Notification::make()
                         ->title(__('sigcm.schedule.cancel_error'))
-                        ->body($exception instanceof InvalidArgumentException
-                            ? $exception->getMessage()
-                            : $service->formatDatabaseException($exception))
+                        ->body(app(PostgresErrorTranslator::class)->message($exception))
                         ->danger()
                         ->persistent()
                         ->send();
@@ -247,31 +257,26 @@ class AppointmentResource extends Resource
                     ->required()
                     ->maxLength(300),
             ])
-            ->action(function (Appointment $record, array $data, SigcmDatabaseService $service): void {
+            ->action(function (Appointment $record, array $data): void {
                 try {
                     app(ReprogramarCita::class)->handle(
                         appointment: $record,
                         actorUserId: Auth::id(),
-                        newStart: (string) $data['new_start'],
-                        newEnd: (string) $data['new_end'],
-                        reason: (string) $data['reason'],
+                        data: new ReprogramarCitaData(
+                            newStart: (string) $data['new_start'],
+                            newEnd: (string) $data['new_end'],
+                            reason: (string) $data['reason'],
+                        ),
                     );
 
                     Notification::make()
                         ->title(__('sigcm.schedule.rescheduled_ok'))
                         ->success()
                         ->send();
-                } catch (InvalidArgumentException $exception) {
-                    Notification::make()
-                        ->title(__('sigcm.schedule.reschedule_error'))
-                        ->body($exception->getMessage())
-                        ->danger()
-                        ->persistent()
-                        ->send();
                 } catch (Throwable $exception) {
                     Notification::make()
                         ->title(__('sigcm.schedule.reschedule_error'))
-                        ->body($service->formatDatabaseException($exception))
+                        ->body(app(PostgresErrorTranslator::class)->message($exception))
                         ->danger()
                         ->persistent()
                         ->send();

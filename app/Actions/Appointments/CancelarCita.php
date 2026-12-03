@@ -5,20 +5,26 @@ declare(strict_types=1);
 namespace App\Actions\Appointments;
 
 use App\Enums\AppointmentStatus;
+use App\Exceptions\Domain\DomainException;
 use App\Models\Appointment;
-use App\Services\SigcmDatabaseService;
 use App\Support\Appointments\AppointmentAuditTrail;
-use Illuminate\Support\Facades\DB;
+use App\Support\Appointments\TransitionsAppointmentStatus;
+use App\Support\Database\PostgresErrorTranslator;
 use InvalidArgumentException;
+use Throwable;
 
 /**
- * Cancela una cita activa exigiendo y guardando el motivo, dentro de una
- * transacción propia para que un rechazo del trigger no aborte la conexión.
- * El motivo queda en `cancellation_reason` y en la bitácora de auditoría.
+ * Cancela una cita activa exigiendo y guardando el motivo.
+ *
+ * El motivo queda en `cancellation_reason` y en la bitácora de auditoría. Todo
+ * ocurre dentro de una transacción propia, así que un rechazo del trigger no
+ * deja la conexión abortada.
  */
 final class CancelarCita
 {
-    public function __construct(private readonly SigcmDatabaseService $service) {}
+    use TransitionsAppointmentStatus;
+
+    public function __construct(private readonly PostgresErrorTranslator $translator) {}
 
     public function handle(Appointment $appointment, ?int $actorUserId, string $reason): Appointment
     {
@@ -28,22 +34,37 @@ final class CancelarCita
             throw new InvalidArgumentException(__('sigcm.schedule.errors.cancellation_reason_required'));
         }
 
-        return DB::transaction(function () use ($appointment, $actorUserId, $reason): Appointment {
-            $previousStatus = $appointment->currentStatus();
+        $previousStatus = $appointment->currentStatus();
 
-            $cancelled = $this->service->cancelarCita($appointment, $actorUserId);
+        try {
+            return $this->transitionWith(
+                appointment: $appointment,
+                target: AppointmentStatus::Cancelled,
+                allowedFrom: [
+                    AppointmentStatus::Pending,
+                    AppointmentStatus::Confirmed,
+                    AppointmentStatus::CheckedIn,
+                    AppointmentStatus::Expired,
+                ],
+                actorUserId: $actorUserId,
+                callback: function (Appointment $cancelled) use ($actorUserId, $previousStatus, $reason): Appointment {
+                    $cancelled->forceFill(['cancellation_reason' => $reason])->save();
 
-            $cancelled->forceFill(['cancellation_reason' => $reason])->save();
+                    AppointmentAuditTrail::recordReason(
+                        $cancelled,
+                        $actorUserId,
+                        $previousStatus,
+                        AppointmentStatus::Cancelled,
+                        $reason,
+                    );
 
-            AppointmentAuditTrail::recordReason(
-                $cancelled,
-                $actorUserId,
-                $previousStatus,
-                AppointmentStatus::Cancelled,
-                $reason,
+                    return $cancelled->refresh();
+                },
             );
-
-            return $cancelled->refresh();
-        });
+        } catch (DomainException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            throw $this->translator->translate($exception);
+        }
     }
 }

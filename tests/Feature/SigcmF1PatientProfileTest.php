@@ -37,7 +37,7 @@ class SigcmF1PatientProfileTest extends TestCase
 
         Livewire::test(ListPatients::class)
             ->assertOk()
-            ->assertTableActionExists('exportarExcel', null)
+            ->assertTableActionExists('exportarPacientes', null)
             ->searchTable($patient->document_number)
             ->assertCanSeeTableRecords([$patient])
             ->filterTable('is_active', true)
