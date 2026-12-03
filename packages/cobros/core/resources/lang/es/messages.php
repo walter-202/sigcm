@@ -4,6 +4,7 @@ return [
     'review' => [
         'overpayment' => 'El monto recibido supera el saldo del cobro: revisar antes de cerrar la caja.',
         'late_payment' => 'Pago recibido después de vencer el QR sobre un cobro ya pagado: revisar.',
+        'cancel_not_confirmed' => 'El banco no confirmó la anulación del QR: reintenta o revisa el cobro antes de generar otro.',
         'different_amount' => 'El banco informó un monto distinto al solicitado: revisar.',
     ],
 
