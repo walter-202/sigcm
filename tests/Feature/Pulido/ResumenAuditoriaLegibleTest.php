@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Pulido;
 
+use App\Filament\Exports\AuditEventExporter;
 use App\Filament\Resources\AuditEvents\Pages\ListAuditEvents;
 use App\Models\AuditEvent;
 use App\Models\User;
 use App\Support\Audit\AuditSummary;
+use App\Support\Exports\AuditExportRecorder;
+use Filament\Actions\Exports\Models\Export;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -111,6 +114,64 @@ class ResumenAuditoriaLegibleTest extends TestCase
         } finally {
             $connection->rollBack();
         }
+    }
+
+    public function test_el_evento_export_se_muestra_legible_en_la_bitacora(): void
+    {
+        $connection = DB::connection('pgsql');
+        $connection->beginTransaction();
+
+        try {
+            $admin = User::query()->where('email', 'admin@sigcm.local')->firstOrFail();
+            $this->actingAs($admin);
+
+            $export = Export::query()->create([
+                'user_id' => $admin->id,
+                'exporter' => AuditEventExporter::class,
+                'file_disk' => 'local',
+                'file_name' => 'auditoria.xlsx',
+                'total_rows' => 98,
+                'successful_rows' => 98,
+                'completed_at' => now(),
+            ]);
+
+            AuditExportRecorder::register($export);
+
+            $evento = AuditEvent::query()
+                ->where('entity_name', AuditExportRecorder::EXPORTED_ENTITY)
+                ->where('entity_id', $export->getKey())
+                ->firstOrFail();
+
+            $this->assertSame(AuditExportRecorder::OPERATION, $evento->operation);
+
+            $lineas = AuditSummary::lines($evento->changed_fields);
+
+            $this->assertSame(['Exportación de Bitácora · 98 filas'], $lineas);
+
+            $resumen = AuditSummary::inline($evento->changed_fields);
+
+            $this->assertStringNotContainsString('row_count', $resumen);
+            $this->assertStringNotContainsString('exported_entity', $resumen);
+            $this->assertStringNotContainsString('audit_events', $resumen);
+
+            // La tabla de auditoría también lo renderiza legible.
+            $this->get('/admin/audit-events')
+                ->assertOk()
+                ->assertSee('Exportación de Bitácora · 98 filas')
+                ->assertDontSee('row_count');
+        } finally {
+            $connection->rollBack();
+        }
+    }
+
+    public function test_el_evento_export_usa_el_singular_cuando_hay_una_fila(): void
+    {
+        $lineas = AuditSummary::lines([
+            'exported_entity' => 'audit_events',
+            'row_count' => 1,
+        ]);
+
+        $this->assertSame(['Exportación de Bitácora · 1 fila'], $lineas);
     }
 
     public function test_el_actor_del_sistema_y_los_booleanos_salen_en_espanol(): void

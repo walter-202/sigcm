@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Audit;
 
+use App\Support\Exports\AuditExportRecorder;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Lang;
 use Throwable;
@@ -89,6 +90,10 @@ final class AuditSummary
             return [];
         }
 
+        if (self::isExportEvent($payload)) {
+            return [self::exportLine($payload)];
+        }
+
         $lines = [];
 
         $detail = self::detailFields($payload);
@@ -134,6 +139,52 @@ final class AuditSummary
     public static function inline(array|string|null $changedFields, string $separator = ' · '): string
     {
         return implode($separator, self::lines($changedFields));
+    }
+
+    /**
+     * Evento que deja {@see AuditExportRecorder} al exportar
+     * la bitácora: `{exported_entity, row_count}` sin ramas de detalle.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function isExportEvent(array $payload): bool
+    {
+        return isset($payload['exported_entity'])
+            && array_key_exists('row_count', $payload)
+            && ! isset($payload['fields']);
+    }
+
+    /**
+     * «Exportación de Bitácora · 98 filas».
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function exportLine(array $payload): string
+    {
+        $entity = (string) $payload['exported_entity'];
+        $rows = (int) $payload['row_count'];
+
+        return (string) __('sigcm.ui.audit.export_line', [
+            'entity' => self::entityLabel($entity),
+            'rows' => $rows,
+            'rows_label' => trans_choice('sigcm.ui.audit.export_rows', $rows, ['count' => $rows]),
+        ]);
+    }
+
+    /**
+     * Nombre legible de una tabla auditada; cae al nombre crudo si no hay clave.
+     */
+    public static function entityLabel(string $entity): string
+    {
+        $exportKey = "sigcm.ui.audit.export_entities.{$entity}";
+
+        if (Lang::has($exportKey)) {
+            return (string) __($exportKey);
+        }
+
+        $key = "sigcm.audit.entities.{$entity}";
+
+        return Lang::has($key) ? (string) __($key) : $entity;
     }
 
     /**

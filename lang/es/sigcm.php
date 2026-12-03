@@ -5,7 +5,6 @@ return [
 
     'nav' => [
         'clinical_management' => 'Gestión Clínica',
-        'security_admin' => 'Administración y Seguridad',
         'patients' => 'Pacientes',
         'medical_schedule' => 'Agenda médica',
         'consultations' => 'Consultas médicas',
@@ -15,11 +14,6 @@ return [
         'audit_security' => 'Auditoría y Seguridad',
         'audit_events' => 'Auditoría clínica',
         'users' => 'Usuarios',
-    ],
-
-    'spotlight' => [
-        'list' => 'Listado',
-        'create' => 'Nuevo registro',
     ],
 
     'dashboard' => [
@@ -141,7 +135,6 @@ return [
     ],
 
     'actions' => [
-        'export_excel' => 'Exportar a Excel',
         'new_appointment' => 'Nueva cita',
         'new_consultation' => 'Nueva consulta',
         'reschedule' => 'Reprogramar',
@@ -516,6 +509,13 @@ return [
             'system_actor' => 'Sistema',
             'yes' => 'Sí',
             'no' => 'No',
+            'export_line' => 'Exportación de :entity · :rows_label',
+            'export_rows' => '{1} :count fila|[2,*] :count filas',
+            'export_entities' => [
+                'audit_events' => 'Bitácora',
+                'patients' => 'Pacientes',
+                'appointments' => 'Citas',
+            ],
             'fields' => [
                 'system_actor' => 'Actor del sistema',
             ],
