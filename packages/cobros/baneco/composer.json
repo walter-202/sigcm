@@ -1,0 +1,45 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "walter-202/cobros-baneco",
+    "description": "Driver Baneco (QR Simple) para el núcleo de cobros.",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "walter-202/laravel-cobros": "*@dev"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.5",
+        "larastan/larastan": "^3.15"
+    },
+    "autoload": {
+        "psr-4": {
+            "Walter\\Cobros\\Baneco\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Walter\\Cobros\\Baneco\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Walter\\Cobros\\Baneco\\BanecoServiceProvider"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../core",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

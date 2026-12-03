@@ -67,6 +67,14 @@ class AgendaCalendarWidget extends CalendarWidget
 
     protected bool $dayMaxEvents = true;
 
+    /**
+     * Citas creadas en la petición actual, para no repetir el toast si la
+     * acción se ejecuta dos veces por el mismo envío.
+     *
+     * @var array<int, int|string>
+     */
+    public array $createdInThisRequest = [];
+
     public ?int $doctorId = null;
 
     public ?string $statusFilter = null;
@@ -258,8 +266,15 @@ class AgendaCalendarWidget extends CalendarWidget
                 'status' => AppointmentStatus::Pending->value,
             ])
             ->action(function (array $data): void {
+                // El calendario puede ejecutar la acción más de una vez para el
+                // mismo envío (re-render del modal); el aviso se emite una sola
+                // vez por cita creada.
+
                 try {
-                    app(ReservarCita::class)->handle(new ReservarCitaData(
+                    // La sede que el modal pidió al usuario tiene que llegar a la
+                    // acción: sin ella, un `super_admin` en «Todas» elegía Sede y
+                    // aun así recibía `site_required`.
+                    $appointment = app(ReservarCita::class)->handle(new ReservarCitaData(
                         patientId: (int) $data['patient_id'],
                         doctorId: (int) $data['doctor_id'],
                         startsAt: (string) $data['starts_at'],
@@ -267,12 +282,18 @@ class AgendaCalendarWidget extends CalendarWidget
                         createdByUserId: Auth::id(),
                         reason: filled($data['reason'] ?? null) ? (string) $data['reason'] : null,
                         status: AppointmentStatus::tryFrom((string) ($data['status'] ?? '')) ?? AppointmentStatus::Pending,
+                        siteId: filled($data['site_id'] ?? null) ? (int) $data['site_id'] : null,
+                        serviceId: filled($data['service_id'] ?? null) ? (int) $data['service_id'] : null,
                     ));
 
-                    Notification::make()
-                        ->title(__('sigcm.schedule.created_ok'))
-                        ->success()
-                        ->send();
+                    if (! in_array($appointment->getKey(), $this->createdInThisRequest, true)) {
+                        $this->createdInThisRequest[] = $appointment->getKey();
+
+                        Notification::make()
+                            ->title(__('sigcm.schedule.created_ok'))
+                            ->success()
+                            ->send();
+                    }
 
                     $this->refreshRecords();
                 } catch (Throwable $exception) {

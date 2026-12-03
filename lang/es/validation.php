@@ -32,11 +32,14 @@ return [
         'numeric' => 'El campo :attribute debe ser menor que :value.',
         'string' => 'El campo :attribute debe tener menos de :value caracteres.',
     ],
+    'file' => 'El campo :attribute debe ser un archivo válido.',
     'max' => [
         'array' => 'El campo :attribute no debe tener más de :max elementos.',
+        'file' => 'El campo :attribute no debe pesar más de :max kilobytes.',
         'numeric' => 'El campo :attribute no debe ser mayor que :max.',
         'string' => 'El campo :attribute no debe exceder los :max caracteres.',
     ],
+    'mimes' => 'El campo :attribute debe ser un archivo de tipo: :values.',
     'min' => [
         'array' => 'El campo :attribute debe tener al menos :min elementos.',
         'numeric' => 'El campo :attribute debe ser al menos :min.',

@@ -1,0 +1,53 @@
+{
+    "$schema": "https://json.schemastore.org/composer",
+    "name": "walter-202/filament-cobros",
+    "description": "Pantallas Filament de cobros: credenciales por sede, cobro con QR y avisos recibidos.",
+    "type": "library",
+    "license": "proprietary",
+    "keywords": ["cobros", "pagos", "qr", "filament", "bolivia"],
+    "require": {
+        "php": "^8.3",
+        "filament/filament": "^5.12",
+        "illuminate/contracts": "^13.0",
+        "illuminate/database": "^13.0",
+        "illuminate/http": "^13.0",
+        "illuminate/support": "^13.0",
+        "walter-202/laravel-cobros": "*@dev"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Walter\\Cobros\\Filament\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Walter\\Cobros\\Filament\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Walter\\Cobros\\Filament\\CobrosFilamentServiceProvider"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../core",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

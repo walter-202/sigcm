@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="APP_ENV" value="testing" force="false"/>
+        <!--
+            Por defecto la suite del paquete corre en SQLite en memoria: no toca
+            ninguna base compartida. Para correrla contra PostgreSQL se pasan
+            DB_CONNECTION=pgsql, DB_PORT, DB_DATABASE (una base propia terminada
+            en `_test`, nunca `db_sigcm*`), DB_USERNAME y DB_PASSWORD por entorno.
+        -->
+        <env name="DB_CONNECTION" value="sqlite" force="false"/>
+        <env name="DB_DATABASE" value=":memory:" force="false"/>
+    </php>
+</phpunit>

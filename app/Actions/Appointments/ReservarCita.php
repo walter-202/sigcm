@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Appointments;
 
+use App\Actions\Cobros\SincronizarCobroDeCita;
 use App\Data\Appointments\ReservarCitaData;
 use App\Enums\AppointmentStatus;
 use App\Exceptions\Domain\EstadoNoAgendable;
@@ -60,16 +61,26 @@ final class ReservarCita
         $this->assertDoctorWorksAtSite($doctor, $siteId);
 
         try {
-            return DB::transaction(fn (): Appointment => Appointment::query()->create([
-                'patient_id' => $data->patientId,
-                'doctor_id' => $data->doctorId,
-                'site_id' => $siteId,
-                'created_by_user_id' => $data->createdByUserId,
-                'starts_at' => $start,
-                'ends_at' => $end,
-                'status' => $data->status,
-                'reason' => $data->reason,
-            ]));
+            return DB::transaction(function () use ($data, $siteId, $start, $end): Appointment {
+                $appointment = Appointment::query()->create([
+                    'patient_id' => $data->patientId,
+                    'doctor_id' => $data->doctorId,
+                    'site_id' => $siteId,
+                    'service_id' => $data->serviceId,
+                    'created_by_user_id' => $data->createdByUserId,
+                    'starts_at' => $start,
+                    'ends_at' => $end,
+                    'status' => $data->status,
+                    'reason' => $data->reason,
+                ]);
+
+                // La cita nace con su cobro y el precio de esa sede congelado,
+                // igual que desde la página de alta: si no, crear desde el
+                // calendario dejaba citas sin cobro.
+                app(SincronizarCobroDeCita::class)->execute($appointment);
+
+                return $appointment;
+            });
         } catch (\Throwable $exception) {
             throw $this->translator->translate($exception);
         }
@@ -86,13 +97,14 @@ final class ReservarCita
             return $data->siteId;
         }
 
-        $currentSiteId = app(CurrentSite::class)->id();
+        $user = Auth::user();
+
+        $currentSiteId = app(CurrentSite::class)->resolveId($user);
 
         if ($currentSiteId !== null) {
             return $currentSiteId;
         }
 
-        $user = Auth::user();
         $available = app(CurrentSite::class)->availableFor($user);
 
         if ($available->count() === 1) {

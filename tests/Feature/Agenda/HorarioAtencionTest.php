@@ -6,6 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Filament\Pages\HorarioAtencion;
 use App\Filament\Resources\Appointments\Pages\CreateAppointment;
 use App\Models\Appointment;
+use App\Models\Site;
 use App\Models\User;
 use App\Settings\ClinicScheduleSettings;
 use App\Settings\ClinicScheduleSettingsRepository;
@@ -114,6 +115,8 @@ class HorarioAtencionTest extends TestCase
         return [
             'patient_id' => 2,
             'doctor_id' => 2,
+            // `super_admin` en «Todas» debe elegir la sede al crear la cita.
+            'site_id' => Site::query()->orderBy('id')->value('id'),
             'starts_at' => '2026-12-04 08:00:00',
             'ends_at' => '2026-12-04 08:30:00',
             'status' => AppointmentStatus::Pending->value,
