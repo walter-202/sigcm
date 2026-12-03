@@ -1,52 +1,94 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Filament\Widgets;
 
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
-use Illuminate\Support\Facades\DB;
-use Leandrocfe\FilamentApexCharts\Widgets\ApexChartWidget;
+use Filament\Support\Colors\Color;
+use Filament\Widgets\ChartWidget;
 
-class AppointmentsByStatusChartWidget extends ApexChartWidget
+class AppointmentsByStatusChartWidget extends ChartWidget
 {
     protected static ?int $sort = 2;
 
-    protected static ?string $chartId = 'appointmentsByStatusChart';
+    protected static ?bool $isLazyLoaded = false;
 
-    protected static bool $isLazy = false;
+    public function getHeading(): string
+    {
+        return __('exportaciones.charts.appointments_by_status.heading');
+    }
 
-    protected static ?string $heading = 'Distribución de citas médicas por estado';
+    protected function getType(): string
+    {
+        return 'doughnut';
+    }
 
     /**
      * @return array<string, mixed>
      */
-    protected function getOptions(): array
+    protected function getData(): array
     {
         $counts = Appointment::query()
-            ->select('status', DB::raw('COUNT(*)::int as total'))
+            ->selectRaw('status, COUNT(*) AS total')
             ->groupBy('status')
             ->pluck('total', 'status')
             ->all();
 
         $labels = [];
         $series = [];
+        $colors = [];
 
         foreach (AppointmentStatus::cases() as $status) {
             $labels[] = $status->getLabel();
             $series[] = (int) ($counts[$status->value] ?? 0);
+            $colors[] = self::hexFor($status->getColor());
         }
 
         return [
-            'chart' => [
-                'type' => 'donut',
-                'height' => 280,
+            'datasets' => [
+                [
+                    'label' => __('exportaciones.charts.appointments_by_status.heading'),
+                    'data' => $series,
+                    'backgroundColor' => $colors,
+                    'borderColor' => '#ffffff',
+                    'borderWidth' => 2,
+                ],
             ],
-            'series' => $series,
             'labels' => $labels,
-            'colors' => ['#f59e0b', '#3b82f6', '#14b8a6', '#22c55e', '#ef4444', '#64748b'],
-            'legend' => [
-                'position' => 'bottom',
-            ],
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getOptions(): array
+    {
+        return [
+            'plugins' => [
+                'legend' => [
+                    'position' => 'bottom',
+                ],
+            ],
+            'maintainAspectRatio' => false,
+        ];
+    }
+
+    /**
+     * Color de la paleta Filament para cada estado, coherente con `getColor()`.
+     */
+    private static function hexFor(string $color): string
+    {
+        $palette = match ($color) {
+            'warning' => Color::Amber,
+            'info' => Color::Blue,
+            'primary' => Color::Teal,
+            'success' => Color::Green,
+            'danger' => Color::Red,
+            default => Color::Gray,
+        };
+
+        return Color::convertToHex($palette[600]);
     }
 }

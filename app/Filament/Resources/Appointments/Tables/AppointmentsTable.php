@@ -3,16 +3,16 @@
 namespace App\Filament\Resources\Appointments\Tables;
 
 use App\Enums\AppointmentStatus;
+use App\Filament\Exports\AppointmentExporter;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use Filament\Actions\EditAction;
+use Filament\Actions\ExportAction;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use pxlrbt\FilamentExcel\Actions\ExportAction;
-use pxlrbt\FilamentExcel\Exports\ExcelExport;
 
 class AppointmentsTable
 {
@@ -63,12 +63,8 @@ class AppointmentsTable
             ])
             ->headerActions([
                 ExportAction::make('exportarCitas')
-                    ->label(__('sigcm.actions.export_excel'))
-                    ->exports([
-                        ExcelExport::make()
-                            ->fromTable()
-                            ->withFilename('citas-sigcm-'.date('Y-m-d')),
-                    ]),
+                    ->label(__('exportaciones.actions.export_appointments'))
+                    ->exporter(AppointmentExporter::class),
             ])
             ->recordActions([
                 AppointmentResource::makeAttendAction(),

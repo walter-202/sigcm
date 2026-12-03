@@ -2,11 +2,14 @@
 
 namespace App\Providers\Filament;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Widgets\AppointmentsByStatusChartWidget;
 use App\Filament\Widgets\ClinicalActivityByDoctorChartWidget;
 use App\Filament\Widgets\SigcmStatsOverviewWidget;
 use App\Http\Middleware\SetPostgresAuditActor;
+use App\Support\Exports\AuditExportRecorder;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
+use Filament\Actions\Exports\Models\Export;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -23,11 +26,23 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
-use Leandrocfe\FilamentApexCharts\FilamentApexChartsPlugin;
-use pxlrbt\FilamentSpotlight\SpotlightPlugin;
 
 class AdminPanelProvider extends PanelProvider
 {
+    public function boot(): void
+    {
+        // La exportación de la bitácora queda registrada en audit_events cuando el
+        // export se completa, no cuando se crea: si se registra en `created`, el
+        // evento nuevo entra en la tabla antes de que el job lea los datos y, con
+        // el recorte a `total_rows`, desplaza al evento más antiguo del archivo
+        // (el CSV de N eventos perdía el id 1).
+        Export::updated(function (Export $export): void {
+            if ($export->wasChanged('completed_at') && $export->completed_at !== null) {
+                AuditExportRecorder::register($export);
+            }
+        });
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -39,10 +54,12 @@ class AdminPanelProvider extends PanelProvider
             ->colors([
                 'primary' => Color::Teal,
             ])
-            ->navigationGroups([
-                __('sigcm.nav.clinical_management'),
-                __('sigcm.nav.security_admin'),
-            ])
+            // El enum fija el orden del menú: Agenda, Atención clínica y Seguridad.
+            // Se pasa la clase (no una lista de casos) para que Filament convierta
+            // cada caso a su NavigationGroup con la etiqueta del enum.
+            ->navigationGroups(NavigationGroup::class)
+            ->databaseNotifications()
+            ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
@@ -69,10 +86,8 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->plugins([
                 FilamentShieldPlugin::make()
-                    ->navigationGroup(fn (): string => __('sigcm.nav.security_admin')),
+                    ->navigationGroup(NavigationGroup::Security),
                 CalendarPlugin::make(),
-                FilamentApexChartsPlugin::make(),
-                SpotlightPlugin::make(),
             ])
             ->authMiddleware([
                 Authenticate::class,
