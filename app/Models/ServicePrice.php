@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Money;
 
 /**
@@ -96,6 +97,16 @@ class ServicePrice extends Model
     public function formatted(): string
     {
         return $this->toMoney()->format();
+    }
+
+    /**
+     * ¿El precio ya tiene cobros asociados? Entonces es histórico y no se toca.
+     */
+    public function hasCharges(): bool
+    {
+        return Charge::query()
+            ->where('service_price_id', $this->getKey())
+            ->exists();
     }
 
     public function isOpenEnded(): bool

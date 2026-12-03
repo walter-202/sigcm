@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use InvalidArgumentException;
 use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\PaymentMethod;
+use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Models\Payment;
 use Walter\Cobros\Money;
@@ -39,7 +40,9 @@ final class RegistrarPagoManual
         ?CashSession $cashSession = null,
         array $metadata = [],
     ): Payment {
-        $this->assertMethodRules($method, $reference);
+        $this->assertMethodRules($method, $reference, $receiptPath);
+        $this->assertPositiveAmount($amount);
+        $this->assertChargeAcceptsPayment($charge);
 
         if ($method === PaymentMethod::Cash) {
             $cashSession ??= $this->requireOpenCashSession($charge);
@@ -48,19 +51,23 @@ final class RegistrarPagoManual
         /** @var class-string<Payment> $paymentModel */
         $paymentModel = CobrosServiceProvider::paymentModel();
 
-        $needsVerification = $method !== PaymentMethod::Cash && $receiptPath !== null;
+        // Todo pago que no es efectivo espera verificación, con o sin
+        // comprobante: nadie puede autoaprobarse una transferencia.
+        $needsVerification = $method !== PaymentMethod::Cash;
 
         /** @var Payment $payment */
         $payment = $paymentModel::query()->create([
             'charge_id' => $charge->getKey(),
             'cash_session_id' => $cashSession?->getKey(),
             'site_id' => $charge->getAttribute('site_id'),
-            'status' => $needsVerification ? 'pending_verification' : 'completed',
+            'status' => $needsVerification ? PaymentStatus::PendingVerification : PaymentStatus::Completed,
             'method' => $method,
             'currency' => $amount->currency,
             'amount_cents' => $amount->cents,
             'reference' => $reference,
             'receipt_path' => $receiptPath,
+            'receipt_disk' => $receiptPath === null ? null : 'local',
+            'registered_by' => Auth::id(),
             'metadata' => $metadata === [] ? null : $metadata,
             'completed_at' => $needsVerification ? null : now(),
         ]);
@@ -106,10 +113,35 @@ final class RegistrarPagoManual
         return $session;
     }
 
-    private function assertMethodRules(PaymentMethod $method, ?string $reference): void
+    private function assertMethodRules(PaymentMethod $method, ?string $reference, ?string $receiptPath): void
     {
-        if ($method->requiresReference() && blank($reference)) {
+        if ($method === PaymentMethod::Cash) {
+            return;
+        }
+
+        if (blank($reference)) {
             throw new InvalidArgumentException(__('caja.errors.reference_required'));
+        }
+
+        if (blank($receiptPath)) {
+            throw new InvalidArgumentException(__('caja.errors.receipt_required'));
+        }
+    }
+
+    private function assertPositiveAmount(Money $amount): void
+    {
+        if ($amount->cents <= 0) {
+            throw new InvalidArgumentException(__('caja.errors.amount_must_be_positive'));
+        }
+    }
+
+    /**
+     * Un cobro anulado no admite pagos nuevos.
+     */
+    private function assertChargeAcceptsPayment(Charge $charge): void
+    {
+        if ($charge->isVoided()) {
+            throw new InvalidArgumentException(__('caja.errors.charge_voided'));
         }
     }
 }

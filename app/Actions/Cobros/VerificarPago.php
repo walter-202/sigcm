@@ -7,6 +7,7 @@ namespace App\Actions\Cobros;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
+use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Models\Payment;
 use Walter\Cobros\Money;
@@ -14,9 +15,11 @@ use Walter\Cobros\Money;
 /**
  * Verifica o rechaza un pago informado (#39, FIN-03).
  *
- * Quien verifica ve el comprobante en el modal; rechazar exige motivo. Aprobar
- * aplica el monto al cobro (pagado o pagado parcial). Un pago pendiente de
- * verificación no cancela la reserva: solo cambia su propio estado.
+ * - Solo un pago `pending_verification` se puede verificar o rechazar, y el
+ *   chequeo se hace **dentro** de la transacción con `lockForUpdate()`, así dos
+ *   personas no aplican el mismo pago dos veces.
+ * - Un cobro anulado no se resucita: el pago pasa a revisión y se avisa.
+ * - Rechazar exige motivo.
  */
 final class VerificarPago
 {
@@ -27,19 +30,28 @@ final class VerificarPago
      */
     public function approve(Payment $payment, ?int $verifiedBy = null): Payment
     {
-        if ((string) $payment->getAttribute('status') !== 'pending_verification') {
-            throw new InvalidArgumentException(__('caja.errors.payment_not_pending'));
-        }
+        $voidedCharge = false;
 
-        $charge = $payment->charge;
+        $result = DB::transaction(function () use ($payment, $verifiedBy, &$voidedCharge): Payment {
+            $locked = $this->lockPending($payment);
 
-        if (! $charge instanceof Charge) {
-            throw new RuntimeException('El pago no tiene cobro asociado.');
-        }
+            $charge = $locked->charge;
 
-        return DB::transaction(function () use ($payment, $charge, $verifiedBy): Payment {
-            $payment->forceFill([
-                'status' => 'completed',
+            if (! $charge instanceof Charge) {
+                throw new RuntimeException('El pago no tiene cobro asociado.');
+            }
+
+            if ($charge->isVoided()) {
+                // El cobro anulado no se resucita. La marca de revisión se
+                // escribe fuera de la transacción (abajo), porque el `throw`
+                // revierte lo que se guarde aquí.
+                $voidedCharge = true;
+
+                return $locked;
+            }
+
+            $locked->forceFill([
+                'status' => PaymentStatus::Completed,
                 'completed_at' => now(),
                 'verified_by' => $verifiedBy,
                 'verified_at' => now(),
@@ -47,12 +59,25 @@ final class VerificarPago
 
             $this->registrar->applyCompletedPayment(
                 $charge,
-                $payment,
-                new Money((int) $payment->getAttribute('amount_cents'), (string) $payment->getAttribute('currency')),
+                $locked,
+                new Money((int) $locked->getAttribute('amount_cents'), (string) $locked->getAttribute('currency')),
             );
 
-            return $payment->refresh();
+            return $locked->refresh();
         });
+
+        if ($voidedCharge) {
+            $result->forceFill([
+                'status' => PaymentStatus::RequiresReview,
+                'review_reason' => __('caja.errors.charge_voided_verification'),
+                'verified_by' => $verifiedBy,
+                'verified_at' => now(),
+            ])->save();
+
+            throw new InvalidArgumentException(__('caja.errors.charge_voided_verification'));
+        }
+
+        return $result;
     }
 
     /**
@@ -66,18 +91,42 @@ final class VerificarPago
             throw new InvalidArgumentException(__('caja.errors.rejection_reason_required'));
         }
 
-        if ((string) $payment->getAttribute('status') !== 'pending_verification') {
+        return DB::transaction(function () use ($payment, $reason, $verifiedBy): Payment {
+            $locked = $this->lockPending($payment);
+
+            $locked->forceFill([
+                'status' => PaymentStatus::Rejected,
+                'rejected_at' => now(),
+                'rejection_reason' => $reason,
+                'verified_by' => $verifiedBy,
+                'verified_at' => now(),
+            ])->save();
+
+            return $locked->refresh();
+        });
+    }
+
+    /**
+     * Bloquea el pago y confirma que sigue pendiente de verificación.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function lockPending(Payment $payment): Payment
+    {
+        $locked = $payment->newQuery()
+            ->withoutGlobalScopes()
+            ->whereKey($payment->getKey())
+            ->lockForUpdate()
+            ->first();
+
+        if (! $locked instanceof Payment) {
             throw new InvalidArgumentException(__('caja.errors.payment_not_pending'));
         }
 
-        $payment->forceFill([
-            'status' => 'rejected',
-            'rejected_at' => now(),
-            'rejection_reason' => $reason,
-            'verified_by' => $verifiedBy,
-            'verified_at' => now(),
-        ])->save();
+        if ($locked->status !== PaymentStatus::PendingVerification) {
+            throw new InvalidArgumentException(__('caja.errors.payment_not_pending'));
+        }
 
-        return $payment->refresh();
+        return $locked;
     }
 }

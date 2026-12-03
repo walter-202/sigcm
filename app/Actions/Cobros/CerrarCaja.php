@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Cobros;
 
 use App\Models\CashSession;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Walter\Cobros\Money;
 
@@ -19,20 +20,31 @@ final class CerrarCaja
 {
     public function execute(CashSession $session, Money $counted, ?string $notes = null, ?int $closedBy = null): CashSession
     {
-        if ($session->isClosed()) {
-            throw new InvalidArgumentException(__('caja.errors.session_closed'));
-        }
+        // Se cierra en una transacción con bloqueo: si entra un pago entre el
+        // cálculo de totales y el cierre, el conteo quedaría mal.
+        return DB::transaction(function () use ($session, $counted, $notes, $closedBy): CashSession {
+            $locked = CashSession::query()->whereKey($session->getKey())->lockForUpdate()->firstOrFail();
 
-        $totals = $session->totalsByMethod();
-        $expected = $session->opening_cents + (int) ($totals['cash'] ?? 0);
+            if ($locked->isClosed()) {
+                throw new InvalidArgumentException(__('caja.errors.session_closed'));
+            }
+
+            return $this->closeLocked($locked, $counted, $notes, $closedBy);
+        });
+    }
+
+    private function closeLocked(CashSession $locked, Money $counted, ?string $notes, ?int $closedBy): CashSession
+    {
+        $totals = $locked->totalsByMethod();
+        $expected = $locked->opening_cents + (int) ($totals['cash'] ?? 0);
         $difference = $counted->cents - $expected;
 
         if ($difference !== 0 && trim((string) $notes) === '') {
             throw new InvalidArgumentException(__('caja.errors.difference_reason_required'));
         }
 
-        $session->close($counted->cents, $notes, $closedBy, $totals);
+        $locked->close($counted->cents, $notes, $closedBy, $totals);
 
-        return $session->refresh();
+        return $locked->refresh();
     }
 }

@@ -7,6 +7,7 @@ namespace App\Actions\Cobros;
 use App\Models\Appointment;
 use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\ChargeState;
+use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Models\Charge;
 
 /**
@@ -36,6 +37,16 @@ final class AnularCobroDeCita
         if ($charge->isVoided()) {
             return $charge;
         }
+
+        // Los pagos informados y aún sin verificar no pueden sobrevivir a la
+        // anulación: se rechazan con motivo para que nadie los apruebe después.
+        $charge->payments()
+            ->where('status', PaymentStatus::PendingVerification->value)
+            ->update([
+                'status' => PaymentStatus::Rejected->value,
+                'rejected_at' => now(),
+                'rejection_reason' => __('caja.errors.charge_voided_verification'),
+            ]);
 
         $refundable = (int) $charge->getAttribute('paid_amount_cents');
 

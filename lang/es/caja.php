@@ -19,6 +19,7 @@ return [
             'reference' => 'Referencia',
             'appointment' => 'Cita',
             'created_at' => 'Creado',
+            'no_charge' => 'Sin cobro',
         ],
     ],
 
@@ -36,6 +37,7 @@ return [
         'open_session' => 'Abrir caja',
         'close_session' => 'Cerrar caja',
         'export_report' => 'Exportar reporte',
+        'open_receipt' => 'Abrir comprobante',
     ],
 
     'fields' => [
@@ -68,6 +70,9 @@ return [
         'qr' => 'QR',
     ],
 
+    'section_totals' => 'Resumen de cierre',
+    'section_payments' => 'Pagos de la caja',
+
     'session_states' => [
         'open' => 'Abierta',
         'closed' => 'Cerrada',
@@ -81,6 +86,9 @@ return [
         'payment_registered' => 'Pago registrado.',
         'payment_verified' => 'Pago verificado.',
         'payment_rejected' => 'Pago rechazado.',
+        'receipt_attached' => 'Comprobante adjunto :reference',
+        'balance_help' => 'Saldo pendiente: :balance',
+        'receipt_file_help' => 'Adjunta el comprobante (PDF o imagen) para que otra persona lo verifique.',
         'session_opened' => 'Caja abierta.',
         'session_closed' => 'Caja cerrada.',
     ],
@@ -95,7 +103,12 @@ return [
         'reference_required' => 'Los pagos que no son en efectivo necesitan una referencia.',
         'duplicate_reference' => 'Ya existe un pago con esa referencia en esta sede.',
         'receipt_required' => 'Adjunta el comprobante para verificar el pago.',
+        'receipt_missing' => 'El pago no tiene comprobante adjunto.',
         'rejection_reason_required' => 'Para rechazar un pago hay que indicar el motivo.',
+        'amount_must_be_positive' => 'El importe debe ser mayor que cero.',
+        'charge_voided' => 'El cobro está anulado y no admite pagos.',
+        'charge_voided_verification' => 'El cobro está anulado: el pago queda en revisión.',
+        'session_not_owned' => 'Esa caja no te pertenece.',
         'payment_not_pending' => 'Ese pago ya no está pendiente de verificación.',
     ],
 ];

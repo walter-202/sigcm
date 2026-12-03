@@ -41,6 +41,14 @@ class RolesAndPermissionsSeeder extends Seeder
         'View:HorarioAtencionPage',
         // Multisede (#36): catálogo de sedes, solo administración.
         'ViewAny:Site', 'View:Site', 'Create:Site', 'Update:Site',
+        // Servicios y cobros (#37–#40). Es la fuente de verdad de la matriz de
+        // roles; las migraciones solo hacen backfill.
+        'ViewAny:Service', 'View:Service', 'Create:Service', 'Update:Service', 'Delete:Service',
+        'ViewAny:ServicePrice', 'View:ServicePrice', 'Create:ServicePrice', 'Update:ServicePrice', 'Delete:ServicePrice',
+        'ViewAny:Charge', 'View:Charge', 'Create:Charge', 'Update:Charge', 'Delete:Charge',
+        'ViewAny:Payment', 'View:Payment', 'Create:Payment', 'Update:Payment', 'Verify:Payment', 'Delete:Payment',
+        'ViewAny:CashSession', 'View:CashSession', 'Create:CashSession', 'Update:CashSession', 'Delete:CashSession',
+        'ViewAny:CobrosReport', 'View:CobrosReport',
         // Modelos clínicos y de agenda con Policy propia (#57).
         'ViewAny:PatientAllergy', 'View:PatientAllergy', 'Create:PatientAllergy', 'Update:PatientAllergy',
         'ViewAny:PatientCondition', 'View:PatientCondition', 'Create:PatientCondition', 'Update:PatientCondition',
@@ -76,6 +84,11 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:CareEpisode', 'View:CareEpisode', 'Create:CareEpisode', 'Update:CareEpisode',
         'ViewAny:ConsultationAmendment', 'View:ConsultationAmendment', 'Create:ConsultationAmendment',
         'ViewAny:AppointmentReschedule', 'View:AppointmentReschedule',
+        // Cobros: el médico consulta el cobro de sus consultas y nada más.
+        'ViewAny:Service', 'View:Service',
+        'ViewAny:ServicePrice', 'View:ServicePrice',
+        'ViewAny:Charge', 'View:Charge',
+        'ViewAny:Payment', 'View:Payment',
     ];
 
     /**
@@ -92,6 +105,14 @@ class RolesAndPermissionsSeeder extends Seeder
         'View:SigcmStatsOverviewWidget',
         'ViewAny:PatientAllergy', 'View:PatientAllergy',
         'ViewAny:AppointmentReschedule', 'View:AppointmentReschedule',
+        // Servicios: consulta del catálogo y sus precios.
+        'ViewAny:Service', 'View:Service',
+        'ViewAny:ServicePrice', 'View:ServicePrice',
+        // Cobros y caja: registra pagos y abre/cierra su caja. NO verifica los
+        // pagos que ella misma registra (segregación de funciones).
+        'ViewAny:Charge', 'View:Charge', 'Create:Charge', 'Update:Charge',
+        'ViewAny:Payment', 'View:Payment', 'Create:Payment', 'Update:Payment',
+        'ViewAny:CashSession', 'View:CashSession', 'Create:CashSession', 'Update:CashSession',
     ];
 
     public function run(): void

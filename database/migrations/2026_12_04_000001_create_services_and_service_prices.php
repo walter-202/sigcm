@@ -48,6 +48,9 @@ return new class extends Migration
             $table->index(['service_id', 'valid_from']);
         });
 
+        // Un precio de cero o negativo no es un precio: se corta en la base.
+        DB::statement('ALTER TABLE service_prices ADD CONSTRAINT ck_service_prices_price_positive CHECK (price > 0)');
+
         // Postgres necesita btree_gist para combinar la igualdad de columnas con
         // el solapamiento de rangos en un EXCLUDE.
         DB::statement('CREATE EXTENSION IF NOT EXISTS btree_gist');

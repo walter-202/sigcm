@@ -6,6 +6,7 @@ namespace App\Support\Sites;
 
 use App\Models\Site;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Sede actual de la sesión.
@@ -46,6 +47,27 @@ final class CurrentSite
     /**
      * Indica si la sesión está en modo «Todas las sedes».
      */
+    /**
+     * Sede efectiva para operar: la de la sesión o, si no hay ninguna elegida,
+     * la única sede asignada al usuario.
+     *
+     * El selector solo escribe en la sesión cuando cambia de valor, así que un
+     * usuario con una sola sede nunca tendría `id()` y no podría abrir caja.
+     */
+    public function resolveId(?object $user = null): ?int
+    {
+        $selected = $this->id();
+
+        if ($selected !== null) {
+            return $selected;
+        }
+
+        $user ??= Auth::user();
+        $available = $this->availableFor($user);
+
+        return $available->count() === 1 ? (int) $available->first()->getKey() : null;
+    }
+
     public function isAll(): bool
     {
         return $this->id() === null;

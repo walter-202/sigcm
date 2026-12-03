@@ -10,6 +10,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Models\Charge;
+use Walter\Cobros\Money;
 
 class ChargesTable
 {
@@ -35,7 +36,9 @@ class ChargesTable
                     ->sortable(query: fn ($query, string $direction) => $query->orderBy('amount_cents', $direction)),
                 TextColumn::make('paid_amount')
                     ->label(__('caja.charges.fields.paid'))
-                    ->state(fn (Charge $record): string => $record->paid_amount?->format() ?? '—')
+                    ->state(fn (Charge $record): string => Money::formatCents(
+                        (int) $record->getAttribute('paid_amount_cents') ?: 0,
+                    ))
                     ->badge()
                     ->color(fn (Charge $record): string => $record->isPaid() ? 'success' : 'gray'),
                 TextColumn::make('status')

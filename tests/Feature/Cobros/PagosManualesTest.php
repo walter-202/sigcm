@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Cobros;
 
 use App\Actions\Cobros\AbrirCaja;
+use App\Actions\Cobros\AnularCobroDeCita;
 use App\Actions\Cobros\RegistrarPagoManual;
 use App\Actions\Cobros\SincronizarCobroDeCita;
 use App\Actions\Cobros\VerificarPago;
@@ -22,7 +23,9 @@ use InvalidArgumentException;
 use Tests\TestCase;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Enums\PaymentMethod;
+use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Models\Charge;
+use Walter\Cobros\Models\Payment;
 use Walter\Cobros\Money;
 
 /**
@@ -108,7 +111,7 @@ class PagosManualesTest extends TestCase
                 method: PaymentMethod::Cash,
             );
 
-            $this->assertSame('completed', (string) $payment->getAttribute('status'));
+            $this->assertSame(PaymentStatus::Completed, $payment->status);
             $this->assertSame($session->id, (int) $payment->getAttribute('cash_session_id'));
             $this->assertSame(ChargeState::Paid, $charge->refresh()->status);
         });
@@ -129,7 +132,7 @@ class PagosManualesTest extends TestCase
                 receiptPath: 'comprobantes/trf-001.pdf',
             );
 
-            $this->assertSame('pending_verification', (string) $payment->getAttribute('status'));
+            $this->assertSame(PaymentStatus::PendingVerification, $payment->status);
             // El cobro sigue abierto: un pago informado no cierra nada.
             $this->assertSame(ChargeState::Open, $charge->refresh()->status);
         });
@@ -152,7 +155,7 @@ class PagosManualesTest extends TestCase
 
             app(VerificarPago::class)->approve($payment->refresh(), (int) $user->id);
 
-            $this->assertSame('completed', (string) $payment->refresh()->getAttribute('status'));
+            $this->assertSame(PaymentStatus::Completed, $payment->refresh()->status);
             $this->assertSame((int) $user->id, (int) $payment->getAttribute('verified_by'));
             $this->assertSame(ChargeState::Paid, $charge->refresh()->status);
         });
@@ -222,7 +225,7 @@ class PagosManualesTest extends TestCase
 
             app(VerificarPago::class)->reject($payment, 'Comprobante ilegible', (int) $user->id);
 
-            $this->assertSame('rejected', (string) $payment->refresh()->getAttribute('status'));
+            $this->assertSame(PaymentStatus::Rejected, $payment->refresh()->status);
             $this->assertSame('Comprobante ilegible', $payment->getAttribute('rejection_reason'));
             $this->assertSame(ChargeState::Open, $charge->refresh()->status);
         });
@@ -256,6 +259,116 @@ class PagosManualesTest extends TestCase
             }
 
             $this->assertTrue($threw, 'La referencia duplicada debe rechazarse.');
+        });
+    }
+
+    public function test_un_importe_cero_o_negativo_se_rechaza(): void
+    {
+        $this->enTransaccion(function (): void {
+            $user = $this->cajero();
+            $this->actingAs($user);
+
+            $charge = $this->cobro('100.00');
+            app(AbrirCaja::class)->execute((int) $user->id, (int) $charge->getAttribute('site_id'));
+
+            foreach (['0.00', '-50.00'] as $amount) {
+                try {
+                    app(RegistrarPagoManual::class)->execute(
+                        charge: $charge,
+                        amount: Money::ofDecimal($amount),
+                        method: PaymentMethod::Cash,
+                    );
+                    $this->fail("El importe {$amount} debió rechazarse.");
+                } catch (InvalidArgumentException) {
+                    // Esperado.
+                }
+            }
+
+            $this->assertSame(0, Payment::query()->count());
+        });
+    }
+
+    public function test_una_transferencia_sin_comprobante_no_se_autoaprueba(): void
+    {
+        $this->enTransaccion(function (): void {
+            $this->actingAs($this->cajero());
+
+            $charge = $this->cobro('100.00');
+
+            $this->expectException(InvalidArgumentException::class);
+
+            app(RegistrarPagoManual::class)->execute(
+                charge: $charge,
+                amount: Money::ofDecimal('100.00'),
+                method: PaymentMethod::Transfer,
+                reference: 'TRF-SIN-ADJUNTO',
+            );
+        });
+    }
+
+    public function test_no_se_puede_verificar_un_pago_sobre_un_cobro_anulado(): void
+    {
+        $this->enTransaccion(function (): void {
+            $user = $this->cajero();
+            $this->actingAs($user);
+
+            $charge = $this->cobro('100.00');
+
+            $payment = app(RegistrarPagoManual::class)->execute(
+                charge: $charge,
+                amount: Money::ofDecimal('100.00'),
+                method: PaymentMethod::Transfer,
+                reference: 'TRF-ANULADO',
+                receiptPath: 'comprobantes/x.pdf',
+            );
+
+            app(AnularCobroDeCita::class);
+            $charge->forceFill([
+                'status' => ChargeState::Voided,
+                'voided_at' => now(),
+                'void_reason' => 'Cita cancelada',
+            ])->save();
+
+            try {
+                app(VerificarPago::class)->approve($payment->refresh(), (int) $user->id);
+                $this->fail('No se debe verificar un pago de un cobro anulado.');
+            } catch (InvalidArgumentException) {
+                // Esperado.
+            }
+
+            $this->assertSame(PaymentStatus::RequiresReview, $payment->refresh()->status);
+            $this->assertSame(ChargeState::Voided, $charge->refresh()->status);
+            $this->assertNull($charge->paid_at);
+        });
+    }
+
+    public function test_un_pago_duplicado_no_se_aplica_dos_veces(): void
+    {
+        $this->enTransaccion(function (): void {
+            $user = $this->cajero();
+            $this->actingAs($user);
+
+            $charge = $this->cobro('100.00');
+
+            $payment = app(RegistrarPagoManual::class)->execute(
+                charge: $charge,
+                amount: Money::ofDecimal('100.00'),
+                method: PaymentMethod::Transfer,
+                reference: 'TRF-DOBLE',
+                receiptPath: 'comprobantes/y.pdf',
+            );
+
+            app(VerificarPago::class)->approve($payment->refresh(), (int) $user->id);
+
+            try {
+                // Segundo verificador con el objeto viejo en memoria.
+                app(VerificarPago::class)->approve($payment, (int) $user->id);
+                $this->fail('La segunda verificación debió fallar.');
+            } catch (InvalidArgumentException) {
+                // Esperado.
+            }
+
+            $this->assertSame(10000, (int) $charge->refresh()->getAttribute('paid_amount_cents'));
         });
     }
 

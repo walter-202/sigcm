@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Cobros;
 
 use App\Models\CashSession;
+use Illuminate\Database\QueryException;
 use InvalidArgumentException;
 use Walter\Cobros\Money;
 
@@ -24,12 +25,22 @@ final class AbrirCaja
             throw new InvalidArgumentException(__('caja.errors.session_already_open'));
         }
 
-        return CashSession::query()->create([
-            'user_id' => $userId,
-            'site_id' => $siteId,
-            'status' => CashSession::STATUS_OPEN,
-            'opened_at' => now(),
-            'opening_cents' => $opening->cents,
-        ]);
+        try {
+            return CashSession::query()->create([
+                'user_id' => $userId,
+                'site_id' => $siteId,
+                'status' => CashSession::STATUS_OPEN,
+                'opened_at' => now(),
+                'opening_cents' => $opening->cents,
+            ]);
+        } catch (QueryException $exception) {
+            // Doble clic: el índice único parcial gana la carrera y se traduce
+            // al mismo mensaje de negocio en vez de un 500.
+            if (str_contains($exception->getMessage(), 'cash_sessions_one_open_per_user_site')) {
+                throw new InvalidArgumentException(__('caja.errors.session_already_open'));
+            }
+
+            throw $exception;
+        }
     }
 }

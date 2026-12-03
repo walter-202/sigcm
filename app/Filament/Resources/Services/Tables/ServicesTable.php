@@ -48,6 +48,8 @@ class ServicesTable
                     ->label(__('servicios.fields.is_active'))
                     ->boolean(),
             ])
+            ->emptyStateHeading(__('servicios.empty.heading'))
+            ->emptyStateDescription(__('servicios.empty.description'))
             ->defaultSort('name')
             ->filters([
                 TernaryFilter::make('is_active')

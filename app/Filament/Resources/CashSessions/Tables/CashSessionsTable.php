@@ -48,7 +48,9 @@ class CashSessionsTable
             ->headerActions([
                 ExportAction::make('exportarCaja')
                     ->label(__('caja.actions.export_report'))
-                    ->exporter(CashSessionExporter::class),
+                    ->exporter(CashSessionExporter::class)
+                    ->visible(fn (): bool => auth()->user()?->can('ViewAny:CobrosReport') ?? false)
+                    ->authorize(fn (): bool => auth()->user()?->can('ViewAny:CobrosReport') ?? false),
             ])
             ->recordActions([
                 ViewAction::make(),

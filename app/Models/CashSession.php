@@ -128,6 +128,19 @@ class CashSession extends Model
     }
 
     /**
+     * Totales por método: al cerrar se usan los congelados; abierta, los vivos.
+     *
+     * @return array<string, int>
+     */
+    public function totals(): array
+    {
+        /** @var array<string, int>|null $frozen */
+        $frozen = $this->totals_by_method;
+
+        return $frozen ?? $this->totalsByMethod();
+    }
+
+    /**
      * Totales por método de los pagos completados de la caja.
      *
      * @return array<string, int>

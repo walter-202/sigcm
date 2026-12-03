@@ -39,7 +39,7 @@ class ListCashSessions extends ListRecords
                         ->required(),
                 ])
                 ->action(function (array $data): void {
-                    $siteId = app(CurrentSite::class)->id();
+                    $siteId = app(CurrentSite::class)->resolveId();
 
                     try {
                         if ($siteId === null) {

@@ -8,6 +8,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Walter\Cobros\Models\Charge;
+use Walter\Cobros\Money;
 
 class ChargeInfolist
 {
@@ -27,7 +28,9 @@ class ChargeInfolist
                             ->state(fn (Charge $record): string => $record->amount->format()),
                         TextEntry::make('paid_amount')
                             ->label(__('caja.charges.fields.paid'))
-                            ->state(fn (Charge $record): string => $record->paid_amount?->format() ?? '—'),
+                            ->state(fn (Charge $record): string => Money::formatCents(
+                                (int) $record->getAttribute('paid_amount_cents') ?: 0,
+                            )),
                         TextEntry::make('reference')->label(__('caja.charges.fields.reference')),
                     ]),
             ]);

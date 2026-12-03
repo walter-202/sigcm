@@ -9,6 +9,7 @@ use App\Actions\Cobros\CerrarCaja;
 use App\Actions\Cobros\RegistrarPagoManual;
 use App\Actions\Cobros\SincronizarCobroDeCita;
 use App\Enums\AppointmentStatus;
+use App\Filament\Exports\CashSessionExporter;
 use App\Models\Appointment;
 use App\Models\CashSession;
 use App\Models\Doctor;
@@ -217,6 +218,21 @@ class CajaTest extends TestCase
 
             $this->assertTrue($threw, 'El índice único parcial debe impedir la segunda caja abierta.');
         });
+    }
+
+    public function test_el_exportador_de_caja_incluye_todos_los_metodos(): void
+    {
+        $labels = array_map(
+            static fn ($column): string => (string) $column->getLabel(),
+            CashSessionExporter::getColumns(),
+        );
+
+        $this->assertContains(__('caja.methods.cash'), $labels);
+        $this->assertContains(__('caja.methods.transfer'), $labels);
+        $this->assertContains(__('caja.methods.card'), $labels);
+        $this->assertContains(__('caja.methods.voucher'), $labels);
+        $this->assertContains(__('caja.fields.expected'), $labels);
+        $this->assertContains(__('caja.fields.difference'), $labels);
     }
 
     public function test_el_cierre_sin_diferencia_no_exige_motivo(): void

@@ -31,7 +31,9 @@ class ViewCashSession extends ViewRecord
                 ->label(__('caja.actions.close_session'))
                 ->icon(Heroicon::OutlinedStopCircle)
                 ->color('warning')
-                ->visible(fn (CashSession $record): bool => $record->isOpen())
+                ->visible(fn (CashSession $record): bool => $record->isOpen()
+                    && (auth()->user()?->can('update', $record) ?? false))
+                ->authorize(fn (CashSession $record): bool => auth()->user()?->can('update', $record) ?? false)
                 ->form([
                     TextInput::make('counted_amount')
                         ->label(__('caja.fields.counted_amount'))
@@ -42,7 +44,22 @@ class ViewCashSession extends ViewRecord
                     Textarea::make('notes')
                         ->label(__('caja.fields.notes'))
                         ->maxLength(500)
-                        ->helperText(__('caja.errors.difference_reason_required')),
+                        ->required(function (CashSession $record, $get): bool {
+                            // Si el conteo no cuadra con el esperado, el motivo es
+                            // obligatorio: se valida en el propio formulario.
+                            $counted = $get('counted_amount');
+
+                            if ($counted === null || $counted === '') {
+                                return false;
+                            }
+
+                            $difference = (int) round(((float) $counted) * 100) - $record->expectedCashCents();
+
+                            return $difference !== 0;
+                        })
+                        ->validationMessages([
+                            'required' => __('caja.errors.difference_reason_required'),
+                        ]),
                 ])
                 ->action(function (CashSession $record, array $data): void {
                     try {

@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Services\RelationManagers;
 
+use App\Models\Service;
 use App\Models\ServicePrice;
 use App\Models\Site;
+use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 
 /**
@@ -50,6 +54,7 @@ class PricesRelationManager extends RelationManager
                     ->numeric()
                     ->prefix('Bs')
                     ->step('0.01')
+                    ->minValue(0.01)
                     ->required(),
                 DatePicker::make('valid_from')
                     ->label(__('servicios.fields.valid_from'))
@@ -83,6 +88,7 @@ class PricesRelationManager extends RelationManager
                     ->date()
                     ->placeholder(__('servicios.prices.open_ended')),
             ])
+            ->emptyStateHeading(__('servicios.prices.empty'))
             ->defaultSort('valid_from', 'desc')
             ->headerActions([
                 CreateAction::make()
@@ -91,11 +97,32 @@ class PricesRelationManager extends RelationManager
                         $data['currency'] = 'BOB';
 
                         return $data;
+                    })
+                    ->action(function (array $data, CreateAction $action, RelationManager $livewire): void {
+                        try {
+                            /** @var Service $service */
+                            $service = $livewire->getOwnerRecord();
+                            $service->prices()->create($data);
+                        } catch (QueryException $exception) {
+                            // El EXCLUDE de vigencias sale como 500 si no se traduce.
+                            $message = str_contains($exception->getMessage(), 'ex_service_prices_no_overlap')
+                                ? __('servicios.messages.overlap')
+                                : app(PostgresErrorTranslator::class)->message($exception);
+
+                            Notification::make()
+                                ->title($message)
+                                ->danger()
+                                ->send();
+
+                            $action->halt();
+                        }
                     }),
             ])
             ->recordActions([
-                EditAction::make(),
-                DeleteAction::make(),
+                EditAction::make()
+                    ->visible(fn (ServicePrice $record): bool => ! $record->hasCharges()),
+                DeleteAction::make()
+                    ->visible(fn (ServicePrice $record): bool => ! $record->hasCharges()),
             ]);
     }
 }

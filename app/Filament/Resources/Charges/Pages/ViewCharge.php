@@ -9,6 +9,7 @@ use App\Actions\Cobros\VerificarPago;
 use App\Filament\Resources\Charges\ChargeResource;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -16,6 +17,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 use Throwable;
 use Walter\Cobros\Enums\PaymentMethod;
@@ -34,6 +36,18 @@ class ViewCharge extends ViewRecord
     protected static string $resource = ChargeResource::class;
 
     /**
+     * Título legible en vez del ULID crudo.
+     */
+    public function getTitle(): string
+    {
+        $record = $this->getRecord();
+
+        return $record instanceof Charge
+            ? trim($record->concept.' · '.$record->amount->format())
+            : (string) __('caja.charges.title');
+    }
+
+    /**
      * @return array<int, Action>
      */
     protected function getHeaderActions(): array
@@ -50,6 +64,8 @@ class ViewCharge extends ViewRecord
         return Action::make('registrarPago')
             ->label(__('caja.actions.register_payment'))
             ->icon(Heroicon::OutlinedBanknotes)
+            ->visible(fn (): bool => auth()->user()?->can('Create:Payment') ?? false)
+            ->authorize(fn (): bool => auth()->user()?->can('Create:Payment') ?? false)
             ->form([
                 Select::make('method')
                     ->label(__('caja.fields.method'))
@@ -67,6 +83,11 @@ class ViewCharge extends ViewRecord
                     ->numeric()
                     ->prefix('Bs')
                     ->step('0.01')
+                    ->minValue(0.01)
+                    ->maxValue(fn (Charge $record): float => $record->balance()->cents / 100)
+                    ->helperText(fn (Charge $record): string => __('caja.messages.balance_help', [
+                        'balance' => $record->balance()->format(),
+                    ]))
                     ->required(),
                 TextInput::make('reference')
                     ->label(__('caja.fields.reference'))
@@ -77,8 +98,11 @@ class ViewCharge extends ViewRecord
                     ->label(__('caja.fields.receipt'))
                     ->disk('local')
                     ->directory('comprobantes')
-                    ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])
+                    // Se valida por extensión (`mimes`) y no por MIME estricto:
+                    // un PDF escaneado a veces llega como octet-stream.
+                    ->rules(['file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'])
                     ->maxSize(5120)
+                    ->required(fn ($get): bool => $get('method') !== PaymentMethod::Cash->value)
                     ->visible(fn ($get): bool => $get('method') !== PaymentMethod::Cash->value),
             ])
             ->action(function (array $data, Charge $record): void {
@@ -88,7 +112,7 @@ class ViewCharge extends ViewRecord
                         amount: Money::ofDecimal((string) $data['amount']),
                         method: PaymentMethod::from((string) $data['method']),
                         reference: $data['reference'] ?? null,
-                        receiptPath: $data['receipt_path'] ?? null,
+                        receiptPath: $this->normalizeReceipt($data['receipt_path'] ?? null),
                     );
 
                     Notification::make()
@@ -112,11 +136,18 @@ class ViewCharge extends ViewRecord
             ->label(__('caja.actions.verify_payment'))
             ->icon(Heroicon::OutlinedCheckCircle)
             ->color('success')
+            ->visible(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
+            ->authorize(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
             ->form([
                 Select::make('payment_id')
                     ->label(__('caja.fields.pending_payment'))
                     ->options(fn (Charge $record): array => $this->pendingPayments($record))
-                    ->required(),
+                    ->required()
+                    ->live()
+                    ->helperText(fn ($get): ?string => $this->receiptHint($get('payment_id'))),
+                Placeholder::make('receipt_preview')
+                    ->label(__('caja.fields.receipt'))
+                    ->content(fn ($get): HtmlString => $this->receiptLink($get('payment_id'))),
             ])
             ->action(function (array $data): void {
                 $payment = $this->findPayment((int) $data['payment_id']);
@@ -142,6 +173,8 @@ class ViewCharge extends ViewRecord
             ->label(__('caja.actions.reject_payment'))
             ->icon(Heroicon::OutlinedXCircle)
             ->color('danger')
+            ->visible(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
+            ->authorize(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
             ->form([
                 Select::make('payment_id')
                     ->label(__('caja.fields.pending_payment'))
@@ -168,6 +201,58 @@ class ViewCharge extends ViewRecord
                     $this->halt();
                 }
             });
+    }
+
+    /**
+     * `FileUpload` entrega el archivo como arreglo con una ruta relativa.
+     */
+    private function normalizeReceipt(mixed $value): ?string
+    {
+        if (is_array($value)) {
+            $value = reset($value) ?: null;
+        }
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * Texto bajo el selector: referencia y si hay comprobante.
+     */
+    private function receiptHint(mixed $paymentId): ?string
+    {
+        if (blank($paymentId)) {
+            return null;
+        }
+
+        $payment = $this->findPayment((int) $paymentId);
+
+        if (! $payment instanceof Payment) {
+            return null;
+        }
+
+        return $payment->hasReceipt()
+            ? __('caja.messages.receipt_attached', ['reference' => (string) $payment->getAttribute('reference')])
+            : __('caja.errors.receipt_missing');
+    }
+
+    /**
+     * Enlace al comprobante servido por la ruta autenticada.
+     */
+    private function receiptLink(mixed $paymentId): HtmlString
+    {
+        $payment = blank($paymentId) ? null : $this->findPayment((int) $paymentId);
+
+        if (! $payment instanceof Payment || ! $payment->hasReceipt()) {
+            return new HtmlString('<span class="text-sm text-gray-500">—</span>');
+        }
+
+        $url = route('sigcm.cobros.receipt', ['payment' => $payment->getKey()]);
+
+        return new HtmlString(sprintf(
+            '<a href="%s" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-primary-600 underline">%s</a>',
+            e($url),
+            e(__('caja.actions.open_receipt')),
+        ));
     }
 
     /**

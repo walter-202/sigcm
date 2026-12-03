@@ -50,32 +50,18 @@ return new class extends Migration
              WHERE status = 'open'"
         );
 
-        // El core deja la columna nullable; Integración la usa para atar el
-        // efectivo y las devoluciones a la caja del cajero.
+        // Atar el efectivo y las devoluciones a la caja del cajero. Las columnas
+        // de verificación (`verified_by`, `verified_at`, `receipt_path`, …) y el
+        // CHECK de estados viven en el paquete de cobros (#98), no aquí.
         Schema::table('cobros_payments', function (Blueprint $table): void {
             $table->foreignId('cash_session_id')->nullable()->after('charge_id')->constrained('cash_sessions')->restrictOnDelete();
-            $table->foreignId('verified_by')->nullable()->after('cash_session_id')->constrained('users')->nullOnDelete();
-            $table->timestampTz('verified_at')->nullable();
-            $table->text('rejection_reason')->nullable();
-            $table->string('receipt_path')->nullable();
         });
-
-        // Estados de verificación de los pagos manuales (#39).
-        DB::statement(
-            "ALTER TABLE cobros_payments
-             ADD CONSTRAINT ck_cobros_payment_status
-             CHECK (status IN ('processing','pending_verification','completed','rejected','requires_review','cancelled'))"
-        );
     }
 
     public function down(): void
     {
-        DB::statement('ALTER TABLE cobros_payments DROP CONSTRAINT IF EXISTS ck_cobros_payment_status');
-
         Schema::table('cobros_payments', function (Blueprint $table): void {
             $table->dropConstrainedForeignId('cash_session_id');
-            $table->dropConstrainedForeignId('verified_by');
-            $table->dropColumn(['verified_at', 'rejection_reason', 'receipt_path']);
         });
 
         DB::statement('DROP INDEX IF EXISTS cash_sessions_one_open_per_user_site');

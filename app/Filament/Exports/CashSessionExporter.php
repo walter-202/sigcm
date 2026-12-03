@@ -48,10 +48,16 @@ class CashSessionExporter extends Exporter
                 ->formatStateUsing(fn ($state): string => Money::formatCents((int) $state)),
             ExportColumn::make('cash_total')
                 ->label(__('caja.fields.cash_total'))
-                ->state(fn (CashSession $record): string => Money::formatCents((int) ($record->totalsByMethod()['cash'] ?? 0))),
+                ->state(fn (CashSession $record): string => Money::formatCents((int) ($record->totals()['cash'] ?? 0))),
             ExportColumn::make('transfer_total')
-                ->label(__('caja.fields.transfer_total'))
-                ->state(fn (CashSession $record): string => Money::formatCents((int) ($record->totalsByMethod()['transfer'] ?? 0))),
+                ->label(__('caja.methods.transfer'))
+                ->state(fn (CashSession $record): string => Money::formatCents((int) ($record->totals()['transfer'] ?? 0))),
+            ExportColumn::make('card_total')
+                ->label(__('caja.methods.card'))
+                ->state(fn (CashSession $record): string => Money::formatCents((int) ($record->totals()['card'] ?? 0))),
+            ExportColumn::make('voucher_total')
+                ->label(__('caja.methods.voucher'))
+                ->state(fn (CashSession $record): string => Money::formatCents((int) ($record->totals()['other'] ?? 0))),
             ExportColumn::make('expected_cash_cents')
                 ->label(__('caja.fields.expected'))
                 ->formatStateUsing(fn ($state): string => $state === null ? '-' : Money::formatCents((int) $state)),
