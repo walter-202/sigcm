@@ -10,6 +10,7 @@ use App\Models\Doctor;
 use App\Models\Patient;
 use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Database\PostgresErrorTranslator;
+use App\Support\Sites\CurrentSite;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -34,6 +35,8 @@ class CreateAppointment extends CreateRecord
     {
         $data['created_by_user_id'] = Auth::id();
 
+        $this->assertExplicitSite($data);
+
         $status = $data['status'] ?? AppointmentStatus::Pending->value;
         $status = $status instanceof AppointmentStatus ? $status : AppointmentStatus::tryFrom((string) $status);
 
@@ -46,6 +49,35 @@ class CreateAppointment extends CreateRecord
         $this->assertSchedulable($data);
 
         return $data;
+    }
+
+    /**
+     * Defensa en servidor: si el usuario puede operar en varias sedes y no hay
+     * una elegida en la sesión, la sede debe venir explícita. Sin esto, el
+     * modelo cae a la primera sede y la cita nacería en la sede —y con el
+     * precio— equivocados sin que nadie lo note.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException
+     */
+    private function assertExplicitSite(array $data): void
+    {
+        $user = Auth::user();
+
+        if ($user === null || app(CurrentSite::class)->id() !== null) {
+            return;
+        }
+
+        if (app(CurrentSite::class)->availableFor($user)->count() <= 1) {
+            return;
+        }
+
+        if (blank($data['site_id'] ?? null)) {
+            throw ValidationException::withMessages([
+                'data.site_id' => __('sedes.errors.site_required'),
+            ]);
+        }
     }
 
     /**

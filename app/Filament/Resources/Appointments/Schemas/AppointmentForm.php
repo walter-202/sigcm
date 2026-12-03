@@ -23,18 +23,18 @@ use Illuminate\Support\Carbon;
 class AppointmentForm
 {
     /**
-     * ¿Hay que pedir la sede explícitamente? Solo a un usuario con varias sedes,
-     * ninguna elegida y sin el comodín de `super_admin`.
+     * ¿Hay que pedir la sede explícitamente al crear?
+     *
+     * Sí cuando no hay sede elegida y el usuario puede operar en varias
+     * (incluido `super_admin` en modo «Todas»): crear en la primera sede por id
+     * escondía la sede, el precio y la caja equivocados. Solo se calla cuando la
+     * sede es única e inequívoca.
      */
     private static function needsExplicitSite(): bool
     {
         $user = auth()->user();
 
         if ($user === null) {
-            return false;
-        }
-
-        if ($user->hasRole('super_admin')) {
             return false;
         }
 
@@ -90,11 +90,12 @@ class AppointmentForm
                                 ->all())
                             ->default(fn (): ?int => app(CurrentSite::class)->resolveId())
                             // Con varias sedes y ninguna elegida hay que decidir
-                            // dónde se crea la cita (y su cobro). `super_admin`
-                            // conserva el comportamiento histórico: sin sede
-                            // elegida, la cita va a la primera.
+                            // dónde se crea la cita (y su cobro). Solo se pide
+                            // cuando la sede no es inequívoca; si lo es, el
+                            // campo ni se muestra.
                             ->required(fn (): bool => self::needsExplicitSite())
                             ->visible(fn (): bool => self::needsExplicitSite())
+                            ->live()
                             ->disabled(fn (mixed $record): bool => self::isExisting($record)),
                         Select::make('service_id')
                             ->label(__('servicios.fields.service'))
@@ -112,7 +113,9 @@ class AppointmentForm
                             // no siempre tienen servicio; sin él no hay cobro.
                             ->helperText(function (Get $get): ?string {
                                 $serviceId = $get('service_id');
-                                $siteId = app(CurrentSite::class)->resolveId();
+                                // La tarifa es la de la sede de la cita: si el
+                                // formulario pide elegirla, manda esa elección.
+                                $siteId = $get('site_id') ?? app(CurrentSite::class)->resolveId();
 
                                 if ($serviceId === null) {
                                     return null;

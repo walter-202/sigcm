@@ -16,6 +16,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Auth;
+use InvalidArgumentException;
 use Walter\Cobros\CobrosServiceProvider;
 
 #[Fillable([
@@ -43,16 +45,26 @@ class Appointment extends Model
         static::addGlobalScope(new SiteScope);
 
         // Toda cita pertenece a una sede. Si quien crea no la indica, se usa la
-        // sede actual de la sesión y, en su defecto, la sede inicial.
+        // sede actual de la sesión y, si el usuario solo tiene una, esa misma.
+        // Con varias sedes y ninguna elegida se falla: nunca se adivina la
+        // primera, porque la cita nacería en la sede —y con el precio— equivocados.
         static::creating(function (self $appointment): void {
             if ($appointment->getAttribute('site_id') !== null) {
                 return;
             }
 
-            // `resolveId()` cae a la única sede del usuario: con `id()` un
-            // recepcionista de una sola sede acababa creando la cita en la
-            // primera sede del sistema.
-            $appointment->setAttribute('site_id', app(CurrentSite::class)->resolveId(fallbackToFirst: true));
+            $currentSite = app(CurrentSite::class);
+            $user = Auth::user();
+
+            $siteId = $user === null
+                ? $currentSite->resolveId(null, fallbackToFirst: true) // consola y seeders
+                : $currentSite->resolveId($user);
+
+            if ($siteId === null) {
+                throw new InvalidArgumentException(__('sedes.errors.site_required'));
+            }
+
+            $appointment->setAttribute('site_id', $siteId);
         });
     }
 
