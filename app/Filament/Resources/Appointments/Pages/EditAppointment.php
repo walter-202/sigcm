@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Appointments\Pages;
 
 use App\Actions\Appointments\CorregirEstadoCita;
+use App\Actions\Cobros\SincronizarCobroDeCita;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
@@ -103,7 +104,25 @@ class EditAppointment extends EditRecord
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         try {
-            return parent::handleRecordUpdate($record, $data);
+            $updated = parent::handleRecordUpdate($record, $data);
+
+            // P0-C (opción B): el servicio sigue siendo opcional al reservar,
+            // pero si se agrega o cambia al editar la cita, el cobro se crea o
+            // recalcula con el precio vigente de la sede.
+            if ($updated instanceof Appointment && $updated->getAttribute('service_id') !== null) {
+                try {
+                    app(SincronizarCobroDeCita::class)->execute($updated);
+                } catch (Throwable $chargeException) {
+                    Notification::make()
+                        ->title(__('caja.messages.charge_sync_error'))
+                        ->body(app(PostgresErrorTranslator::class)->message($chargeException))
+                        ->warning()
+                        ->persistent()
+                        ->send();
+                }
+            }
+
+            return $updated;
         } catch (QueryException $exception) {
             Notification::make()
                 ->title('Error de integridad en agenda')

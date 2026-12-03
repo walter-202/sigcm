@@ -3,12 +3,17 @@
 use App\Models\MedicalConsultation;
 use App\Models\Payment;
 use App\Models\Prescription;
+use App\Models\Site;
+use App\Models\User;
+use App\Support\Cobros\ReceiptNumber;
+use App\Support\Formatting\PrintableFormat;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Walter\Cobros\Enums\PaymentStatus;
 
 Route::get('/', function (): RedirectResponse {
     return redirect('/admin');
@@ -68,4 +73,63 @@ Route::middleware('auth')->group(function (): void {
             'X-Content-Type-Options' => 'nosniff',
         ]);
     })->name('sigcm.cobros.receipt');
+
+    /**
+     * Recibo imprimible de un pago (P0-B).
+     *
+     * Misma autorización que el comprobante: `View:Payment` + sede del usuario
+     * (el `PaymentPolicy::view` ya compara la sede; una sede ajena responde 404
+     * por la ruta, un médico sin el permiso recibe 403). Un pago rechazado no se
+     * imprime; uno pendiente de verificación sí, con su aviso.
+     */
+    Route::get('/cobros/pagos/{payment}/recibo', function (Payment $payment): View {
+        // `View:Payment` lo tiene también el médico (consulta cobros de sus
+        // citas), pero el recibo es un documento de caja: exige además poder
+        // cobrar (`Create:Payment`), que recepción y administración tienen.
+        abort_unless(
+            (Auth::user()?->can('view', $payment) ?? false)
+            && (Auth::user()?->can('Create:Payment') ?? false),
+            403,
+        );
+
+        abort_if($payment->status === PaymentStatus::Rejected, 404);
+
+        $charge = $payment->charge;
+        /** @var Site|null $site */
+        $site = $charge === null ? null : Site::query()->find($charge->getAttribute('site_id'));
+        $patient = $charge?->payable;
+        $appointment = $charge?->appointment;
+
+        $document = null;
+
+        if ($patient !== null) {
+            $document = trim((string) $patient->getAttribute('document_number'));
+            $document = $document === '' ? null : $document;
+        }
+
+        return view('print.receipt', [
+            'payment' => $payment,
+            'charge' => $charge,
+            'site' => $site,
+            'patient' => $patient,
+            'document' => $document,
+            'concept' => (string) ($charge?->getAttribute('concept') ?? '—'),
+            'appointment' => $appointment === null
+                ? __('caja.charges.without_appointment')
+                : __('caja.charges.appointment_summary', [
+                    'id' => $appointment->getKey(),
+                    'date' => PrintableFormat::dateTime($appointment->getAttribute('starts_at')),
+                    'doctor' => $appointment->doctor?->full_name ?? '—',
+                ]),
+            'method' => __("caja.methods.{$payment->method->value}"),
+            'amount' => $payment->amount->format(),
+            'balance' => $charge?->balance()->format() ?? '—',
+            'status' => $payment->status,
+            'cashier' => $payment->getAttribute('registered_by') === null
+                ? null
+                : (User::query()->find((int) $payment->getAttribute('registered_by'))?->name),
+            'number' => ReceiptNumber::for($payment),
+            'issuedAt' => PrintableFormat::dateTime($payment->getAttribute('completed_at') ?? $payment->getAttribute('created_at')),
+        ]);
+    })->name('sigcm.cobros.payment_receipt');
 });

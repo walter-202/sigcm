@@ -20,6 +20,7 @@ use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
 use App\Models\Scopes\SiteScope;
+use App\Support\Cobros\ChargeShortcutAction;
 use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -131,6 +132,14 @@ class AppointmentResource extends Resource
             'view' => ViewAppointment::route('/{record}'),
             'edit' => EditAppointment::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * «Cobrar»: abre el cobro pendiente de la cita, si existe.
+     */
+    public static function makeChargeAction(): Action
+    {
+        return ChargeShortcutAction::forAppointment();
     }
 
     /**

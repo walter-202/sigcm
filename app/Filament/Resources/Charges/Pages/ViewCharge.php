@@ -74,6 +74,7 @@ class ViewCharge extends ViewRecord
         return [
             CobrarConQrAction::make(),
             $this->registrarPagoAction(),
+            $this->paymentsAction(),
             $this->verificarPagoAction(),
             $this->rechazarPagoAction(),
         ];
@@ -129,7 +130,7 @@ class ViewCharge extends ViewRecord
             ])
             ->action(function (array $data, Charge $record): void {
                 try {
-                    app(RegistrarPagoManual::class)->execute(
+                    $payment = app(RegistrarPagoManual::class)->execute(
                         charge: $record,
                         amount: Money::ofDecimal((string) $data['amount']),
                         method: PaymentMethod::from((string) $data['method']),
@@ -140,7 +141,15 @@ class ViewCharge extends ViewRecord
                     Notification::make()
                         ->title(__('caja.messages.payment_registered'))
                         ->success()
+                        ->actions([
+                            Action::make('imprimirRecibo')
+                                ->label(__('caja.actions.print_receipt'))
+                                ->icon(Heroicon::OutlinedPrinter)
+                                ->url(self::receiptUrl($payment), shouldOpenInNewTab: true),
+                        ])
                         ->send();
+
+                    $this->record->refresh();
                 } catch (InvalidArgumentException $exception) {
                     Notification::make()
                         ->title($exception->getMessage())
@@ -304,6 +313,70 @@ class ViewCharge extends ViewRecord
     /**
      * @return array<int, string>
      */
+    /**
+     * URL del recibo imprimible de un pago (P0-B).
+     */
+    public static function receiptUrl(Payment $payment): string
+    {
+        return route('sigcm.cobros.payment_receipt', ['payment' => $payment->getKey()]);
+    }
+
+    /**
+     * Pagos del cobro, con su botón de recibo (P0-B). Un pago rechazado no se
+     * imprime; uno pendiente de verificación sí (la vista lo marca).
+     */
+    private function paymentsAction(): Action
+    {
+        return Action::make('verPagos')
+            ->label(__('caja.actions.view_payments'))
+            ->icon(Heroicon::OutlinedDocumentText)
+            ->color('gray')
+            ->modalHeading(__('caja.actions.view_payments'))
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel(__('caja.actions.close'))
+            ->visible(fn (Charge $record): bool => $record->payments()->exists())
+            ->modalContent(fn (Charge $record): HtmlString => $this->paymentsList($record));
+    }
+
+    /**
+     * Tabla de pagos del cobro con enlace al recibo.
+     */
+    private function paymentsList(Charge $record): HtmlString
+    {
+        $rows = '';
+
+        foreach ($record->payments()->orderBy('id')->get() as $payment) {
+            $canPrint = $payment->status !== PaymentStatus::Rejected;
+
+            $link = $canPrint
+                ? sprintf(
+                    '<a href="%s" target="_blank" rel="noopener noreferrer" class="text-primary-600 underline">%s</a>',
+                    e(self::receiptUrl($payment)),
+                    e(__('caja.actions.print_receipt')),
+                )
+                : e(__('caja.receipt.not_printable'));
+
+            $rows .= sprintf(
+                '<tr><td>#%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
+                (int) $payment->getKey(),
+                e(__('caja.methods.'.$payment->method->value)),
+                e($payment->amount->format()),
+                e($payment->status->label()),
+                $link,
+            );
+        }
+
+        return new HtmlString(sprintf(
+            '<table class="w-full text-sm"><thead><tr><th class="text-left">%s</th><th class="text-left">%s</th><th class="text-left">%s</th><th class="text-left">%s</th><th class="text-left">%s</th></tr></thead><tbody>%s</tbody></table>',
+            e(__('caja.fields.id')),
+            e(__('caja.fields.method')),
+            e(__('caja.fields.amount')),
+            e(__('caja.fields.status')),
+            e(__('caja.actions.print_receipt')),
+            $rows,
+        ));
+    }
+
     private function pendingPayments(Charge $record): array
     {
         return $record->payments()

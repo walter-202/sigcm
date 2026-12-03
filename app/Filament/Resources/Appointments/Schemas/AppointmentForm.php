@@ -145,7 +145,12 @@ class AppointmentForm
                                     // Una fecha aún incompleta no debe romper el formulario.
                                 }
                             })
-                            ->disabled(fn (mixed $record): bool => self::isExisting($record)),
+                            // P0-C (opción B): el servicio sí se puede agregar o
+                            // cambiar al editar; el horario y el estado no. Al
+                            // guardar, el cobro se crea o recalcula.
+                            ->helperText(fn (mixed $record, Get $get): ?string => self::isExisting($record)
+                                ? __('servicios.messages.service_change_syncs_charge')
+                                : null),
                         DateTimePicker::make('starts_at')
                             ->label(__('sigcm.fields.starts_at'))
                             ->seconds(false)

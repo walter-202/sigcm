@@ -85,9 +85,20 @@ class CashSessionInfolist
                         RepeatableEntry::make('payments')
                             ->label(__('caja.section_payments'))
                             ->hiddenLabel()
-                            ->columns(4)
+                            ->columns(5)
                             ->schema([
-                                TextEntry::make('id')->label(__('caja.fields.id')),
+                                TextEntry::make('id')
+                                    ->label(__('caja.fields.id'))
+                                    ->formatStateUsing(fn (mixed $state): string => '#'.$state),
+                                TextEntry::make('receipt')
+                                    ->label(__('caja.actions.print_receipt'))
+                                    ->state(fn (mixed $record): string => $record->status === PaymentStatus::Rejected
+                                        ? __('caja.receipt.not_printable')
+                                        : __('caja.actions.print_receipt'))
+                                    ->color(fn (mixed $record): string => $record->status === PaymentStatus::Rejected ? 'gray' : 'primary')
+                                    ->url(fn (mixed $record): ?string => $record->status === PaymentStatus::Rejected
+                                        ? null
+                                        : route('sigcm.cobros.payment_receipt', ['payment' => $record->getKey()])),
                                 TextEntry::make('method')
                                     ->label(__('caja.fields.method'))
                                     ->formatStateUsing(fn (mixed $state): string => __('caja.methods.'.($state instanceof \BackedEnum ? $state->value : (string) $state))),

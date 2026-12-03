@@ -4,10 +4,114 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Charges\Pages;
 
+use App\Actions\Cobros\CrearCobroManual;
 use App\Filament\Resources\Charges\ChargeResource;
+use App\Models\Patient;
+use App\Models\Service;
+use App\Support\Sites\CurrentSite;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Auth;
+use InvalidArgumentException;
+use Throwable;
 
+/**
+ * Lista de cobros con el alta manual (P0-C).
+ *
+ * «Nuevo cobro» cubre la atención que no pasó por la agenda con servicio:
+ * paciente + servicio, con el precio vigente de la sede activa congelado. Exige
+ * una sede concreta (no «Todas»), porque el precio depende de la sede.
+ */
 class ListCharges extends ListRecords
 {
     protected static string $resource = ChargeResource::class;
+
+    /**
+     * @return array<int, Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            $this->nuevoCobroAction(),
+        ];
+    }
+
+    private function nuevoCobroAction(): Action
+    {
+        return Action::make('nuevoCobro')
+            ->label(__('caja.actions.new_charge'))
+            ->icon(Heroicon::OutlinedPlusCircle)
+            ->color('primary')
+            ->visible(fn (): bool => Auth::user()?->can('Create:Charge') ?? false)
+            ->authorize(fn (): bool => Auth::user()?->can('Create:Charge') ?? false)
+            ->modalHeading(__('caja.actions.new_charge'))
+            ->modalDescription(fn (): string => app(CurrentSite::class)->id() === null
+                ? __('caja.messages.charge_requires_site')
+                : __('caja.messages.charge_description'))
+            ->schema([
+                Select::make('patient_id')
+                    ->label(__('caja.fields.patient'))
+                    ->options(fn (): array => Patient::query()
+                        ->where('is_active', true)
+                        ->orderBy('last_names')
+                        ->orderBy('first_names')
+                        ->get(['id', 'first_names', 'last_names', 'document_number'])
+                        ->mapWithKeys(fn (Patient $patient): array => [
+                            $patient->getKey() => trim($patient->full_name.' · '.($patient->document_number ?? '')),
+                        ])
+                        ->all())
+                    ->searchable()
+                    ->required(),
+                Select::make('service_id')
+                    ->label(__('caja.fields.service'))
+                    ->options(fn (): array => Service::query()
+                        ->where('is_active', true)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->searchable()
+                    ->required()
+                    ->helperText(fn (): ?string => app(CurrentSite::class)->id() === null
+                        ? __('caja.messages.charge_requires_site')
+                        : null),
+            ])
+            ->action(function (array $data): void {
+                try {
+                    $charge = app(CrearCobroManual::class)->execute(
+                        patientId: (int) $data['patient_id'],
+                        serviceId: (int) $data['service_id'],
+                    );
+
+                    Notification::make()
+                        ->title(__('caja.messages.charge_created', ['amount' => $charge->amount->format()]))
+                        ->success()
+                        ->actions([
+                            Action::make('abrirCobro')
+                                ->label(__('caja.actions.view_detail'))
+                                ->url(ChargeResource::getUrl('view', ['record' => $charge->getKey()])),
+                        ])
+                        ->send();
+
+                    $this->redirect(ChargeResource::getUrl('view', ['record' => $charge->getKey()]));
+                } catch (InvalidArgumentException $exception) {
+                    Notification::make()
+                        ->title($exception->getMessage())
+                        ->danger()
+                        ->send();
+
+                    $this->halt();
+                } catch (Throwable $exception) {
+                    Notification::make()
+                        ->title(__('caja.messages.charge_sync_error'))
+                        ->body($exception->getMessage())
+                        ->danger()
+                        ->send();
+
+                    $this->halt();
+                }
+            });
+    }
 }

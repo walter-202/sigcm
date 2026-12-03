@@ -137,9 +137,15 @@ class CreateAppointment extends CreateRecord
                 if ($appointment instanceof Appointment) {
                     $charge = app(SincronizarCobroDeCita::class)->execute($appointment);
 
+                    // El aviso distingue «elegiste un servicio sin precio» de
+                    // «cita sin servicio»: antes culpaba al precio aunque no
+                    // hubiera servicio elegido (P0-C).
                     if ($charge === null) {
                         Notification::make()
-                            ->title(__('servicios.messages.no_price'))
+                            ->title(__('caja.messages.charge_not_created'))
+                            ->body($appointment->getAttribute('service_id') === null
+                                ? __('caja.messages.charge_not_created_no_service')
+                                : __('caja.messages.charge_not_created_no_price'))
                             ->warning()
                             ->send();
                     }
