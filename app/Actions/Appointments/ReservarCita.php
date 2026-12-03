@@ -86,13 +86,14 @@ final class ReservarCita
             return $data->siteId;
         }
 
-        $currentSiteId = app(CurrentSite::class)->id();
+        $user = Auth::user();
+
+        $currentSiteId = app(CurrentSite::class)->resolveId($user);
 
         if ($currentSiteId !== null) {
             return $currentSiteId;
         }
 
-        $user = Auth::user();
         $available = app(CurrentSite::class)->availableFor($user);
 
         if ($available->count() === 1) {

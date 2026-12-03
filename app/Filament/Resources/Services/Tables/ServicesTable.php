@@ -36,7 +36,7 @@ class ServicesTable
                     ->label(__('servicios.fields.current_price'))
                     ->state(function (Service $record): string {
                         $price = $record->priceFor(
-                            app(CurrentSite::class)->id(),
+                            app(CurrentSite::class)->resolveId(),
                             Carbon::today(),
                         );
 

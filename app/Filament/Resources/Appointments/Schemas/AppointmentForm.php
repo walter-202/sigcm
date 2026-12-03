@@ -22,6 +22,28 @@ use Illuminate\Support\Carbon;
 
 class AppointmentForm
 {
+    /**
+     * ¿Hay que pedir la sede explícitamente? Solo a un usuario con varias sedes,
+     * ninguna elegida y sin el comodín de `super_admin`.
+     */
+    private static function needsExplicitSite(): bool
+    {
+        $user = auth()->user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        if ($user->hasRole('super_admin')) {
+            return false;
+        }
+
+        $currentSite = app(CurrentSite::class);
+
+        return $currentSite->id() === null
+            && $currentSite->availableFor($user)->count() > 1;
+    }
+
     public static function configure(Schema $schema): Schema
     {
         return $schema
@@ -60,6 +82,20 @@ class AppointmentForm
                             ->preload()
                             ->live()
                             ->required(),
+                        Select::make('site_id')
+                            ->label(__('caja.fields.site'))
+                            ->options(fn (): array => app(CurrentSite::class)
+                                ->availableFor(auth()->user())
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->default(fn (): ?int => app(CurrentSite::class)->resolveId())
+                            // Con varias sedes y ninguna elegida hay que decidir
+                            // dónde se crea la cita (y su cobro). `super_admin`
+                            // conserva el comportamiento histórico: sin sede
+                            // elegida, la cita va a la primera.
+                            ->required(fn (): bool => self::needsExplicitSite())
+                            ->visible(fn (): bool => self::needsExplicitSite())
+                            ->disabled(fn (mixed $record): bool => self::isExisting($record)),
                         Select::make('service_id')
                             ->label(__('servicios.fields.service'))
                             ->relationship(
@@ -76,7 +112,7 @@ class AppointmentForm
                             // no siempre tienen servicio; sin él no hay cobro.
                             ->helperText(function (Get $get): ?string {
                                 $serviceId = $get('service_id');
-                                $siteId = app(CurrentSite::class)->id();
+                                $siteId = app(CurrentSite::class)->resolveId();
 
                                 if ($serviceId === null) {
                                     return null;

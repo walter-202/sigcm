@@ -53,8 +53,12 @@ final class CurrentSite
      *
      * El selector solo escribe en la sesión cuando cambia de valor, así que un
      * usuario con una sola sede nunca tendría `id()` y no podría abrir caja.
+     *
+     * Con `$fallbackToFirst = true` (creación de citas desde consola o
+     * seeders), si no hay usuario ni sede resoluble se usa la primera sede, que
+     * es el comportamiento histórico de los registros creados sin sesión.
      */
-    public function resolveId(?object $user = null): ?int
+    public function resolveId(?object $user = null, bool $fallbackToFirst = false): ?int
     {
         $selected = $this->id();
 
@@ -65,7 +69,21 @@ final class CurrentSite
         $user ??= Auth::user();
         $available = $this->availableFor($user);
 
-        return $available->count() === 1 ? (int) $available->first()->getKey() : null;
+        if ($available->count() === 1) {
+            return (int) $available->first()->getKey();
+        }
+
+        if ($fallbackToFirst && ($available->isEmpty() || $available->count() > 1)) {
+            // Alta sin sede elegida (consola, seeders o `super_admin` en modo
+            // «Todas»): se usa la primera sede, igual que antes.
+            $first = $available->isNotEmpty()
+                ? (int) $available->first()->getKey()
+                : Site::query()->orderBy('id')->value('id');
+
+            return $first === null ? null : (int) $first;
+        }
+
+        return null;
     }
 
     public function isAll(): bool

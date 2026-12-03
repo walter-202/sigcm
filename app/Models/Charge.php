@@ -4,19 +4,26 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\Scopes\CobrosSiteScope;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Walter\Cobros\Models\Charge as CoreCharge;
 
 /**
  * Cobro de SIGCM (#38).
  *
- * Extiende el cobro del core solo para añadir los accesos propios de la cita y
- * del servicio. La lógica de montos y estados vive en el paquete, que ya usa
- * `CobrosServiceProvider::paymentModel()` para las relaciones.
+ * Extiende el cobro del core para añadir los accesos propios de la cita y del
+ * servicio y el aislamiento por sede de la aplicación ({@see CobrosSiteScope}).
  */
 class Charge extends CoreCharge
 {
     protected $table = 'cobros_charges';
+
+    protected static function booted(): void
+    {
+        parent::booted();
+
+        static::addGlobalScope(new CobrosSiteScope);
+    }
 
     /**
      * @return BelongsTo<Appointment, $this>

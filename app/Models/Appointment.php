@@ -49,10 +49,10 @@ class Appointment extends Model
                 return;
             }
 
-            $appointment->setAttribute(
-                'site_id',
-                app(CurrentSite::class)->id() ?? Site::query()->orderBy('id')->value('id'),
-            );
+            // `resolveId()` cae a la única sede del usuario: con `id()` un
+            // recepcionista de una sola sede acababa creando la cita en la
+            // primera sede del sistema.
+            $appointment->setAttribute('site_id', app(CurrentSite::class)->resolveId(fallbackToFirst: true));
         });
     }
 

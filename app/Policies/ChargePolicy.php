@@ -20,9 +20,13 @@ class ChargePolicy
         return $authUser->can('ViewAny:Charge');
     }
 
+    /**
+     * El cobro debe pertenecer a una sede del usuario (salvo `super_admin`).
+     */
     public function view(AuthUser $authUser, Charge $charge): bool
     {
-        return $authUser->can('View:Charge');
+        return $authUser->can('View:Charge')
+            && self::belongsToUserSite($authUser, (int) $charge->getAttribute('site_id'));
     }
 
     public function create(AuthUser $authUser): bool
@@ -37,7 +41,8 @@ class ChargePolicy
     {
         return $authUser->can('Update:Charge')
             && method_exists($authUser, 'hasRole')
-            && $authUser->hasRole('super_admin');
+            && $authUser->hasRole('super_admin')
+            && self::belongsToUserSite($authUser, (int) $charge->getAttribute('site_id'));
     }
 
     public function delete(AuthUser $authUser, Charge $charge): bool
@@ -48,5 +53,18 @@ class ChargePolicy
     public function deleteAny(AuthUser $authUser): bool
     {
         return false;
+    }
+
+    /**
+     * `super_admin` opera en cualquier sede; el resto, solo en las suyas.
+     */
+    public static function belongsToUserSite(AuthUser $authUser, int $siteId): bool
+    {
+        if (method_exists($authUser, 'hasRole') && $authUser->hasRole('super_admin')) {
+            return true;
+        }
+
+        return method_exists($authUser, 'sites')
+            && $authUser->sites()->whereKey($siteId)->exists();
     }
 }

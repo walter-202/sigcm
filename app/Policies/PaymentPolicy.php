@@ -23,9 +23,14 @@ class PaymentPolicy
         return $authUser->can('ViewAny:Payment');
     }
 
+    /**
+     * El pago debe pertenecer a una sede del usuario; es también la puerta del
+     * comprobante (`/cobros/pagos/{payment}/comprobante`).
+     */
     public function view(AuthUser $authUser, Payment $payment): bool
     {
-        return $authUser->can('View:Payment');
+        return $authUser->can('View:Payment')
+            && ChargePolicy::belongsToUserSite($authUser, (int) $payment->getAttribute('site_id'));
     }
 
     public function create(AuthUser $authUser): bool
@@ -35,7 +40,8 @@ class PaymentPolicy
 
     public function update(AuthUser $authUser, Payment $payment): bool
     {
-        return $authUser->can('Update:Payment');
+        return $authUser->can('Update:Payment')
+            && ChargePolicy::belongsToUserSite($authUser, (int) $payment->getAttribute('site_id'));
     }
 
     /**
@@ -43,7 +49,8 @@ class PaymentPolicy
      */
     public function verify(AuthUser $authUser, Payment $payment): bool
     {
-        return $authUser->can('Verify:Payment');
+        return $authUser->can('Verify:Payment')
+            && ChargePolicy::belongsToUserSite($authUser, (int) $payment->getAttribute('site_id'));
     }
 
     public function delete(AuthUser $authUser, Payment $payment): bool
