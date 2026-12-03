@@ -27,6 +27,8 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Str;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Spatie\LaravelSettings\Events\SavingSettings;
 
@@ -50,6 +52,21 @@ class AdminPanelProvider extends PanelProvider
         Event::listen(SavingSettings::class, [SettingsAuditRecorder::class, 'record']);
     }
 
+    /**
+     * Etiqueta en español del rol; deja el nombre formateado si no hay traducción.
+     *
+     * Las tablas de roles de Shield pintan `Str::headline($name)` con su propio
+     * `formatStateUsing`, que sobrescribe cualquier `configureUsing` del panel;
+     * para mostrarlo en la UI hay que publicar su `RoleResource` o cambiar el
+     * modelo de rol en `config/permission.php` (ambos fuera de este carril).
+     */
+    public static function roleLabel(string $role): string
+    {
+        $key = "ajustes.roles.{$role}";
+
+        return Lang::has($key) ? (string) __($key) : Str::headline($role);
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -70,7 +87,6 @@ class AdminPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverClusters(in: app_path('Filament/Clusters'), for: 'App\Filament\Clusters')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
-            ->discoverPages(in: app_path('Filament/Clusters/Configuracion/Pages'), for: 'App\Filament\Clusters\Configuracion\Pages')
             ->pages([
                 Dashboard::class,
             ])

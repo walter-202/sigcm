@@ -71,14 +71,14 @@ class AgendaSettingsPage extends SettingsPage
                         Select::make('slot_minutes')
                             ->label(__('ajustes.agenda.slot_minutes'))
                             ->options(fn (Get $get): array => collect($get('allowed_slot_minutes') ?? [30, 45])
-                                ->mapWithKeys(fn (int $minutes): array => [$minutes => __('ajustes.agenda.minutes', ['minutes' => $minutes])])
+                                ->mapWithKeys(fn (int $minutes): array => [$minutes => __('ajustes.minutes', ['minutes' => $minutes])])
                                 ->all())
                             ->required(),
                         Select::make('allowed_slot_minutes')
                             ->label(__('ajustes.agenda.allowed_slot_minutes'))
                             ->multiple()
                             ->options(fn (): array => collect([15, 20, 30, 45, 60])
-                                ->mapWithKeys(fn (int $minutes): array => [$minutes => __('ajustes.agenda.minutes', ['minutes' => $minutes])])
+                                ->mapWithKeys(fn (int $minutes): array => [$minutes => __('ajustes.minutes', ['minutes' => $minutes])])
                                 ->all())
                             ->required(),
                         TextInput::make('expiry_grace_minutes')
