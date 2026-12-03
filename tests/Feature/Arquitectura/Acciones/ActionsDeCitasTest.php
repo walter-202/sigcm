@@ -25,8 +25,10 @@ use App\Models\AppointmentReschedule;
 use App\Models\AuditEvent;
 use App\Models\Doctor;
 use App\Models\Patient;
+use App\Models\Site;
 use App\Models\User;
 use App\Support\Appointments\Contracts\ClinicHoursProvider;
+use App\Support\Sites\CurrentSite;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -54,10 +56,16 @@ class ActionsDeCitasTest extends TestCase
         // Horario por defecto del centro (lun–sáb 07:00–20:00).
         DB::table('clinic_settings')->where('key', 'clinic.schedule')->delete();
         app()->forgetInstance(ClinicHoursProvider::class);
+
+        // Multisede (#36): se opera en la sede inicial.
+        app(CurrentSite::class)->set(
+            (int) Site::query()->orderBy('id')->value('id')
+        );
     }
 
     protected function tearDown(): void
     {
+        app(CurrentSite::class)->set(null);
         Carbon::setTestNow();
         DB::purge('pgsql');
 
@@ -340,6 +348,7 @@ class ActionsDeCitasTest extends TestCase
 
             $sinPermiso = User::factory()->create(['is_active' => true]);
             $sinPermiso->givePermissionTo(['ViewAny:Appointment', 'View:Appointment']);
+            $sinPermiso->sites()->sync([$appointment->siteIdentifier()]);
             $this->actingAs($sinPermiso);
 
             Livewire::test(ViewAppointment::class, [

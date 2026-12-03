@@ -6,6 +6,7 @@ namespace Tests\Feature\Calendario;
 
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
+use App\Models\Site;
 use App\Models\User;
 use Carbon\Carbon;
 use Guava\Calendar\Enums\Context;
@@ -84,6 +85,9 @@ class AutorizacionCalendarioTest extends TestCase
         ]);
 
         $user->assignRole($role);
+
+        // Multisede (#36): el usuario opera en la sede inicial.
+        $user->sites()->sync([Site::query()->orderBy('id')->value('id')]);
 
         return $user;
     }

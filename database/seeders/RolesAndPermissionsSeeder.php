@@ -39,6 +39,8 @@ class RolesAndPermissionsSeeder extends Seeder
         'View:SigcmStatsOverviewWidget',
         'View:BitacoraAuditoriaPage',
         'View:HorarioAtencionPage',
+        // Multisede (#36): catálogo de sedes, solo administración.
+        'ViewAny:Site', 'View:Site', 'Create:Site', 'Update:Site',
         // Modelos clínicos y de agenda con Policy propia (#57).
         'ViewAny:PatientAllergy', 'View:PatientAllergy', 'Create:PatientAllergy', 'Update:PatientAllergy',
         'ViewAny:PatientCondition', 'View:PatientCondition', 'Create:PatientCondition', 'Update:PatientCondition',

@@ -15,6 +15,7 @@ use App\Models\Prescription;
 use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
 use App\Support\Database\PostgresErrorTranslator;
+use App\Support\Sites\SiteDashboardScope;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -65,17 +66,33 @@ class SigcmDatabaseService
             ];
         }
 
-        $medicosCount = (int) $this->assistantConnection()
-            ->table('vw_catalogo_medicos_publico')
-            ->count();
+        $siteScope = app(SiteDashboardScope::class);
 
+        // La vista pública de médicos no expone `site_id` y el rol restringido no
+        // puede leer `doctors`; el conteo por sede se hace con la conexión primaria.
+        $medicosCount = (int) $siteScope->apply(
+            $this->primaryConnection()
+                ->table('doctors')
+                ->join('doctor_site', 'doctor_site.doctor_id', '=', 'doctors.id')
+                ->where('doctors.is_active', true),
+            'doctor_site.site_id',
+        )->distinct()->count('doctors.id');
+
+        // Los expedientes son del paciente y la historia clínica es compartida
+        // entre sedes (decisión D1): no se filtran.
         $expedientesCount = (int) $this->assistantConnection()
             ->table('vw_expedientes_episodios_resumen')
             ->count();
 
-        $auditCount = (int) $this->primaryConnection()
-            ->table('audit_events')
-            ->count();
+        // Eventos de auditoría de citas de las sedes visibles.
+        $auditCount = (int) $siteScope->apply(
+            $this->primaryConnection()->table('audit_events as ae')
+                ->join('appointments as a', function ($join): void {
+                    $join->on('a.id', '=', 'ae.entity_id')
+                        ->where('ae.entity_name', '=', 'appointments');
+                }),
+            'a.site_id',
+        )->count();
 
         $cursor = $this->valorizarActividadClinicaCursor();
 
@@ -129,12 +146,41 @@ class SigcmDatabaseService
             ];
         }
 
-        $row = $this->primaryConnection()->selectOne('CALL sp_valorizar_actividad_clinica(NULL, NULL, NULL)');
+        $siteScope = app(SiteDashboardScope::class);
+
+        // Sin filtro (super_admin en «Todas»), se mantiene el procedimiento con
+        // cursor explícito. Con sede, el cálculo se hace en SQL acotado porque
+        // `sp_valorizar_actividad_clinica` no recibe `site_id`.
+        if (! $siteScope->isFiltered()) {
+            $row = $this->primaryConnection()->selectOne('CALL sp_valorizar_actividad_clinica(NULL, NULL, NULL)');
+
+            return [
+                'consultas_firmadas' => (int) ($row->p_total_consultas_firmadas ?? 0),
+                'citas_activas' => (int) ($row->p_total_citas_activas ?? 0),
+                'horas_agenda' => number_format((float) ($row->p_total_horas_agenda ?? 0), 2, '.', ''),
+            ];
+        }
+
+        $citas = $siteScope->apply(
+            $this->primaryConnection()->table('appointments'),
+        )->selectRaw(
+            "COUNT(*) FILTER (WHERE status IN ('pending','confirmed','checked_in')) AS citas_activas,
+             COALESCE(SUM(EXTRACT(EPOCH FROM (ends_at - starts_at)) / 3600.0) FILTER (WHERE status <> 'cancelled'), 0) AS horas_agenda"
+        )->first();
+
+        // Las consultas firmadas se acotan por la sede de su cita; las que no
+        // tienen cita asociada solo cuentan en el consolidado (sin filtro).
+        $consultas = $this->primaryConnection()
+            ->table('medical_consultations as mc')
+            ->join('appointments as a', 'a.id', '=', 'mc.appointment_id')
+            ->where('mc.status', 'signed');
+
+        $consultas = $siteScope->apply($consultas, 'a.site_id')->count('mc.id');
 
         return [
-            'consultas_firmadas' => (int) ($row->p_total_consultas_firmadas ?? 0),
-            'citas_activas' => (int) ($row->p_total_citas_activas ?? 0),
-            'horas_agenda' => number_format((float) ($row->p_total_horas_agenda ?? 0), 2, '.', ''),
+            'consultas_firmadas' => (int) $consultas,
+            'citas_activas' => (int) ($citas->citas_activas ?? 0),
+            'horas_agenda' => number_format((float) ($citas->horas_agenda ?? 0), 2, '.', ''),
         ];
     }
 

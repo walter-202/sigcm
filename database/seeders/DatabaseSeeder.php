@@ -72,6 +72,7 @@ class DatabaseSeeder extends Seeder
 
         // Sin perfil médico vinculado la cuenta demo no puede registrar ni firmar consultas.
         $this->call(DemoMedicoVinculadoSeeder::class);
+        $this->call(DemoMultisedeSeeder::class);
 
         if (DB::connection()->getDriverName() === 'pgsql' && Schema::hasTable('appointments')) {
             $activeAppointments = (int) DB::table('appointments')
