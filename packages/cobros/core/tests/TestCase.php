@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Walter\Cobros\Tests;
+
+use Illuminate\Database\Eloquent\Factories\Factory;
+use Orchestra\Testbench\TestCase as Orchestra;
+use Walter\Cobros\CobrosServiceProvider;
+
+abstract class TestCase extends Orchestra
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Factory::guessFactoryNamesUsing(
+            fn (string $modelName): string => 'Walter\\Cobros\\Database\\Factories\\'.class_basename($modelName).'Factory',
+        );
+
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+    }
+
+    protected function getPackageProviders($app): array
+    {
+        return [CobrosServiceProvider::class];
+    }
+
+    protected function defineEnvironment($app): void
+    {
+        $app['config']->set('database.default', 'pgsql');
+        $app['config']->set('database.connections.pgsql', [
+            'driver' => 'pgsql',
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '5432'),
+            'database' => env('DB_DATABASE', 'db_sigcm_test'),
+            'username' => env('DB_USERNAME', 'sigcm_ci'),
+            'password' => env('DB_PASSWORD', ''),
+            'charset' => 'utf8',
+            'search_path' => 'public',
+            'sslmode' => 'prefer',
+            // La sesión de PostgreSQL siempre en UTC: aunque el servidor corra
+            // en America/La_Paz, los `timestamptz` se leen como instantes.
+            'timezone' => 'UTC',
+        ]);
+
+        $app['config']->set('cobros.default', 'fake');
+        $app['config']->set('cobros.tenant.column', 'site_id');
+    }
+}

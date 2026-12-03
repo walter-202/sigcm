@@ -1,0 +1,18 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 6
+    paths:
+        - src
+    treatPhpDocTypesAsCertain: false
+    # Rasgos pensados para que los use la app o los drivers:
+    # `Billable` lo aplica la aplicación anfitriona y `GatewayContractTests`
+    # lo usan los tests de cada driver real.
+    ignoreErrors:
+        -
+            message: '#Trait Walter\\Cobros\\Models\\Concerns\\Billable is used zero times#'
+            path: src/Models/Concerns/Billable.php
+        -
+            message: '#Trait Walter\\Cobros\\Support\\GatewayContractTests is used zero times#'
+            path: src/Support/GatewayContractTests.php

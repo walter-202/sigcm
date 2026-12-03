@@ -1,0 +1,235 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Walter\Cobros\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+use Walter\Cobros\CobrosServiceProvider;
+use Walter\Cobros\Enums\ChargeState;
+use Walter\Cobros\Enums\PaymentMethod;
+use Walter\Cobros\Enums\PaymentStatus;
+use Walter\Cobros\Events\ChargePaid;
+use Walter\Cobros\Events\ChargeVoided;
+use Walter\Cobros\Events\PaymentCompleted;
+use Walter\Cobros\Exceptions\ChargeNotPayable;
+use Walter\Cobros\Models\Concerns\HasCobrosTenant;
+use Walter\Cobros\Models\Concerns\HasMoneyAttributes;
+use Walter\Cobros\Money;
+use Walter\Cobros\Support\ChargeFlow;
+
+/**
+ * Cobro: concepto que se paga, con uno o varios intentos de pago.
+ *
+ * @property int $id
+ * @property string $public_id
+ * @property ChargeState $status
+ * @property Money $amount
+ * @property Money $paid_amount
+ * @property string $currency
+ * @property string $concept
+ * @property string|null $reference
+ * @property int|null $site_id
+ * @property array<string, mixed>|null $metadata
+ * @property string|null $reference
+ * @property Carbon|null $paid_at
+ */
+class Charge extends Model
+{
+    use HasCobrosTenant;
+    use HasMoneyAttributes;
+
+    protected $table = 'cobros_charges';
+
+    protected $guarded = ['id'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => ChargeState::class,
+            'metadata' => 'array',
+            'paid_at' => 'datetime',
+            'voided_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $charge): void {
+            $charge->public_id ??= (string) Str::ulid();
+        });
+    }
+
+    /**
+     * @return HasMany<Payment, $this>
+     */
+    /**
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        /** @var HasMany<Payment, $this> $relation */
+        $relation = $this->hasMany(Payment::class, 'charge_id');
+
+        return $relation;
+    }
+
+    /**
+     * @return MorphTo<Model, $this>
+     */
+    public function payable(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->status === ChargeState::Open;
+    }
+
+    public function isPaid(): bool
+    {
+        return $this->status === ChargeState::Paid;
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->status === ChargeState::Voided;
+    }
+
+    public function hasCompletedPayments(): bool
+    {
+        return $this->payments()->where('status', PaymentStatus::Completed->value)->exists();
+    }
+
+    public function balance(): Money
+    {
+        return $this->amount->subtract($this->paid_amount ?? Money::zero($this->amount->currency));
+    }
+
+    /**
+     * Registra un pago en efectivo o manual sobre este cobro.
+     *
+     * El pago nace completado porque el cajero ya tiene el dinero y no depende
+     * de un banco. Si el monto excede el saldo queda `requires_review`, nunca se
+     * rechaza por el reloj ni por el monto.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    public function recordPayment(
+        Money $amount,
+        PaymentMethod $method = PaymentMethod::Cash,
+        ?string $reference = null,
+        array $metadata = [],
+        ?Money $received = null,
+    ): Payment {
+        $this->assertOpenForPayment();
+
+        /** @var class-string<Payment> $paymentModel */
+        $paymentModel = CobrosServiceProvider::paymentModel();
+
+        $exceeds = $amount->greaterThan($this->balance());
+
+        /** @var Payment $payment */
+        $payment = $paymentModel::query()->create([
+            'charge_id' => $this->getKey(),
+            self::cobrosTenantColumn() => $this->getAttribute(self::cobrosTenantColumn()),
+            'status' => $exceeds ? PaymentStatus::RequiresReview : PaymentStatus::Completed,
+            'method' => $method,
+            'currency' => $amount->currency,
+            'amount_cents' => $amount->cents,
+            'received_cents' => $received?->cents,
+            'change_cents' => $received !== null && $received->greaterThan($amount) ? $received->subtract($amount)->cents : null,
+            'reference' => $reference,
+            'metadata' => $metadata === [] ? null : $metadata,
+            'completed_at' => $exceeds ? null : now(),
+            'review_reason' => $exceeds ? __('cobros::messages.review.overpayment') : null,
+        ]);
+
+        if (! $exceeds) {
+            $this->applyPaidAmount($amount);
+            PaymentCompleted::dispatch($this, $payment);
+        }
+
+        return $payment;
+    }
+
+    /**
+     * Inicia un pago con QR (fase 1 de {@see ChargeFlow}).
+     */
+    public function payWithQr(?string $driver = null, ?int $ttlSeconds = null): Payment
+    {
+        return app(ChargeFlow::class)->startQr($this, $driver, $ttlSeconds);
+    }
+
+    /**
+     * Anula el cobro. Se bloquea si ya tiene pagos completados.
+     */
+    public function void(string $reason): void
+    {
+        if ($this->hasCompletedPayments()) {
+            throw ChargeNotPayable::because(__('cobros::messages.errors.cannot_void_paid'));
+        }
+
+        if ($this->isVoided()) {
+            return;
+        }
+
+        $this->forceFill([
+            'status' => ChargeState::Voided,
+            'voided_at' => now(),
+            'void_reason' => $reason,
+        ])->save();
+
+        ChargeVoided::dispatch($this, null, $reason);
+    }
+
+    /**
+     * Suma el importe pagado y cierra el cobro cuando cubre el total.
+     */
+    public function applyPaidAmount(Money $amount): void
+    {
+        $paid = ($this->paid_amount ?? Money::zero($this->amount->currency))->add($amount);
+
+        // Se escribe directo sobre la columna: `paid_amount` es un accessor de
+        // solo lectura y Eloquent intentaría persistirlo como columna propia.
+        $this->setRawAttributes(array_merge($this->getAttributes(), [
+            'paid_amount_cents' => $paid->cents,
+            'status' => ($paid->greaterThan($this->amount) || $paid->equals($this->amount)
+                ? ChargeState::Paid
+                : $this->status)->value,
+            'paid_at' => ($this->paid_at ?? now())->format('Y-m-d H:i:sP'),
+        ]));
+
+        $this->save();
+
+        if ($this->status === ChargeState::Paid) {
+            ChargePaid::dispatch($this);
+        }
+    }
+
+    /**
+     * Marca el cobro en revisión sin rechazar el pago.
+     */
+    public function flagForReview(string $reason): void
+    {
+        $this->forceFill([
+            'status' => ChargeState::RequiresReview,
+            'metadata' => array_merge((array) $this->metadata, ['review_reason' => $reason]),
+        ])->save();
+    }
+
+    private function assertOpenForPayment(): void
+    {
+        if ($this->isVoided()) {
+            throw ChargeNotPayable::because(__('cobros::messages.errors.charge_voided'));
+        }
+    }
+}
