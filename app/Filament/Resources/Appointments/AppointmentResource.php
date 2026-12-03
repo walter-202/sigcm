@@ -145,7 +145,9 @@ class AppointmentResource extends Resource
             ->visible(fn (Appointment $record): bool => $record->medicalConsultation === null
                 && $record->currentStatus()->isActive()
                 && ! $record->isPastTolerance()
-                && (Auth::user()?->can('create', MedicalConsultation::class) ?? false))
+                && (bool) Auth::user()?->can('update', $record)
+                && Auth::user()->can('create', MedicalConsultation::class))
+            ->authorize(fn (Appointment $record): bool => (bool) Auth::user()?->can('update', $record))
             ->action(function (Appointment $record): mixed {
                 if ($record->isPastTolerance()) {
                     Notification::make()

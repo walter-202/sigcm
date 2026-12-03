@@ -16,6 +16,7 @@ use App\Filament\Resources\Appointments\Schemas\AppointmentForm;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
+use App\Policies\AppointmentPolicy;
 use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Database\PostgresErrorTranslator;
 use Carbon\CarbonInterface;
@@ -78,6 +79,20 @@ class AgendaCalendarWidget extends CalendarWidget
     public ?int $doctorId = null;
 
     public ?string $statusFilter = null;
+
+    /**
+     * Un médico abre el calendario en su propia agenda (P1-D). Puede cambiarla
+     * a otra para consultarla, pero todas las acciones quedan en solo lectura
+     * por la Policy.
+     */
+    public function mount(): void
+    {
+        $user = Auth::user();
+
+        if ($user !== null && $this->doctorId === null) {
+            $this->doctorId = AppointmentPolicy::doctorIdFor($user);
+        }
+    }
 
     public function getHeading(): string
     {
@@ -313,15 +328,15 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->icon(Heroicon::OutlinedClipboardDocumentCheck)
                 ->color('success')
                 ->record(fn (): ?Model => $this->getEventRecord())
-                ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
-                ->visible(fn (?Appointment $record): bool => $record !== null
-                    && $record->medicalConsultation === null
+                ->authorize(fn (Appointment $record): bool => (bool) Auth::user()?->can('update', $record))
+                ->visible(fn (Appointment $record): bool => $record->medicalConsultation === null
                     && in_array($record->status, [
                         AppointmentStatus::Pending,
                         AppointmentStatus::Confirmed,
                         AppointmentStatus::CheckedIn,
                     ], true)
-                    && (Auth::user()?->can('create', MedicalConsultation::class) ?? false))
+                    && (bool) Auth::user()?->can('update', $record)
+                    && Auth::user()->can('create', MedicalConsultation::class))
                 ->url(fn (Appointment $record): string => MedicalConsultationResource::getUrl('create', [
                     'appointment_id' => $record->id,
                 ])),

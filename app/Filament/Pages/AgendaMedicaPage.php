@@ -6,6 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\NavigationGroup;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
+use App\Policies\AppointmentPolicy;
 use App\Services\SigcmDatabaseService;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -27,6 +28,17 @@ class AgendaMedicaPage extends Page
     public ?int $doctorId = null;
 
     public ?string $statusFilter = null;
+
+    /**
+     * Un médico entra a la agenda con su propia agenda preseleccionada; puede
+     * cambiarla al resto de la clínica, pero solo en modo lectura (P1-D).
+     */
+    public function mount(): void
+    {
+        $user = Auth::user();
+
+        $this->doctorId = $user !== null ? AppointmentPolicy::doctorIdFor($user) : null;
+    }
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
