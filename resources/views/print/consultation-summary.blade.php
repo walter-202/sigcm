@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Resumen de Atención #{{ $consultation->id }} — SIGCM</title>
+    <title>{{ __('sigcm.print.summary_document_title', ['id' => $consultation->id]) }} — SIGCM</title>
     <style>
         body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #111827; margin: 24px auto; max-width: 820px; line-height: 1.5; }
         .toolbar { display: flex; justify-content: space-between; margin-bottom: 20px; padding: 12px 16px; background: #f3f4f6; border-radius: 8px; }
@@ -26,41 +26,41 @@
 </head>
 <body>
     <div class="toolbar">
-        <span><strong>SIGCM</strong> · Documento clínico para impresión</span>
-        <button type="button" class="btn" onclick="window.print()">Imprimir / Guardar PDF</button>
+        <span><strong>SIGCM</strong> · {{ __('sigcm.print.clinical_document') }}</span>
+        <button type="button" class="btn" onclick="window.print()">{{ __('sigcm.print.print_save_pdf') }}</button>
     </div>
 
     <div class="header">
         <div>
-            <h1>Resumen de Atención Ambulatoria</h1>
-            <div>Atención #{{ $consultation->id }} · Estado: {{ $consultation->status?->getLabel() }}</div>
+            <h1>{{ __('sigcm.print.consultation_summary_title') }}</h1>
+            <div>{{ __('sigcm.print.attention_number', ['id' => $consultation->id]) }} · {{ __('sigcm.print.status') }}: {{ $consultation->status?->getLabel() }}</div>
         </div>
         <div style="text-align: right; font-size: 13px;">
-            <div><strong>Fecha de atención:</strong> {{ $consultation->occurred_at?->format('d/m/Y H:i') }}</div>
+            <div><strong>{{ __('sigcm.fields.occurred_at') }}:</strong> {{ \App\Support\Formatting\PrintableFormat::dateTime($consultation->occurred_at) }}</div>
             @if ($consultation->signed_at)
-                <div><strong>Firmada el:</strong> {{ $consultation->signed_at->format('d/m/Y H:i') }}</div>
+                <div><strong>{{ __('sigcm.fields.signed_at') }}:</strong> {{ \App\Support\Formatting\PrintableFormat::dateTime($consultation->signed_at) }}</div>
             @endif
         </div>
     </div>
 
     <div class="grid">
-        <div><strong>Paciente:</strong> {{ $consultation->patient?->full_name }}</div>
+        <div><strong>{{ __('sigcm.print.patient') }}:</strong> {{ $consultation->patient?->full_name }}</div>
         <div>
-            <strong>Historia clínica:</strong>
-            {{ $consultation->patient?->clinicalRecord ? 'HC-' . str_pad((string) $consultation->patient->clinicalRecord->id, 4, '0', STR_PAD_LEFT) : 'Pendiente' }}
+            <strong>{{ __('sigcm.print.medical_record') }}:</strong>
+            {{ $consultation->patient?->clinicalRecord ? 'HC-' . str_pad((string) $consultation->patient->clinicalRecord->id, 4, '0', STR_PAD_LEFT) : __('sigcm.print.pending') }}
         </div>
         <div>
-            <strong>Documento:</strong>
-            {{ $consultation->patient?->document_type && $consultation->patient?->document_number ? "{$consultation->patient->document_type}-{$consultation->patient->document_number}" : 'Sin documento' }}
+            <strong>{{ __('sigcm.print.document') }}:</strong>
+            {{ $consultation->patient?->document_type && $consultation->patient?->document_number ? "{$consultation->patient->document_type}-{$consultation->patient->document_number}" : __('sigcm.print.no_document') }}
         </div>
-        <div><strong>Médico tratante:</strong> {{ $consultation->doctor?->full_name }} ({{ $consultation->doctor?->professional_license }})</div>
+        <div><strong>{{ __('sigcm.print.attending_doctor') }}:</strong> {{ $consultation->doctor?->full_name }} ({{ $consultation->doctor?->professional_license }})</div>
     </div>
 
     <div class="section">
         <h2>{{ __('sigcm.consultation.sections.clinical_note') }}</h2>
         <div class="box"><strong>{{ __('sigcm.consultation.sections.anamnesis_label') }}:</strong><br>{{ $consultation->chief_complaint }}</div>
         @if ($consultation->subjective)
-            <div class="box"><strong>Historia de la enfermedad actual:</strong><br>{{ $consultation->subjective }}</div>
+            <div class="box"><strong>{{ __('sigcm.print.current_illness') }}:</strong><br>{{ $consultation->subjective }}</div>
         @endif
         @if ($consultation->objective)
             <div class="box"><strong>{{ __('sigcm.consultation.sections.physical_exam_label') }}:</strong><br>{{ $consultation->objective }}</div>
@@ -77,14 +77,14 @@
         <div class="section">
             <h2>{{ __('sigcm.consultation.sections.vitals') }}</h2>
             <table>
-                <thead><tr><th>Parámetro</th><th>Valor</th><th>Unidad</th><th>Hora</th></tr></thead>
+                <thead><tr><th>{{ __('sigcm.fields.parameter') }}</th><th>{{ __('sigcm.fields.value') }}</th><th>{{ __('sigcm.fields.unit') }}</th><th>{{ __('sigcm.fields.date_time') }}</th></tr></thead>
                 <tbody>
                     @foreach ($consultation->observations as $obs)
                         <tr>
                             <td>{{ $obs->code }}</td>
                             <td>{{ $obs->value_text ?? $obs->value_number }}</td>
                             <td>{{ $obs->unit_code ?: '-' }}</td>
-                            <td>{{ $obs->observed_at?->format('d/m/Y H:i') }}</td>
+                            <td>{{ \App\Support\Formatting\PrintableFormat::dateTime($obs->observed_at) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -96,14 +96,14 @@
         <div class="section">
             <h2>{{ __('sigcm.consultation.sections.diagnoses') }}</h2>
             <table>
-                <thead><tr><th>Código</th><th>Diagnóstico</th><th>Certeza</th><th>Principal</th></tr></thead>
+                <thead><tr><th>{{ __('sigcm.fields.code') }}</th><th>{{ __('sigcm.fields.diagnosis_text') }}</th><th>{{ __('sigcm.fields.certainty') }}</th><th>{{ __('sigcm.fields.is_primary') }}</th></tr></thead>
                 <tbody>
                     @foreach ($consultation->diagnoses as $dx)
                         <tr>
                             <td>{{ $dx->code_system }} {{ $dx->code ?: '-' }}</td>
                             <td>{{ $dx->diagnosis_text }}</td>
                             <td>{{ $dx->certainty }}</td>
-                            <td>{{ $dx->is_primary ? 'Sí' : 'No' }}</td>
+                            <td>{{ $dx->is_primary ? __('sigcm.print.yes') : __('sigcm.print.no') }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -113,10 +113,10 @@
 
     @if ($consultation->amendments->isNotEmpty())
         <div class="section">
-            <h2>Enmiendas posteriores a la firma</h2>
+            <h2>{{ __('sigcm.print.amendments') }}</h2>
             @foreach ($consultation->amendments as $amendment)
                 <div class="box">
-                    <strong>{{ $amendment->created_at?->format('d/m/Y H:i') }} · {{ $amendment->author?->name }}:</strong>
+                    <strong>{{ \App\Support\Formatting\PrintableFormat::dateTime($amendment->created_at) }} · {{ $amendment->author?->name }}:</strong>
                     {{ $amendment->reason }} — {{ $amendment->additional_note }}
                 </div>
             @endforeach
@@ -125,7 +125,7 @@
 
     <div class="signature">
         {{ $consultation->doctor?->full_name }}<br>
-        Matrícula profesional: {{ $consultation->doctor?->professional_license }}
+        {{ __('sigcm.print.professional_license') }}: {{ $consultation->doctor?->professional_license }}
     </div>
 </body>
 </html>

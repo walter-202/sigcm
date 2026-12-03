@@ -10,11 +10,6 @@ class ListUsers extends ListRecords
 {
     protected static string $resource = UserResource::class;
 
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.list');
-    }
-
     protected function getHeaderActions(): array
     {
         return [

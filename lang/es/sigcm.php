@@ -5,7 +5,6 @@ return [
 
     'nav' => [
         'clinical_management' => 'Gestión Clínica',
-        'security_admin' => 'Administración y Seguridad',
         'patients' => 'Pacientes',
         'medical_schedule' => 'Agenda médica',
         'consultations' => 'Consultas médicas',
@@ -15,11 +14,6 @@ return [
         'audit_security' => 'Auditoría y Seguridad',
         'audit_events' => 'Auditoría clínica',
         'users' => 'Usuarios',
-    ],
-
-    'spotlight' => [
-        'list' => 'Listado',
-        'create' => 'Nuevo registro',
     ],
 
     'dashboard' => [
@@ -141,7 +135,6 @@ return [
     ],
 
     'actions' => [
-        'export_excel' => 'Exportar a Excel',
         'new_appointment' => 'Nueva cita',
         'new_consultation' => 'Nueva consulta',
         'reschedule' => 'Reprogramar',
@@ -294,6 +287,40 @@ return [
         'saved' => 'Horario de atención actualizado.',
         'invalid_range' => 'Cada tramo debe cerrar después de abrir.',
         'range_required' => 'Agrega al menos un tramo para :day o desactiva el día.',
+    ],
+
+    'print' => [
+        'amendments' => 'Enmiendas posteriores a la firma',
+        'current_illness' => 'Historia de la enfermedad actual',
+        'issued_at' => 'Fecha de emisión',
+        'draft' => 'Borrador',
+        'patient' => 'Paciente',
+        'document' => 'Documento',
+        'no_document' => 'Sin documento',
+        'medical_record' => 'Historia clínica',
+        'pending' => 'Pendiente',
+        'attending_doctor' => 'Médico tratante',
+        'consultation' => 'Consulta',
+        'doctor' => 'Médico',
+        'specialty' => 'Especialidad',
+        'general_medicine' => 'Medicina general',
+        'dose' => 'Dosis',
+        'duration' => 'Duración',
+        'days' => 'días',
+        'quantity' => 'Cantidad',
+        'instructions' => 'Indicaciones',
+        'general_instructions' => 'Indicaciones generales',
+        'professional_license' => 'Matrícula profesional',
+        'print_save_pdf' => 'Imprimir / Guardar PDF',
+        'clinical_document' => 'Documento clínico para impresión',
+        'medical_prescription' => 'Prescripción médica',
+        'consultation_summary_title' => 'Resumen de Atención Ambulatoria',
+        'prescription_title' => 'Receta Médica REC-#:id',
+        'summary_document_title' => 'Resumen de Atención #:id',
+        'attention_number' => 'Atención #:id',
+        'status' => 'Estado',
+        'yes' => 'Sí',
+        'no' => 'No',
     ],
 
     'clinical' => [
@@ -466,6 +493,126 @@ return [
         'originating_consultation' => 'Consulta origen',
         'resulting_consultation' => 'Consulta resultante',
         'account_active' => 'Acceso habilitado',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Textos de interfaz (infolists, tablas, relation managers, avisos)
+    |--------------------------------------------------------------------------
+    |
+    | Cadenas que antes vivían en duro dentro de app/Filament/Resources y del
+    | tablero. El texto es idéntico al que ya se mostraba: mover, no reescribir.
+    |
+    */
+    'ui' => [
+        'audit' => [
+            'system_actor' => 'Sistema',
+            'yes' => 'Sí',
+            'no' => 'No',
+            'export_line' => 'Exportación de :entity · :rows_label',
+            'export_rows' => '{1} :count fila|[2,*] :count filas',
+            'export_entities' => [
+                'audit_events' => 'Bitácora',
+                'patients' => 'Pacientes',
+                'appointments' => 'Citas',
+            ],
+            'fields' => [
+                'system_actor' => 'Actor del sistema',
+            ],
+        ],
+        'infolist' => [
+            'sections' => [
+                'audit_detail' => 'Detalle del evento de auditoría',
+                'audit_metadata' => 'Metadatos registrados',
+                'clinical_record' => 'Expediente clínico',
+                'longitudinal_history' => 'Antecedentes longitudinales',
+                'professional_profile' => 'Perfil del profesional',
+            ],
+            'placeholders' => [
+                'no_records' => 'Sin registros',
+                'no_condition' => 'Sin condiciones vinculadas.',
+                'no_care_plans' => 'Sin planes de cuidado registrados.',
+                'no_reports' => 'Sin informes recibidos aún.',
+                'no_episode' => 'Sin episodio vinculado',
+                'no_appointment' => 'Sin cita',
+                'no_user' => 'Sin usuario vinculado',
+                'no_account' => 'Sin cuenta',
+                'in_progress' => 'En curso',
+                'pending_signature' => 'Pendiente de firma',
+                'no_vitals' => 'Sin signos vitales registrados.',
+                'no_diagnoses' => 'Sin diagnósticos codificados.',
+                'direct_care' => 'Atención directa',
+                'general_record' => 'Expediente general',
+                'general_medicine' => 'Medicina general',
+                'no_history_medical' => 'Sin antecedentes registrados',
+                'no_history_surgical' => 'Sin antecedentes quirúrgicos',
+                'no_history_family' => 'Sin antecedentes familiares',
+                'no_history_social' => 'Sin antecedentes sociales',
+                'record_opens_on_sign' => 'La historia clínica se abrirá automáticamente al firmar la primera consulta.',
+                'patient_clinical_summary' => 'Episodios de atención, condiciones vinculadas y antecedentes consolidados desde las consultas firmadas.',
+                'no_code' => 'Sin código',
+                'active' => 'Activo',
+                'pending' => 'Pendiente',
+                'no_consultations' => 'Sin consultas registradas',
+                'no_active_appointments' => 'Sin citas activas',
+                'no_linked_conditions' => 'Sin condiciones asociadas',
+            ],
+            'certainties' => [
+                'confirmed' => 'Confirmado',
+                'ruled_out' => 'Descartado',
+                'presumptive' => 'Presuntivo',
+            ],
+        ],
+        'notifications' => [
+            'consultation_signed' => 'Consulta registrada y firmada',
+            'consultation_sign_failed' => 'No se pudo registrar y firmar la consulta',
+            'integrity_error_consultation' => 'Error de integridad en consulta médica',
+            'prescription_issued' => 'Receta emitida',
+            'prescription_issue_failed' => 'No se pudo emitir la receta',
+            'prescription_replaced' => 'Receta sustituida por REC-#:id (borrador)',
+            'prescription_replace_failed' => 'No se pudo sustituir la receta',
+            'report_registered' => 'Informe diagnóstico registrado',
+            'report_register_failed' => 'No se pudo registrar el informe',
+            'report_reviewed' => 'Informe marcado como revisado',
+            'follow_up_scheduled' => 'Cita de control programada',
+            'follow_up_schedule_failed' => 'No se pudo programar la cita de control',
+            'care_plan_registered' => 'Plan de cuidados registrado',
+        ],
+        'relation_managers' => [
+            'titles' => [
+                'care_episodes' => 'Episodios de atención y planes de cuidado',
+            ],
+            'models' => [
+                'document' => 'Documento clínico',
+                'documents' => 'Documentos clínicos',
+                'consultation' => 'Consulta médica',
+                'consultations' => 'Consultas médicas',
+                'clinical_order' => 'Orden clínica',
+                'clinical_orders' => 'Órdenes clínicas',
+                'prescription' => 'Receta médica',
+                'prescriptions' => 'Recetas médicas',
+                'referral' => 'Interconsulta',
+                'referrals' => 'Interconsultas',
+                'condition' => 'Condición',
+                'conditions' => 'Condiciones',
+                'medication' => 'Medicación habitual',
+                'medications' => 'Medicaciones habituales',
+                'allergy' => 'Alergia',
+                'allergies' => 'Alergias',
+                'care_episode' => 'Episodio',
+                'care_episodes' => 'Episodios',
+                'follow_up' => 'Plan de seguimiento',
+                'follow_ups' => 'Planes de seguimiento',
+            ],
+        ],
+        'defaults' => [
+            'episode_title' => 'Episodio clínico ambulatorio',
+        ],
+        'sections' => [
+            'professional_information' => 'Información profesional',
+            'record_opening_readonly' => 'Apertura del expediente longitudinal (Solo lectura)',
+            'longitudinal_history' => 'Antecedentes longitudinales del paciente',
+        ],
     ],
 
     'users' => [

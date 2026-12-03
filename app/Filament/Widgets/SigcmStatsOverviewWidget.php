@@ -7,6 +7,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Number;
 
 class SigcmStatsOverviewWidget extends StatsOverviewWidget
 {
@@ -32,7 +33,10 @@ class SigcmStatsOverviewWidget extends StatsOverviewWidget
         $summary = app(SigcmDatabaseService::class)->getDashboardSummary();
 
         return [
-            Stat::make(__('sigcm.dashboard.stats.active_doctors'), $summary['medicos_count'])
+            Stat::make(
+                __('sigcm.dashboard.stats.active_doctors'),
+                $this->formattedCount((int) $summary['medicos_count'])
+            )
                 ->description(__('sigcm.dashboard.stats.active_doctors_desc'))
                 ->descriptionIcon(Heroicon::OutlinedUserGroup)
                 ->color('primary'),
@@ -50,18 +54,32 @@ class SigcmStatsOverviewWidget extends StatsOverviewWidget
                 ->descriptionIcon(Heroicon::OutlinedCalendarDays)
                 ->color('warning'),
 
-            Stat::make(__('sigcm.dashboard.stats.signed_consultations'), $summary['cursor']['consultas_firmadas'])
+            Stat::make(
+                __('sigcm.dashboard.stats.signed_consultations'),
+                $this->formattedCount((int) $summary['cursor']['consultas_firmadas'])
+            )
                 ->description(__('sigcm.dashboard.stats.signed_consultations_desc', [
                     'expedientes' => $summary['expedientes_count'],
                 ]))
                 ->descriptionIcon(Heroicon::OutlinedClipboardDocumentList)
                 ->color('success'),
 
-            Stat::make(__('sigcm.dashboard.stats.audit_events'), $summary['audit_events_count'])
+            Stat::make(
+                __('sigcm.dashboard.stats.audit_events'),
+                $this->formattedCount((int) $summary['audit_events_count'])
+            )
                 ->description(__('sigcm.dashboard.stats.audit_events_desc'))
                 ->descriptionIcon(Heroicon::OutlinedShieldCheck)
                 ->color('info'),
         ];
+    }
+
+    /**
+     * Contadores del tablero con separador de miles en español.
+     */
+    private function formattedCount(int $count): string
+    {
+        return Number::format($count, 0, locale: 'es');
     }
 
     /**

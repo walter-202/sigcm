@@ -20,11 +20,6 @@ class CreateAppointment extends CreateRecord
 {
     protected static string $resource = AppointmentResource::class;
 
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.create');
-    }
-
     /**
      * Una cita nueva nace pendiente o confirmada aunque el estado llegue
      * manipulado desde el cliente, y siempre pasa por las reglas de agenda.

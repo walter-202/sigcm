@@ -25,10 +25,6 @@ class DocumentsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $modelLabel = 'Documento clínico';
-
-    protected static ?string $pluralModelLabel = 'Documentos clínicos';
-
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.documents_tab');
@@ -41,6 +37,16 @@ class DocumentsRelationManager extends RelationManager
     {
         return parent::canViewForRecord($ownerRecord, $pageClass)
             && (auth()->user()?->can('viewAny', ClinicalDocument::class) ?? false);
+    }
+
+    public static function getModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.document');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.documents');
     }
 
     public function isReadOnly(): bool
@@ -105,7 +111,7 @@ class DocumentsRelationManager extends RelationManager
                 TextColumn::make('consultation_id')
                     ->label(__('sigcm.fields.consultation'))
                     ->formatStateUsing(fn ($state): string => $state ? "#{$state}" : 'Expediente general')
-                    ->placeholder('Expediente general'),
+                    ->placeholder(__('sigcm.ui.infolist.placeholders.general_record')),
                 TextColumn::make('mime_type')
                     ->label(__('sigcm.fields.mime_type'))
                     ->toggleable(),

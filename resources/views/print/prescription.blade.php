@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Receta Médica REC-#{{ $prescription->id }} — SIGCM</title>
+    <title>{{ __('sigcm.print.prescription_title', ['id' => $prescription->id]) }} — SIGCM</title>
     <style>
         body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #111827; margin: 24px auto; max-width: 780px; line-height: 1.5; }
         .toolbar { display: flex; justify-content: space-between; margin-bottom: 20px; padding: 12px 16px; background: #f3f4f6; border-radius: 8px; }
@@ -22,29 +22,29 @@
 </head>
 <body>
     <div class="toolbar">
-        <span><strong>SIGCM</strong> · Prescripción médica</span>
-        <button type="button" class="btn" onclick="window.print()">Imprimir / Guardar PDF</button>
+        <span><strong>SIGCM</strong> · {{ __('sigcm.print.medical_prescription') }}</span>
+        <button type="button" class="btn" onclick="window.print()">{{ __('sigcm.print.print_save_pdf') }}</button>
     </div>
 
     <div class="header">
         <div>
-            <h1>Receta Médica REC-#{{ $prescription->id }}</h1>
-            <div>Estado: {{ __("enums.prescription_status.{$prescription->status}") }}</div>
+            <h1>{{ __('sigcm.print.prescription_title', ['id' => $prescription->id]) }}</h1>
+            <div>{{ __('sigcm.print.status') }}: {{ __("enums.prescription_status.{$prescription->status}") }}</div>
         </div>
         <div style="text-align: right; font-size: 13px;">
-            <div><strong>Fecha de emisión:</strong> {{ $prescription->issued_at?->format('d/m/Y H:i') ?? 'Borrador' }}</div>
-            <div><strong>Consulta:</strong> #{{ $prescription->consultation_id }}</div>
+            <div><strong>{{ __('sigcm.print.issued_at') }}:</strong> {{ \App\Support\Formatting\PrintableFormat::dateTime($prescription->issued_at, __('sigcm.print.draft')) }}</div>
+            <div><strong>{{ __('sigcm.print.consultation') }}:</strong> #{{ $prescription->consultation_id }}</div>
         </div>
     </div>
 
     <div class="meta">
-        <div><strong>Paciente:</strong> {{ $prescription->consultation?->patient?->full_name }}</div>
+        <div><strong>{{ __('sigcm.print.patient') }}:</strong> {{ $prescription->consultation?->patient?->full_name }}</div>
         <div>
-            <strong>Documento:</strong>
-            {{ $prescription->consultation?->patient?->document_type && $prescription->consultation?->patient?->document_number ? "{$prescription->consultation->patient->document_type}-{$prescription->consultation->patient->document_number}" : 'Sin documento' }}
+            <strong>{{ __('sigcm.print.document') }}:</strong>
+            {{ $prescription->consultation?->patient?->document_type && $prescription->consultation?->patient?->document_number ? "{$prescription->consultation->patient->document_type}-{$prescription->consultation->patient->document_number}" : __('sigcm.print.no_document') }}
         </div>
-        <div><strong>Médico:</strong> {{ $prescription->consultation?->doctor?->full_name }}</div>
-        <div><strong>Especialidad:</strong> {{ $prescription->consultation?->doctor?->specialty ?: 'Medicina general' }}</div>
+        <div><strong>{{ __('sigcm.print.doctor') }}:</strong> {{ $prescription->consultation?->doctor?->full_name }}</div>
+        <div><strong>{{ __('sigcm.print.specialty') }}:</strong> {{ $prescription->consultation?->doctor?->specialty ?: __('sigcm.print.general_medicine') }}</div>
     </div>
 
     <div>
@@ -52,16 +52,16 @@
             <div class="item">
                 <div><strong>{{ $index + 1 }}. {{ $item->medication_name }}</strong></div>
                 <div style="font-size: 14px;">
-                    Dosis: {{ $item->dose }} · {{ $item->route }} · {{ $item->frequency }}
+                    {{ __('sigcm.print.dose') }}: {{ $item->dose }} · {{ $item->route }} · {{ $item->frequency }}
                     @if ($item->duration_days)
-                        · Duración: {{ $item->duration_days }} días
+                        · {{ __('sigcm.print.duration') }}: {{ $item->duration_days }} {{ __('sigcm.print.days') }}
                     @endif
                     @if ($item->quantity)
-                        · Cantidad: {{ $item->quantity }}
+                        · {{ __('sigcm.print.quantity') }}: {{ $item->quantity }}
                     @endif
                 </div>
                 @if ($item->instructions)
-                    <div style="font-size: 13px; color: #374151; margin-top: 4px;">Indicaciones: {{ $item->instructions }}</div>
+                    <div style="font-size: 13px; color: #374151; margin-top: 4px;">{{ __('sigcm.print.instructions') }}: {{ $item->instructions }}</div>
                 @endif
             </div>
         @endforeach
@@ -69,13 +69,13 @@
 
     @if ($prescription->notes)
         <div class="notes">
-            <strong>Indicaciones generales:</strong> {{ $prescription->notes }}
+            <strong>{{ __('sigcm.print.general_instructions') }}:</strong> {{ $prescription->notes }}
         </div>
     @endif
 
     <div class="signature">
         {{ $prescription->consultation?->doctor?->full_name }}<br>
-        Matrícula profesional: {{ $prescription->consultation?->doctor?->professional_license }}
+        {{ __('sigcm.print.professional_license') }}: {{ $prescription->consultation?->doctor?->professional_license }}
     </div>
 </body>
 </html>

@@ -8,9 +8,4 @@ use Filament\Resources\Pages\ListRecords;
 class ListAuditEvents extends ListRecords
 {
     protected static string $resource = AuditEventResource::class;
-
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.list');
-    }
 }

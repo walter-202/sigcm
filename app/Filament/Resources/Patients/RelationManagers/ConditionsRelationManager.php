@@ -20,10 +20,6 @@ class ConditionsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $modelLabel = 'Condición';
-
-    protected static ?string $pluralModelLabel = 'Condiciones';
-
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.conditions_tab');
@@ -36,6 +32,16 @@ class ConditionsRelationManager extends RelationManager
     {
         return parent::canViewForRecord($ownerRecord, $pageClass)
             && (auth()->user()?->can('viewAny', PatientCondition::class) ?? false);
+    }
+
+    public static function getModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.condition');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.conditions');
     }
 
     public function isReadOnly(): bool

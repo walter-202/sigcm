@@ -10,11 +10,6 @@ class ListMedicalConsultations extends ListRecords
 {
     protected static string $resource = MedicalConsultationResource::class;
 
-    public static function getNavigationLabel(): string
-    {
-        return __('sigcm.spotlight.list');
-    }
-
     protected function getHeaderActions(): array
     {
         return [

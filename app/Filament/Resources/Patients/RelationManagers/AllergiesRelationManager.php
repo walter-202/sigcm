@@ -19,10 +19,6 @@ class AllergiesRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $modelLabel = 'Alergia';
-
-    protected static ?string $pluralModelLabel = 'Alergias';
-
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('sigcm.patients.allergies_tab');
@@ -35,6 +31,16 @@ class AllergiesRelationManager extends RelationManager
     {
         return parent::canViewForRecord($ownerRecord, $pageClass)
             && (auth()->user()?->can('viewAny', PatientAllergy::class) ?? false);
+    }
+
+    public static function getModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.allergy');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.allergies');
     }
 
     public function isReadOnly(): bool
