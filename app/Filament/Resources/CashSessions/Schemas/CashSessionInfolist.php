@@ -83,6 +83,7 @@ class CashSessionInfolist
                     ->columnSpanFull()
                     ->schema([
                         RepeatableEntry::make('payments')
+                            ->label(__('caja.section_payments'))
                             ->hiddenLabel()
                             ->columns(4)
                             ->schema([

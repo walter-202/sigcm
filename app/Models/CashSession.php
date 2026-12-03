@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\Scopes\CobrosSiteScope;
 use Database\Factories\CashSessionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -88,14 +89,23 @@ class CashSession extends Model
     }
 
     /**
-     * Pagos atados a esta caja.
+     * Pagos de la caja **sin el scope de sede**.
+     *
+     * El dinero de una caja no depende de quién la esté mirando: un
+     * `super_admin` con otra sede elegida vería cero pagos y cerraría con
+     * totales corruptos. La autorización de la caja ya la hace
+     * `CashSessionPolicy` + `SiteScope`.
      *
      * @return HasMany<Payment, $this>
      */
     public function payments(): HasMany
     {
+        /** @var class-string<Payment> $paymentModel */
+        $paymentModel = CobrosServiceProvider::paymentModel();
+
         /** @var HasMany<Payment, $this> $relation */
-        $relation = $this->hasMany(CobrosServiceProvider::paymentModel(), 'cash_session_id');
+        $relation = $this->hasMany($paymentModel, 'cash_session_id')
+            ->withoutGlobalScope(CobrosSiteScope::class);
 
         return $relation;
     }
@@ -147,8 +157,16 @@ class CashSession extends Model
      */
     public function totalsByMethod(): array
     {
+        /** @var class-string<Payment> $paymentModel */
+        $paymentModel = CobrosServiceProvider::paymentModel();
+
+        // Consulta directa sin scopes globales: `payments()` puede heredar el
+        // scope de sede al resolver la relación y devolvería cero para un
+        // observador de otra sede, corrompiendo el cierre.
         /** @var array<string, int> $totals */
-        $totals = $this->payments()
+        $totals = $paymentModel::query()
+            ->withoutGlobalScopes()
+            ->where('cash_session_id', $this->getKey())
             ->where('status', PaymentStatus::Completed->value)
             ->selectRaw('method, SUM(amount_cents) as total')
             ->groupBy('method')

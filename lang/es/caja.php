@@ -118,6 +118,8 @@ return [
         'opening_must_not_be_negative' => 'El monto inicial no puede ser negativo.',
         'counted_must_not_be_negative' => 'El efectivo contado no puede ser negativo.',
         'charge_voided' => 'El cobro está anulado y no admite pagos.',
+        'charge_already_paid' => 'El cobro ya está pagado y no admite otro pago.',
+        'charge_refund_pending' => 'El cobro tiene una devolución pendiente y no admite otro pago.',
         'charge_voided_verification' => 'El cobro está anulado: el pago queda en revisión.',
         'charge_voided_system_reason' => 'Cobro anulado por cancelación de la cita.',
         'session_not_owned' => 'Esa caja no te pertenece.',

@@ -10,6 +10,7 @@ use App\Filament\Resources\CashSessions\Pages\ViewCashSession;
 use App\Filament\Resources\CashSessions\Schemas\CashSessionInfolist;
 use App\Filament\Resources\CashSessions\Tables\CashSessionsTable;
 use App\Models\CashSession;
+use App\Support\Sites\CurrentSite;
 use BackedEnum;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
@@ -71,6 +72,11 @@ class CashSessionResource extends Resource
     /**
      * Solo se ven las cajas propias, salvo quienes tienen el permiso de reporte
      * (administración).
+     *
+     * Además se respeta la sede elegida en el selector, igual que en cobros: con
+     * una sede elegida, la caja de otra sede no existe para quien la consulta
+     * (404); en «Todas» se ven todas. El dinero de la caja no depende de esto
+     * —los totales se calculan sin scope—, solo el alcance del listado.
      */
     public static function getEloquentQuery(): Builder
     {
@@ -81,11 +87,17 @@ class CashSessionResource extends Resource
             return $query;
         }
 
-        if ($user->can('ViewAny:CobrosReport')) {
-            return $query;
+        if (! $user->can('ViewAny:CobrosReport')) {
+            $query->where('user_id', $user->getAuthIdentifier());
         }
 
-        return $query->where('user_id', $user->getAuthIdentifier());
+        $siteId = app(CurrentSite::class)->id();
+
+        if ($siteId !== null) {
+            $query->where('site_id', $siteId);
+        }
+
+        return $query;
     }
 
     /**

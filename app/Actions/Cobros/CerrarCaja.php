@@ -27,7 +27,15 @@ final class CerrarCaja
         // Se cierra en una transacción con bloqueo: si entra un pago entre el
         // cálculo de totales y el cierre, el conteo quedaría mal.
         return DB::transaction(function () use ($session, $counted, $notes, $closedBy): CashSession {
-            $locked = CashSession::query()->whereKey($session->getKey())->lockForUpdate()->firstOrFail();
+            // La caja se busca sin el scope de sede: el cierre lo autoriza la
+            // política, y los totales no deben depender de la sede elegida en
+            // el selector. Los pagos se recomputan aquí dentro, nunca desde el
+            // valor que mostraba el modal.
+            $locked = CashSession::query()
+                ->withoutGlobalScopes()
+                ->whereKey($session->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
             if ($locked->isClosed()) {
                 throw new InvalidArgumentException(__('caja.errors.session_closed'));
