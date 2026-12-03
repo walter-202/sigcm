@@ -32,6 +32,12 @@ final class BanecoGatewayTest extends TestCase
 
     private const string AES_KEY = '40A318B299F245C2B697176723088629';
 
+    /**
+     * PNG 1×1 válido que el banco devuelve en `qrImage` (base64) según la API
+     * Market v1.3.0. Es el mismo formato que el fixture `BANECO_QR_PNG` de clinic.
+     */
+    public const string QR_PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
     protected function gateway(): BanecoGateway
     {
         return $this->app->make(BanecoGateway::class);
@@ -130,15 +136,28 @@ final class BanecoGatewayTest extends TestCase
             return Http::response([
                 'responseCode' => 0,
                 'qrId' => 'QR-123',
-                'qrImage' => 'iVBORw0KGgoAAAANSUhEUg==',
+                'qrImage' => self::QR_PNG_BASE64,
             ]);
         });
 
         $result = $this->gateway()->createQr($this->sampleQrRequest(), $this->context());
 
         $this->assertSame('QR-123', $result->externalId);
-        $this->assertSame('iVBORw0KGgoAAAANSUhEUg==', $result->qrPayload);
         $this->assertSame(ChargeStatus::Pending, $result->status->status);
+
+        // `qrImage` es la imagen PNG: va como data URI, no como payload EMV.
+        $this->assertNotNull($result->qrImageUrl);
+        $this->assertStringStartsWith('data:image/png;base64,', $result->qrImageUrl);
+        $this->assertSame('', $result->qrPayload);
+
+        $decoded = base64_decode(substr($result->qrImageUrl, strlen('data:image/png;base64,')), true);
+        $this->assertIsString($decoded);
+
+        $info = getimagesizefromstring($decoded);
+        $this->assertIsArray($info);
+        $this->assertSame(IMAGETYPE_PNG, $info[2]);
+        $this->assertGreaterThan(0, $info[0]);
+        $this->assertGreaterThan(0, $info[1]);
 
         $this->assertIsArray($captured);
 
