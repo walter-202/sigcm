@@ -11,6 +11,7 @@ use App\Models\Patient;
 use App\Models\Prescription;
 use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
+use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -738,15 +739,15 @@ class SigcmDatabaseService
 
     /**
      * Extrae un mensaje legible desde excepciones PDO/SQL de PostgreSQL.
+     *
+     * @deprecated Usa {@see PostgresErrorTranslator::message()}. Se mantiene como
+     *             envoltorio para las llamadas que migrarán en el PR 3 de #54.
      */
     public function formatDatabaseException(Throwable $exception): string
     {
-        $raw = $exception->getMessage();
-        if (preg_match('/ERROR:\s*(.+?)(?:\s+CONTEXT:|\s*\(Connection:|\z)/s', $raw, $matches) === 1) {
-            return trim($matches[1]);
-        }
-
-        return $raw;
+        // Se conserva por compatibilidad: lo usan ~40 llamadas que se migrarán a
+        // Actions en el PR 3 de #54.
+        return app(PostgresErrorTranslator::class)->message($exception);
     }
 
     /**
