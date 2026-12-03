@@ -13,6 +13,7 @@ use App\Models\AuditEvent;
 use App\Models\Patient;
 use App\Support\Exports\CellValue;
 use Filament\Actions\Exports\Models\Export;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ExportersTest extends TestCase
@@ -50,18 +51,25 @@ class ExportersTest extends TestCase
 
     public function test_el_exportador_de_citas_formatea_las_fechas_como_d_m_y_h_i(): void
     {
-        $appointment = Appointment::factory()->create([
-            'starts_at' => '2026-11-25 13:00:00',
-            'ends_at' => '2026-11-25 13:30:00',
-            'status' => AppointmentStatus::Confirmed,
-        ]);
+        $connection = DB::connection('pgsql');
+        $connection->beginTransaction();
 
-        $row = AppointmentExporter::test()->export($appointment);
+        try {
+            $appointment = Appointment::factory()->create([
+                'starts_at' => '2026-11-25 13:00:00',
+                'ends_at' => '2026-11-25 13:30:00',
+                'status' => AppointmentStatus::Confirmed,
+            ]);
 
-        $this->assertSame('25/11/2026 13:00', $row[3]);
-        $this->assertSame('25/11/2026 13:30', $row[4]);
-        $this->assertSame(AppointmentStatus::Confirmed->getLabel(), $row[5]);
-        $this->assertSame(__('exportaciones.values.without_consultation'), $row[6]);
+            $row = AppointmentExporter::test()->export($appointment);
+
+            $this->assertSame('25/11/2026 13:00', $row[3]);
+            $this->assertSame('25/11/2026 13:30', $row[4]);
+            $this->assertSame(AppointmentStatus::Confirmed->getLabel(), $row[5]);
+            $this->assertSame(__('exportaciones.values.without_consultation'), $row[6]);
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     public function test_el_exportador_de_pacientes_formatea_la_fecha_de_nacimiento_sin_hora(): void

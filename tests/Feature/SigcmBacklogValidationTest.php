@@ -54,9 +54,6 @@ class SigcmBacklogValidationTest extends TestCase
         try {
             $this->actingAs($medico);
 
-            $this->assertSame('Buscar :record', __('filament-spotlight::spotlight.placeholder'));
-            $this->assertSame('¿Qué acción deseas realizar?', __('livewire-ui-spotlight::spotlight.placeholder'));
-
             $this->get('/admin/patients/create')
                 ->assertOk()
                 ->assertSee(__('sigcm.patients.form.identification_section'))

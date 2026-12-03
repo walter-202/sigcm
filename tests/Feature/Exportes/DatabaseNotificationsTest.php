@@ -13,20 +13,27 @@ class DatabaseNotificationsTest extends TestCase
 {
     public function test_el_usuario_recibe_notificaciones_en_la_tabla_notifications(): void
     {
-        $user = User::query()->where('email', 'admin@sigcm.local')->firstOrFail();
+        $connection = DB::connection('pgsql');
+        $connection->beginTransaction();
 
-        $before = $user->notifications()->count();
+        try {
+            $user = User::query()->where('email', 'admin@sigcm.local')->firstOrFail();
 
-        Notification::make()
-            ->title(__('exportaciones.notifications.export_completed'))
-            ->body(__('exportaciones.notifications.export_completed_body', ['count' => '3']))
-            ->sendToDatabase($user);
+            $before = $user->notifications()->count();
 
-        $this->assertSame($before + 1, $user->notifications()->count());
-        $this->assertSame(
-            __('exportaciones.notifications.export_completed'),
-            $user->notifications()->latest()->firstOrFail()->data['title'] ?? null,
-        );
+            Notification::make()
+                ->title(__('exportaciones.notifications.export_completed'))
+                ->body(__('exportaciones.notifications.export_completed_body', ['count' => '3']))
+                ->sendToDatabase($user);
+
+            $this->assertSame($before + 1, $user->notifications()->count());
+            $this->assertSame(
+                __('exportaciones.notifications.export_completed'),
+                $user->notifications()->latest()->firstOrFail()->data['title'] ?? null,
+            );
+        } finally {
+            $connection->rollBack();
+        }
     }
 
     public function test_la_tabla_notifications_usa_json_en_postgresql(): void
