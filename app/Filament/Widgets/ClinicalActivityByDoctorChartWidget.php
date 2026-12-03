@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Filament\Widgets;
 
+use App\Models\Appointment;
 use App\Models\Doctor;
+use App\Models\Scopes\SiteScope;
+use App\Support\Sites\SiteDashboardScope;
 use Filament\Support\Colors\Color;
 use Filament\Widgets\ChartWidget;
 
@@ -31,11 +34,35 @@ class ClinicalActivityByDoctorChartWidget extends ChartWidget
      */
     protected function getData(): array
     {
+        $siteIds = app(SiteDashboardScope::class)->allowedSiteIds();
+        $filter = $siteIds === [] ? [-1] : $siteIds;
+
         $doctors = Doctor::query()
             ->where('is_active', true)
+            // Solo médicos que atienden en las sedes visibles.
+            ->when($filter !== null, fn ($query) => $query->whereHas(
+                'sites',
+                fn ($sites) => $sites->whereIn('sites.id', $filter),
+            ))
             ->withCount([
-                'medicalConsultations as signed_count' => fn ($query) => $query->where('status', 'signed'),
-                'medicalConsultations as draft_count' => fn ($query) => $query->where('status', 'draft'),
+                'medicalConsultations as signed_count' => fn ($query) => $query
+                    ->where('status', 'signed')
+                    ->when($filter !== null, fn ($inner) => $inner->whereIn(
+                        'appointment_id',
+                        Appointment::query()
+                            ->withoutGlobalScope(SiteScope::class)
+                            ->select('id')
+                            ->whereIn('site_id', $filter),
+                    )),
+                'medicalConsultations as draft_count' => fn ($query) => $query
+                    ->where('status', 'draft')
+                    ->when($filter !== null, fn ($inner) => $inner->whereIn(
+                        'appointment_id',
+                        Appointment::query()
+                            ->withoutGlobalScope(SiteScope::class)
+                            ->select('id')
+                            ->whereIn('site_id', $filter),
+                    )),
             ])
             ->orderBy('id')
             ->limit(8)

@@ -4,24 +4,27 @@ declare(strict_types=1);
 
 namespace App\Support\Appointments;
 
+use App\Settings\AgendaSettings;
 use App\Settings\ClinicScheduleSettings;
 use App\Settings\ClinicScheduleSettingsRepository;
 use App\Support\Appointments\Contracts\ClinicHoursProvider;
+use App\Support\Settings\SettingsReader;
 use Carbon\CarbonInterface;
 
 /**
- * Horario de atención administrable desde `Ajustes de la clínica`.
+ * Horario de atención administrable desde «Configuración → Agenda».
  *
- * Implementación por defecto de {@see ClinicHoursProvider}. Lee el horario
- * guardado por {@see ClinicScheduleSettingsRepository} y, mientras no exista
- * configuración, cae a `config/sigcm.php`.
+ * Implementación por defecto de {@see ClinicHoursProvider}. Lee
+ * `AgendaSettings::openings` (con caché) y, si el ajuste aún no existe en una
+ * base a medio migrar, cae al horario de `config/sigcm.php`.
  *
- * El carril de `booking-slots` puede reemplazarla (horarios por médico, por sede
- * y excepciones) registrando otro binding de la interfaz.
+ * El contrato no cambia: `ReservarCita`/`ReprogramarCita` siguen consumiendo
+ * `ClinicHoursProvider`, y el carril de `booking-slots` puede reemplazarlo con
+ * horarios por médico, por sede y con excepciones.
  */
 final class SettingsClinicHoursProvider implements ClinicHoursProvider
 {
-    public function __construct(private readonly ClinicScheduleSettingsRepository $repository) {}
+    public function __construct(private readonly SettingsReader $reader) {}
 
     public function isOpenOn(int $isoWeekday): bool
     {
@@ -69,8 +72,19 @@ final class SettingsClinicHoursProvider implements ClinicHoursProvider
             : implode(' · ', $parts);
     }
 
+    /**
+     * Horario de atención vigente, ya normalizado por día ISO-8601.
+     */
     public function settings(): ClinicScheduleSettings
     {
-        return $this->repository->get();
+        return app(ClinicScheduleSettingsRepository::class)->get();
+    }
+
+    /**
+     * Ajustes crudos de agenda (duración, tolerancias).
+     */
+    public function agenda(): AgendaSettings
+    {
+        return $this->reader->agenda();
     }
 }

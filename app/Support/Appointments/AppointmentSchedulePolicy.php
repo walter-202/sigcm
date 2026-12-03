@@ -7,6 +7,7 @@ namespace App\Support\Appointments;
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Support\Appointments\Contracts\ClinicHoursProvider;
+use App\Support\Settings\SettingsReader;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
@@ -36,12 +37,12 @@ final class AppointmentSchedulePolicy
 
     public function slotMinutes(): int
     {
-        return max(5, (int) config('sigcm.appointments.slot_minutes', 30));
+        return app(SettingsReader::class)->slotMinutes();
     }
 
     public function toleranceMinutes(): int
     {
-        return max(0, (int) config('sigcm.appointments.expiry_grace_minutes', 60));
+        return app(SettingsReader::class)->expiryGraceMinutes();
     }
 
     public function allowsPastScheduling(): bool

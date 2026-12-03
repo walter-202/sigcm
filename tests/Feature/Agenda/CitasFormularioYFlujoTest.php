@@ -70,9 +70,12 @@ class CitasFormularioYFlujoTest extends TestCase
 
     private function makeAppointment(array $attributes = []): Appointment
     {
+        // Cada prueba usa su propio médico y paciente para no chocar con las citas
+        // sembradas en la sede inicial (el EXCLUDE de solape es por médico y el
+        // trigger de paciente también bloquea solapes activos).
         return Appointment::factory()->create([
-            'patient_id' => 1,
-            'doctor_id' => 1,
+            'patient_id' => Patient::factory(),
+            'doctor_id' => Doctor::factory(),
             'starts_at' => '2026-12-03 09:00:00-04',
             'ends_at' => '2026-12-03 09:30:00-04',
             'status' => AppointmentStatus::Pending,
@@ -234,6 +237,8 @@ class CitasFormularioYFlujoTest extends TestCase
             // Rol que solo puede ver la agenda: no debe poder cancelar ni reprogramar.
             $viewer = User::factory()->create(['is_active' => true]);
             $viewer->givePermissionTo(['ViewAny:Appointment', 'View:Appointment']);
+            // Multisede (#36): el usuario opera en la sede de la cita.
+            $viewer->sites()->sync([$appointment->siteIdentifier()]);
 
             $this->actingAs($viewer);
 
@@ -442,19 +447,23 @@ class CitasFormularioYFlujoTest extends TestCase
         $this->inRollback(function (): void {
             $this->actingAs($this->recepcion);
 
+            $patient = Patient::factory()->create();
+
             $existing = $this->makeAppointment([
-                'patient_id' => 3,
-                'doctor_id' => 1,
+                'patient_id' => $patient->id,
+                'doctor_id' => Doctor::factory(),
                 'starts_at' => '2026-12-03 11:00:00-04',
                 'ends_at' => '2026-12-03 11:30:00-04',
             ]);
 
             $this->assertTrue($existing->exists);
 
+            $segundoDoctor = Doctor::factory()->create();
+
             Livewire::test(CreateAppointment::class)
                 ->fillForm([
-                    'patient_id' => 3,
-                    'doctor_id' => 2,
+                    'patient_id' => $patient->id,
+                    'doctor_id' => $segundoDoctor->id,
                     'starts_at' => '2026-12-03 11:00:00',
                     'ends_at' => '2026-12-03 11:30:00',
                     'status' => AppointmentStatus::Pending->value,

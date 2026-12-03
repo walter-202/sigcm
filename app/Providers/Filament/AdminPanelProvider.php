@@ -8,6 +8,8 @@ use App\Filament\Widgets\ClinicalActivityByDoctorChartWidget;
 use App\Filament\Widgets\SigcmStatsOverviewWidget;
 use App\Http\Middleware\SetPostgresAuditActor;
 use App\Support\Exports\AuditExportRecorder;
+use App\Support\Settings\SettingsAuditRecorder;
+use App\Support\Settings\SettingsReader;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Actions\Exports\Models\Export;
 use Filament\Http\Middleware\Authenticate;
@@ -17,7 +19,6 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
 use Filament\Widgets\AccountWidget;
 use Guava\Calendar\CalendarPlugin;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -25,7 +26,11 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Str;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Spatie\LaravelSettings\Events\SavingSettings;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -41,6 +46,25 @@ class AdminPanelProvider extends PanelProvider
                 AuditExportRecorder::register($export);
             }
         });
+
+        // Cada cambio de ajustes deja su evento en la bitácora (#35). Se engancha
+        // aquí, y no en un provider nuevo, para no tocar bootstrap/providers.php.
+        Event::listen(SavingSettings::class, [SettingsAuditRecorder::class, 'record']);
+    }
+
+    /**
+     * Etiqueta en español del rol; deja el nombre formateado si no hay traducción.
+     *
+     * Las tablas de roles de Shield pintan `Str::headline($name)` con su propio
+     * `formatStateUsing`, que sobrescribe cualquier `configureUsing` del panel;
+     * para mostrarlo en la UI hay que publicar su `RoleResource` o cambiar el
+     * modelo de rol en `config/permission.php` (ambos fuera de este carril).
+     */
+    public static function roleLabel(string $role): string
+    {
+        $key = "ajustes.roles.{$role}";
+
+        return Lang::has($key) ? (string) __($key) : Str::headline($role);
     }
 
     public function panel(Panel $panel): Panel
@@ -49,10 +73,10 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->brandName(fn (): string => __('sigcm.brand_name'))
+            ->brandName(fn (): string => app(SettingsReader::class)->brandName())
             ->login()
-            ->colors([
-                'primary' => Color::Teal,
+            ->colors(fn (): array => [
+                'primary' => app(SettingsReader::class)->primaryColorPalette(),
             ])
             // El enum fija el orden del menú: Agenda, Atención clínica y Seguridad.
             // Se pasa la clase (no una lista de casos) para que Filament convierta
@@ -61,6 +85,7 @@ class AdminPanelProvider extends PanelProvider
             ->databaseNotifications()
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
+            ->discoverClusters(in: app_path('Filament/Clusters'), for: 'App\Filament\Clusters')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
                 Dashboard::class,

@@ -35,7 +35,7 @@ services:
       - key: CACHE_STORE
         value: database
       - key: QUEUE_CONNECTION
-        value: database
+        value: sync
       - key: DB_CONNECTION
         value: pgsql
       - key: DB_SSLMODE
