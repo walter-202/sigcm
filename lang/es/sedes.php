@@ -25,4 +25,9 @@ return [
         'appointment_other_site' => 'La cita pertenece a otra sede.',
     ],
     'saved' => 'Sede guardada correctamente.',
+
+    'dashboard' => [
+        'audit_events_by_site' => 'Eventos de citas de la sede',
+        'audit_events_by_site_desc' => 'Eventos auditados de las citas de la sede actual',
+    ],
 ];

@@ -65,10 +65,14 @@ class SigcmStatsOverviewWidget extends StatsOverviewWidget
                 ->color('success'),
 
             Stat::make(
-                __('sigcm.dashboard.stats.audit_events'),
+                $summary['audit_events_scoped']
+                    ? __('sedes.dashboard.audit_events_by_site')
+                    : __('sigcm.dashboard.stats.audit_events'),
                 $this->formattedCount((int) $summary['audit_events_count'])
             )
-                ->description(__('sigcm.dashboard.stats.audit_events_desc'))
+                ->description($summary['audit_events_scoped']
+                    ? __('sedes.dashboard.audit_events_by_site_desc')
+                    : __('sigcm.dashboard.stats.audit_events_desc'))
                 ->descriptionIcon(Heroicon::OutlinedShieldCheck)
                 ->color('info'),
         ];

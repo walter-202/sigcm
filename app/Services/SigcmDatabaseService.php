@@ -38,6 +38,7 @@ class SigcmDatabaseService
      *     medicos_count: int,
      *     expedientes_count: int,
      *     audit_events_count: int,
+     *     audit_events_scoped: bool,
      *     cursor: array{consultas_firmadas: int, citas_activas: int, horas_agenda: string},
      *     privileges: array{catalogo_medicos: bool, agenda_detalle: bool, expedientes: bool, audit_events: bool, hereda_rol: bool},
      *     asistente_user: string
@@ -50,6 +51,7 @@ class SigcmDatabaseService
                 'medicos_count' => 0,
                 'expedientes_count' => 0,
                 'audit_events_count' => 0,
+                'audit_events_scoped' => false,
                 'cursor' => [
                     'consultas_firmadas' => 0,
                     'citas_activas' => 0,
@@ -84,15 +86,20 @@ class SigcmDatabaseService
             ->table('vw_expedientes_episodios_resumen')
             ->count();
 
-        // Eventos de auditoría de citas de las sedes visibles.
-        $auditCount = (int) $siteScope->apply(
-            $this->primaryConnection()->table('audit_events as ae')
-                ->join('appointments as a', function ($join): void {
-                    $join->on('a.id', '=', 'ae.entity_id')
-                        ->where('ae.entity_name', '=', 'appointments');
-                }),
-            'a.site_id',
-        )->count();
+        // Con una sede activa solo cuentan los eventos de citas de esas sedes; sin
+        // filtro («Todas») se cuentan todos los eventos de la bitácora, como antes.
+        if ($siteScope->isFiltered()) {
+            $auditCount = (int) $siteScope->apply(
+                $this->primaryConnection()->table('audit_events as ae')
+                    ->join('appointments as a', function ($join): void {
+                        $join->on('a.id', '=', 'ae.entity_id')
+                            ->where('ae.entity_name', '=', 'appointments');
+                    }),
+                'a.site_id',
+            )->count();
+        } else {
+            $auditCount = (int) $this->primaryConnection()->table('audit_events')->count();
+        }
 
         $cursor = $this->valorizarActividadClinicaCursor();
 
@@ -119,6 +126,7 @@ class SigcmDatabaseService
             'medicos_count' => $medicosCount,
             'expedientes_count' => $expedientesCount,
             'audit_events_count' => $auditCount,
+            'audit_events_scoped' => $siteScope->isFiltered(),
             'cursor' => $cursor,
             'privileges' => [
                 'catalogo_medicos' => (bool) ($privRow->catalogo_medicos ?? false),
