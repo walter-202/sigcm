@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Doctors;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\Doctors\Pages\CreateDoctor;
 use App\Filament\Resources\Doctors\Pages\EditDoctor;
 use App\Filament\Resources\Doctors\Pages\ListDoctors;
@@ -24,18 +25,28 @@ class DoctorResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedIdentification;
 
-    protected static ?string $modelLabel = 'Médico';
+    protected static ?string $modelLabel = null;
 
-    protected static ?string $pluralModelLabel = 'Médicos';
+    protected static ?string $pluralModelLabel = null;
+
+    public static function getNavigationGroup(): string|UnitEnum|null
+    {
+        return NavigationGroup::Security;
+    }
+
+    public static function getModelLabel(): string
+    {
+        return __('panel.resources.doctor');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('panel.resources.doctors');
+    }
 
     protected static ?string $recordTitleAttribute = 'full_name';
 
     protected static ?int $navigationSort = 1;
-
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return __('sigcm.nav.security_admin');
-    }
 
     public static function getNavigationLabel(): string
     {

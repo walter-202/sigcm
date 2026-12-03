@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Appointments;
 use App\Actions\Appointments\CancelarCita;
 use App\Actions\Appointments\ReprogramarCita;
 use App\Enums\AppointmentStatus;
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\Appointments\Pages\CreateAppointment;
 use App\Filament\Resources\Appointments\Pages\EditAppointment;
 use App\Filament\Resources\Appointments\Pages\ListAppointments;
@@ -42,16 +43,26 @@ class AppointmentResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCalendarDateRange;
 
-    protected static ?string $modelLabel = 'Cita Médica';
+    protected static ?string $modelLabel = null;
 
-    protected static ?string $pluralModelLabel = 'Citas Médicas';
-
-    protected static ?int $navigationSort = 4;
+    protected static ?string $pluralModelLabel = null;
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('sigcm.nav.clinical_management');
+        return NavigationGroup::Agenda;
     }
+
+    public static function getModelLabel(): string
+    {
+        return __('panel.resources.appointment');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('panel.resources.appointments');
+    }
+
+    protected static ?int $navigationSort = 4;
 
     public static function getNavigationLabel(): string
     {

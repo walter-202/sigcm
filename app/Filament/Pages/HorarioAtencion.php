@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Enums\NavigationGroup;
 use App\Settings\ClinicScheduleSettings;
 use App\Settings\ClinicScheduleSettingsRepository;
 use BackedEnum;
@@ -49,7 +50,7 @@ class HorarioAtencion extends Page
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('sigcm.nav.security_admin');
+        return NavigationGroup::Agenda;
     }
 
     public static function getNavigationLabel(): string
