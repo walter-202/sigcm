@@ -518,11 +518,6 @@ return [
             'no' => 'No',
             'fields' => [
                 'system_actor' => 'Actor del sistema',
-                'user_reference' => 'Cuenta de usuario',
-                'doctor_reference' => 'Médico',
-                'patient_reference' => 'Paciente',
-                'role_reference' => 'Rol',
-                'permission_reference' => 'Permiso',
             ],
         ],
         'infolist' => [

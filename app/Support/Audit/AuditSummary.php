@@ -61,14 +61,14 @@ final class AuditSummary
      * Campos cuyo valor es un id de otra entidad: se muestra «#id · nombre»
      * cuando el nombre viaja en el mismo evento.
      *
-     * @var array<string, array{label: string, name_key: string}>
+     * @var array<string, string>
      */
     private const array REFERENCE_KEYS = [
-        'user_id' => ['label' => 'sigcm.ui.audit.fields.user_reference', 'name_key' => 'user_name'],
-        'doctor_id' => ['label' => 'sigcm.ui.audit.fields.doctor_reference', 'name_key' => 'doctor_name'],
-        'patient_id' => ['label' => 'sigcm.ui.audit.fields.patient_reference', 'name_key' => 'patient_name'],
-        'role_id' => ['label' => 'sigcm.ui.audit.fields.role_reference', 'name_key' => 'role_name'],
-        'permission_id' => ['label' => 'sigcm.ui.audit.fields.permission_reference', 'name_key' => 'permission_name'],
+        'user_id' => 'user_name',
+        'doctor_id' => 'doctor_name',
+        'patient_id' => 'patient_name',
+        'role_id' => 'role_name',
+        'permission_id' => 'permission_name',
     ];
 
     public const string DATE_FORMAT = 'd/m/Y';
@@ -162,7 +162,7 @@ final class AuditSummary
      */
     private static function referenceName(string $key, string $id, array $payload, ?string $side): ?string
     {
-        $nameKey = self::REFERENCE_KEYS[$key]['name_key'];
+        $nameKey = self::REFERENCE_KEYS[$key];
         $sideKey = $side === 'previous' ? "previous_{$nameKey}" : $nameKey;
 
         if (isset($payload[$sideKey]) && is_string($payload[$sideKey]) && $payload[$sideKey] !== '') {
