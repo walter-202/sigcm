@@ -8,6 +8,7 @@ use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Support\Appointments\Contracts\ClinicHoursProvider;
 use App\Support\Settings\SettingsReader;
+use App\Support\Sites\ClinicTimezone;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
@@ -32,7 +33,8 @@ final class AppointmentSchedulePolicy
 
     public function timezone(): string
     {
-        return (string) config('app.timezone', 'America/La_Paz');
+        // Punto único de zona (#3): hoy La Paz para todas las sedes.
+        return app(ClinicTimezone::class)->forCurrentSite();
     }
 
     public function slotMinutes(): int
@@ -223,7 +225,7 @@ final class AppointmentSchedulePolicy
 
     public function now(): CarbonImmutable
     {
-        return CarbonImmutable::now($this->timezone());
+        return app(ClinicTimezone::class)->now();
     }
 
     /**
