@@ -11,6 +11,7 @@ use App\Filament\Exports\PatientExporter;
 use App\Models\Appointment;
 use App\Models\AuditEvent;
 use App\Models\Patient;
+use App\Support\Exports\CellValue;
 use Filament\Actions\Exports\Models\Export;
 use Tests\TestCase;
 
@@ -70,6 +71,51 @@ class ExportersTest extends TestCase
         $row = PatientExporter::test()->export($patient);
 
         $this->assertSame('08/03/1990', $row[4]);
+    }
+
+    public function test_el_telefono_con_prefijo_internacional_se_exporta_intacto(): void
+    {
+        $patient = Patient::factory()->make(['phone' => '+591 71548210']);
+
+        $row = PatientExporter::test()->export($patient);
+
+        // Sin apóstrofo: un teléfono válido no es una fórmula.
+        $this->assertSame('+591 71548210', $row[6]);
+    }
+
+    public function test_el_telefono_se_protege_si_el_valor_intenta_inyectar_una_formula(): void
+    {
+        $pacienteFormulas = [
+            '=HYPERLINK("http://ejemplo.test","clic")',
+            '@SUM(1+1)',
+            '-2+3',
+        ];
+
+        foreach ($pacienteFormulas as $formula) {
+            $patient = Patient::factory()->make(['phone' => $formula]);
+
+            $row = PatientExporter::test()->export($patient);
+
+            $this->assertSame("'".$formula, $row[6], "El valor [{$formula}] debe quedar protegido.");
+        }
+
+        $conTabulador = Patient::factory()->make(['phone' => "\t+591 71548210"]);
+
+        $this->assertSame("'\t+591 71548210", PatientExporter::test()->export($conTabulador)[6]);
+    }
+
+    public function test_el_helper_de_telefono_escapa_solo_las_formulas(): void
+    {
+        $this->assertSame('+591 71548210', CellValue::phone('+591 71548210'));
+        $this->assertSame('(4) 456-7890', CellValue::phone('(4) 456-7890'));
+        $this->assertSame('71548210', CellValue::phone('71548210'));
+        $this->assertSame('', CellValue::phone(''));
+        $this->assertNull(CellValue::phone(null));
+
+        $this->assertSame("'=HYPERLINK(\"http://ejemplo.test\")", CellValue::phone('=HYPERLINK("http://ejemplo.test")'));
+        $this->assertSame("'+591 71548210'", CellValue::phone("+591 71548210'"));
+        $this->assertSame("'@SUM(1+1)", CellValue::phone('@SUM(1+1)'));
+        $this->assertSame("'-591 71548210", CellValue::phone('-591 71548210'));
     }
 
     public function test_el_exportador_de_bitacora_formatea_la_fecha_y_muestra_el_resumen_legible(): void

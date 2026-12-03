@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Exports;
 
 use App\Models\Patient;
+use App\Support\Exports\CellValue;
 use Filament\Actions\Exports\ExportColumn;
 use Filament\Actions\Exports\Exporter;
 use Filament\Actions\Exports\Models\Export;
@@ -42,7 +43,8 @@ class PatientExporter extends Exporter
                 ->formatStateUsing(fn ($state): string => $state ? 'HC-'.str_pad((string) $state, 4, '0', STR_PAD_LEFT) : __('exportaciones.values.without_clinical_record')),
             ExportColumn::make('phone')
                 ->label(__('exportaciones.columns.phone'))
-                ->preventFormulaInjection(),
+                ->formatStateUsing(fn ($state): string => (string) CellValue::phone((string) $state))
+                ->preventFormulaInjection(fn (): bool => false),
             ExportColumn::make('is_active')
                 ->label(__('exportaciones.columns.is_active'))
                 ->formatStateUsing(fn ($state): string => $state ? 'Sí' : 'No'),
