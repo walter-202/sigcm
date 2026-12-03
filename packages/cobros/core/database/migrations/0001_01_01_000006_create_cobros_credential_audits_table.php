@@ -16,7 +16,7 @@ return new class extends Migration
         Schema::create('cobros_credential_audits', function (Blueprint $table): void {
             $table->id();
 
-            $table->foreignId('credential_id')->nullable()->constrained('cobros_credentials')->restrictOnDelete();
+            $table->foreignId('credential_id')->nullable()->constrained('cobros_credentials')->nullOnDelete();
             $table->string('driver', 60);
             $table->string('action', 20);
             $table->unsignedBigInteger('actor_id')->nullable();
