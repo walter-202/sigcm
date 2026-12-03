@@ -117,10 +117,23 @@ class ViewPatient extends ViewRecord
                         ->success()
                         ->send();
 
-                    // Recarga el registro para que la cabecera, el resumen y el
-                    // formulario reflejen el consentimiento sin recargar la página.
+                    // Recarga el registro y vuelve a llenar el formulario para que
+                    // el campo deshabilitado muestre la fecha y el usuario en esta
+                    // misma respuesta (no solo tras recargar la página).
                     $this->record = $patient->refresh();
-                    $this->refreshFormData(['privacy_consent_summary']);
+
+                    /** @var Patient $patient */
+                    $patient = $this->record;
+                    $patient->unsetRelation('privacyConsentBy');
+
+                    $this->form->fill([
+                        ...$patient->attributesToArray(),
+                        'privacy_consent_summary' => $patient->privacy_consent_summary,
+                    ]);
+
+                    // El resumen del paciente es un widget Livewire anidado: se le
+                    // avisa para que repinte la fecha y el usuario del consentimiento.
+                    $this->dispatch('patient-record-updated', patientId: (int) $patient->getKey());
                     $this->dispatch('$refresh');
                 }),
             Action::make('trazabilidadAuditada')

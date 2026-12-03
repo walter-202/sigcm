@@ -35,6 +35,8 @@ use Illuminate\Support\Carbon;
  * @property-read int|null $age
  * @property-read DocumentType|null $document_type_value
  * @property-read Sex|null $sex_value
+ * @property-read string $privacy_consent_summary
+ * @property-read User|null $privacy_consent_by
  */
 #[Fillable([
     'first_names',
@@ -115,6 +117,24 @@ class Patient extends Model
     public function hasPrivacyConsent(): bool
     {
         return $this->privacy_consent_at !== null;
+    }
+
+    /**
+     * Texto legible del estado del consentimiento, para la ficha y el formulario.
+     *
+     * Se calcula desde el registro para que cualquier repintado muestre el
+     * estado vigente sin depender de la hidratación del formulario.
+     */
+    protected function privacyConsentSummary(): Attribute
+    {
+        return Attribute::make(
+            get: fn (): string => $this->privacy_consent_at === null
+                ? (string) __('sigcm.patients.form.consent_missing')
+                : (string) __('sigcm.patients.form.consent_registered_at', [
+                    'date' => $this->privacy_consent_at->format('d/m/Y H:i'),
+                    'user' => $this->privacyConsentBy->name ?? __('sigcm.ui.audit.system_actor'),
+                ]),
+        );
     }
 
     /**

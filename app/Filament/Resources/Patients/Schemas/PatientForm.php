@@ -6,6 +6,7 @@ namespace App\Filament\Resources\Patients\Schemas;
 
 use App\Enums\DocumentType;
 use App\Enums\Sex;
+use App\Models\Patient;
 use App\Support\Patients\PatientContactRules;
 use Carbon\Carbon;
 use Filament\Forms\Components\DatePicker;
@@ -165,12 +166,11 @@ class PatientForm
                             ->label(__('sigcm.fields.privacy_consent_at'))
                             ->disabled()
                             ->dehydrated(false)
-                            ->formatStateUsing(fn ($record): string => $record?->privacy_consent_at
-                                ? __('sigcm.patients.form.consent_registered_at', [
-                                    'date' => $record->privacy_consent_at->format('d/m/Y H:i'),
-                                    'user' => $record->privacyConsentBy->name ?? __('sigcm.ui.audit.system_actor'),
-                                ])
-                                : __('sigcm.patients.form.consent_missing'))
+                            ->afterStateHydrated(function (TextInput $component, ?Patient $record): void {
+                                $component->state($record === null
+                                    ? __('sigcm.patients.form.consent_missing')
+                                    : $record->privacy_consent_summary);
+                            })
                             ->columnSpanFull(),
                     ]),
 

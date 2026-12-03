@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Patients\Widgets;
 use App\Filament\Resources\ClinicalRecords\ClinicalRecordResource;
 use App\Models\Patient;
 use Filament\Widgets\Widget;
+use Livewire\Attributes\On;
 
 class PatientSummaryWidget extends Widget
 {
@@ -17,6 +18,20 @@ class PatientSummaryWidget extends Widget
     protected string $view = 'filament.patients.widgets.patient-summary-widget';
 
     public ?Patient $record = null;
+
+    /**
+     * Recarga el paciente cuando la ficha registra el consentimiento.
+     *
+     * El widget es un componente Livewire anidado: refrescar el formulario de la
+     * página no lo repinta, así que la página emite este evento tras guardar.
+     */
+    #[On('patient-record-updated')]
+    public function refreshPatient(int|string|null $patientId = null): void
+    {
+        if ($patientId !== null && (int) $patientId === (int) $this->record?->getKey()) {
+            $this->record = Patient::query()->find($patientId);
+        }
+    }
 
     /**
      * @return array<string, mixed>

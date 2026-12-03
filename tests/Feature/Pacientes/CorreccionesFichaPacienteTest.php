@@ -168,6 +168,7 @@ class CorreccionesFichaPacienteTest extends TestCase
             $this->actingAs($recepcion);
 
             $paciente = Patient::factory()->create();
+            $fechaEsperada = now()->format('d/m/Y H:i');
 
             $componente = Livewire::test(ViewPatient::class, ['record' => $paciente->getRouteKey()])
                 ->assertActionVisible('registrarConsentimiento')
@@ -182,6 +183,14 @@ class CorreccionesFichaPacienteTest extends TestCase
             $this->assertSame($recepcion->getKey(), $registro->privacy_consent_by_user_id);
 
             $componente->assertActionHidden('registrarConsentimiento');
+
+            // El campo deshabilitado se rellenó en la misma respuesta: muestra la
+            // fecha y el usuario, no el texto de «todavía no registró».
+            $texto = (string) $componente->get('data.privacy_consent_summary');
+
+            $this->assertStringContainsString($fechaEsperada, $texto);
+            $this->assertStringContainsString($recepcion->name, $texto);
+            $this->assertStringNotContainsString(__('sigcm.patients.form.consent_missing'), $texto);
         });
     }
 
@@ -193,22 +202,54 @@ class CorreccionesFichaPacienteTest extends TestCase
 
             $paciente = Patient::factory()->create();
 
-            $widget = Livewire::test(PatientSummaryWidget::class, [
-                'record' => $paciente,
-            ]);
-
-            $widget->assertSee(__('sigcm.patients.form.consent_missing'));
+            $componente = Livewire::test(PatientSummaryWidget::class, ['record' => $paciente])
+                ->assertSee(__('sigcm.patients.form.consent_missing'));
 
             $paciente->forceFill([
                 'privacy_consent_at' => now(),
                 'privacy_consent_by_user_id' => $recepcion->getKey(),
             ])->save();
 
-            Livewire::test(PatientSummaryWidget::class, [
-                'record' => $paciente->fresh(),
-            ])
-                ->assertDontSee(__('sigcm.patients.form.consent_missing'))
-                ->assertSee($recepcion->name);
+            $fecha = $paciente->privacy_consent_at->format('d/m/Y H:i');
+
+            // El evento que emite la ficha tras registrar el consentimiento
+            // recarga el registro del widget sin recargar la página.
+            $componente
+                ->call('refreshPatient', $paciente->getKey())
+                ->assertSee($fecha)
+                ->assertSee($recepcion->name)
+                ->assertDontSee(__('sigcm.patients.form.consent_missing'));
+        });
+    }
+
+    public function test_la_ficha_avisa_al_resumen_para_que_repinte_el_consentimiento(): void
+    {
+        $this->enTransaccion(function (): void {
+            $recepcion = User::query()->where('email', 'recepcion@sigcm.local')->firstOrFail();
+            $this->actingAs($recepcion);
+
+            $paciente = Patient::factory()->create();
+
+            Livewire::test(ViewPatient::class, ['record' => $paciente->getRouteKey()])
+                ->callAction('registrarConsentimiento')
+                // El resumen es un widget anidado: sin este aviso no se repinta.
+                ->assertDispatched('patient-record-updated', patientId: $paciente->getKey());
+        });
+    }
+
+    public function test_el_widget_ignora_eventos_de_otro_paciente(): void
+    {
+        $this->enTransaccion(function (): void {
+            $recepcion = User::query()->where('email', 'recepcion@sigcm.local')->firstOrFail();
+            $this->actingAs($recepcion);
+
+            $paciente = Patient::factory()->create();
+            $otro = Patient::factory()->create();
+
+            $componente = Livewire::test(PatientSummaryWidget::class, ['record' => $paciente]);
+            $componente->call('refreshPatient', $otro->getKey());
+
+            $this->assertSame($paciente->getKey(), $componente->instance()->record?->getKey());
         });
     }
 
