@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Walter\Cobros\Models\Concerns\Billable;
 
 /**
  * @property int $id
@@ -56,6 +57,8 @@ use Illuminate\Support\Carbon;
 ])]
 class Patient extends Model
 {
+    use Billable;
+
     /** @use HasFactory<PatientFactory> */
     use HasFactory;
 

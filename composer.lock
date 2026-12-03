@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "cd6bc45540f738bf00e94363a67c582d",
+    "content-hash": "3d06e855527cdaac8510f7257805e2a5",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -9485,6 +9485,95 @@
             ],
             "time": "2026-04-26T05:33:54+00:00",
             "published-time": "2026-04-26T05:43:38+00:00"
+        },
+        {
+            "name": "walter-202/cobros-baneco",
+            "version": "dev-cursor/cobros-core",
+            "dist": {
+                "type": "path",
+                "url": "packages/cobros/baneco",
+                "reference": "1295058fba0573c76542daa744eb72a023b7539f"
+            },
+            "require": {
+                "php": "^8.3",
+                "walter-202/laravel-cobros": "*@dev"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Walter\\Cobros\\Baneco\\BanecoServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Walter\\Cobros\\Baneco\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Driver Baneco (QR Simple) para el núcleo de cobros.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "walter-202/laravel-cobros",
+            "version": "dev-cursor/cobros-core",
+            "dist": {
+                "type": "path",
+                "url": "packages/cobros/core",
+                "reference": "af2ab23f172eea3da889e0d41495b48f4d93e99a"
+            },
+            "require": {
+                "illuminate/contracts": "^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/http": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": "^8.3",
+                "spatie/laravel-package-tools": "^1.16"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.15",
+                "laravel/pint": "^1.27",
+                "orchestra/testbench": "^11.0",
+                "phpunit/phpunit": "^12.5"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Walter\\Cobros\\CobrosServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Walter\\Cobros\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Walter\\Cobros\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Núcleo de cobros (QR, pagos y credenciales) para SIGCM y otras aplicaciones Laravel.",
+            "keywords": [
+                "bolivia",
+                "cobros",
+                "pagos",
+                "qr"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         }
     ],
     "packages-dev": [
@@ -13328,7 +13417,10 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "walter-202/cobros-baneco": 20,
+        "walter-202/laravel-cobros": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
