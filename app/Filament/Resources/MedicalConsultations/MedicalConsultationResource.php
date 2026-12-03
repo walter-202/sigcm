@@ -190,6 +190,12 @@ class MedicalConsultationResource extends Resource
             return;
         }
 
+        // Defensa en servidor: el campo solo se muestra con el permiso, pero el
+        // request puede venir manipulado.
+        if (! (Auth::user()?->can('Create:Charge') ?? false)) {
+            return;
+        }
+
         try {
             $charge = app(CrearCobroManual::class)->forConsultation(
                 patientId: (int) $record->getAttribute('patient_id'),
@@ -233,7 +239,11 @@ class MedicalConsultationResource extends Resource
                         ->all())
                     ->searchable()
                     ->nullable()
-                    ->visible(fn (MedicalConsultation $record): bool => self::canOfferCharge($record))
+                    // Crear el cobro es una capacidad de caja: el médico la
+                    // necesita (`Create:Charge`) para que se le ofrezca. El
+                    // permiso se comprueba, no el rol.
+                    ->visible(fn (MedicalConsultation $record): bool => self::canOfferCharge($record)
+                        && (Auth::user()?->can('Create:Charge') ?? false))
                     ->helperText(__('caja.messages.generate_charge_hint')),
                 Select::make('care_episode_id')
                     ->label(__('sigcm.fields.care_episode'))

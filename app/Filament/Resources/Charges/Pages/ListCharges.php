@@ -39,6 +39,19 @@ class ListCharges extends ListRecords
         ];
     }
 
+    /**
+     * Etiqueta del servicio con el precio de la sede activa (P2).
+     */
+    private static function serviceLabel(Service $service): string
+    {
+        $siteId = app(CurrentSite::class)->id();
+        $price = $siteId === null ? null : $service->priceFor($siteId);
+
+        return $price === null
+            ? $service->name
+            : $service->name.' · '.$price->formatted();
+    }
+
     private function nuevoCobroAction(): Action
     {
         return Action::make('nuevoCobro')
@@ -48,6 +61,8 @@ class ListCharges extends ListRecords
             ->visible(fn (): bool => Auth::user()?->can('Create:Charge') ?? false)
             ->authorize(fn (): bool => Auth::user()?->can('Create:Charge') ?? false)
             ->modalHeading(__('caja.actions.new_charge'))
+            // El aviso de sede va en un solo sitio (la descripción), y solo
+            // cuando de verdad no hay sede concreta.
             ->modalDescription(fn (): string => app(CurrentSite::class)->id() === null
                 ? __('caja.messages.charge_requires_site')
                 : __('caja.messages.charge_description'))
@@ -70,7 +85,10 @@ class ListCharges extends ListRecords
                     ->options(fn (): array => Service::query()
                         ->where('is_active', true)
                         ->orderBy('name')
-                        ->pluck('name', 'id')
+                        ->get()
+                        ->mapWithKeys(fn (Service $service): array => [
+                            $service->getKey() => self::serviceLabel($service),
+                        ])
                         ->all())
                     ->searchable()
                     ->required()

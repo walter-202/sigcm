@@ -470,6 +470,43 @@ class OperacionP0Test extends TestCase
             ->assertNotified(__('caja.messages.charge_not_created'));
     }
 
+    public function test_p0c_un_medico_sin_permiso_de_cobro_no_genera_cobro_al_firmar(): void
+    {
+        $patient = $this->pacienteConApellido('Huanca');
+        $doctor = Doctor::query()->orderBy('id')->firstOrFail();
+        $service = Service::factory()->create();
+        ServicePrice::factory()->for($service)->price('65.00')->create(['site_id' => $this->site->id]);
+
+        $consultation = MedicalConsultation::query()->create([
+            'patient_id' => $patient->getKey(),
+            'doctor_id' => $doctor->getKey(),
+            'appointment_id' => null,
+            'occurred_at' => now(),
+            'status' => ConsultationStatus::Draft,
+            'chief_complaint' => 'Control',
+        ]);
+
+        $medico = User::query()->where('email', 'medico@sigcm.local')->firstOrFail();
+        $medico->syncRoles(['medico']);
+        $medico->sites()->sync([$this->site->getKey()]);
+        $this->actingAs($medico);
+        session([\App\Support\Sites\CurrentSite::SESSION_KEY => (int) $this->site->getKey()]);
+
+        Livewire::test(\App\Filament\Resources\MedicalConsultations\Pages\ViewMedicalConsultation::class, [
+            'record' => $consultation->getKey(),
+        ])
+            ->callAction('firmarConsulta', data: [
+                'service_id' => $service->getKey(),
+                'care_episode_id' => null,
+                'episode_title' => 'Episodio clínico ambulatorio',
+            ]);
+
+        $this->assertSame(
+            0,
+            Charge::query()->withoutGlobalScopes()->where('reference', 'CONSULTA-'.$consultation->getKey())->count(),
+        );
+    }
+
     public function test_p0c_firmar_una_consulta_sin_cita_ofrece_generar_cobro(): void
     {
         $patient = $this->pacienteConApellido('Nina');
@@ -489,6 +526,9 @@ class OperacionP0Test extends TestCase
         $medico = User::query()->where('email', 'medico@sigcm.local')->firstOrFail();
         $medico->syncRoles(['medico']);
         $medico->sites()->sync([$this->site->getKey()]);
+        // Generar el cobro es una capacidad de caja: el rol la necesita para que
+        // la acción ofrezca el servicio (F10).
+        $medico->givePermissionTo('Create:Charge');
         $this->actingAs($medico);
         session([CurrentSite::SESSION_KEY => (int) $this->site->getKey()]);
 

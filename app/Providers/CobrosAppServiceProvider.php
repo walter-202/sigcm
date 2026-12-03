@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Listeners\Cobros\AssignReceiptNumber;
 use App\Listeners\Cobros\AttachPaymentToCashSession;
 use App\Models\Charge;
 use Filament\Panel;
@@ -46,5 +47,7 @@ final class CobrosAppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(PaymentCompleted::class, AttachPaymentToCashSession::class);
+        // P0-B: el número de recibo se asigna al completarse el pago (QR incluido).
+        Event::listen(PaymentCompleted::class, AssignReceiptNumber::class);
     }
 }

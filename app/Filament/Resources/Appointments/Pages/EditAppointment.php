@@ -6,6 +6,7 @@ namespace App\Filament\Resources\Appointments\Pages;
 
 use App\Actions\Appointments\CorregirEstadoCita;
 use App\Actions\Cobros\SincronizarCobroDeCita;
+use Walter\Cobros\Enums\PaymentStatus;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
@@ -21,6 +22,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class EditAppointment extends EditRecord
@@ -30,6 +32,7 @@ class EditAppointment extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            AppointmentResource::makeChargeAction(),
             AppointmentResource::makeRescheduleAction(),
             AppointmentResource::makeCancelAction(),
             $this->makeCorrectStatusAction(),
@@ -48,7 +51,45 @@ class EditAppointment extends EditRecord
     {
         unset($data['status'], $data['starts_at'], $data['ends_at'], $data['created_by_user_id'], $data['cancellation_reason']);
 
+        $appointment = $this->getRecord();
+
+        if ($appointment instanceof Appointment && $this->serviceChanged($appointment, $data)) {
+            // F7: si el cobro ya tiene dinero cobrado o en vuelo, el servicio no
+            // se puede cambiar: la cita y su cobro quedarían descuadrados. Se
+            // rechaza **antes** de guardar, con un único mensaje.
+            $charge = app(SincronizarCobroDeCita::class)->chargeFor($appointment);
+
+            if ($charge !== null && $charge->payments()->whereIn('status', [
+                PaymentStatus::Completed->value,
+                PaymentStatus::Processing->value,
+                PaymentStatus::PendingVerification->value,
+                PaymentStatus::RequiresReview->value,
+            ])->exists()) {
+                throw ValidationException::withMessages([
+                    'data.service_id' => __('caja.errors.service_change_blocked_by_payments'),
+                ]);
+            }
+        }
+
         return $data;
+    }
+
+    /**
+     * ¿El formulario cambia el servicio de la cita?
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function serviceChanged(Appointment $appointment, array $data): bool
+    {
+        if (! array_key_exists('service_id', $data)) {
+            return false;
+        }
+
+        // Filament ya aplicó el formulario al modelo en memoria, así que el
+        // valor previo hay que leerlo del original (no de `getAttribute`).
+        $previous = $appointment->getOriginal('service_id');
+
+        return (string) ($data['service_id'] ?? '') !== (string) ($previous ?? '');
     }
 
     protected function makeCorrectStatusAction(): Action

@@ -105,20 +105,31 @@ class CobroDeCitaTest extends TestCase
         });
     }
 
-    public function test_recalcular_un_cobro_sin_pagos_actualiza_el_precio(): void
+    public function test_recalcular_un_cobro_sin_pagos_solo_cambia_si_cambia_el_servicio(): void
     {
         $this->enTransaccion(function (): void {
             [$appointment, $service, $price] = $this->citaConServicio('150.00');
 
             $charge = app(SincronizarCobroDeCita::class)->execute($appointment);
 
-            // El precio se actualiza hacia adelante del día actual.
+            // Re-sincronizar sin cambiar el servicio NO reprecia el cobro abierto
+            // (F7): el importe pactado no se toca.
             $charge->forceFill(['amount_cents' => Money::ofDecimal('999.00')->cents])->save();
             $charge->payments()->delete();
 
             $sincronizado = app(SincronizarCobroDeCita::class)->execute($appointment);
 
-            $this->assertTrue($sincronizado->refresh()->amount->equals(Money::ofDecimal('150.00')));
+            $this->assertTrue($sincronizado->refresh()->amount->equals(Money::ofDecimal('999.00')));
+
+            // Si el servicio de la cita cambia, el cobro se recalcula.
+            $otro = \App\Models\Service::factory()->create(['name' => 'Otro servicio']);
+            \App\Models\ServicePrice::factory()->for($otro)->price('200.00')->create(['site_id' => $appointment->getAttribute('site_id')]);
+
+            $appointment->forceFill(['service_id' => $otro->getKey()])->save();
+
+            $recalculado = app(SincronizarCobroDeCita::class)->execute($appointment->refresh());
+
+            $this->assertTrue($recalculado->refresh()->amount->equals(Money::ofDecimal('200.00')));
         });
     }
 

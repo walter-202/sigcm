@@ -47,23 +47,39 @@ class ChargesTable
                     ->state(fn (Charge $record): string => self::patientName($record))
                     ->description(fn (Charge $record): ?string => self::patientDocument($record))
                     ->searchable(query: function (Builder $query, string $search): Builder {
-                        $term = '%'.mb_strtolower(trim($search)).'%';
+                        // Todas las palabras deben aparecer en nombre, apellido o
+                        // CI. `unaccent` + `ilike` hace la búsqueda insensible a
+                        // mayúsculas y acentos («Maria Jose» encuentra «María
+                        // José»), y los comodines del usuario se escapan para que
+                        // `%` y `_` busquen literalmente (F8).
+                        $words = preg_split('/\s+/u', trim($search)) ?: [];
+                        $words = array_values(array_filter($words, static fn (string $word): bool => $word !== ''));
+
+                        if ($words === []) {
+                            return $query;
+                        }
 
                         // El cobro apunta al paciente por morph (`payable`); se
                         // busca en sus columnas reales, no en un accessor.
-                        return $query->where(function (Builder $sub) use ($term): void {
-                            $sub->where(function (Builder $patientQuery) use ($term): void {
-                                $patientQuery
-                                    ->where('payable_type', Patient::class)
-                                    ->whereIn(
-                                        'payable_id',
-                                        Patient::query()
-                                            ->select('id')
-                                            ->whereRaw('lower(first_names) like ?', [$term])
-                                            ->orWhereRaw('lower(last_names) like ?', [$term])
-                                            ->orWhereRaw('lower(document_number) like ?', [$term]),
-                                    );
-                            });
+                        return $query->where(function (Builder $sub) use ($words): void {
+                            $sub->where('payable_type', Patient::class)
+                                ->whereIn(
+                                    'payable_id',
+                                    Patient::query()
+                                        ->select('id')
+                                        ->where(function (Builder $patientQuery) use ($words): void {
+                                            foreach ($words as $word) {
+                                                $pattern = self::likePattern($word);
+
+                                                $patientQuery->where(function (Builder $wordQuery) use ($pattern): void {
+                                                    $wordQuery
+                                                        ->whereRaw("unaccent(first_names) ilike ? escape '!'", [$pattern])
+                                                        ->orWhereRaw("unaccent(last_names) ilike ? escape '!'", [$pattern])
+                                                        ->orWhereRaw("unaccent(document_number) ilike ? escape '!'", [$pattern]);
+                                                });
+                                            }
+                                        }),
+                                );
                         });
                     })
                     ->sortable(query: function (Builder $query, string $direction): Builder {
@@ -134,6 +150,16 @@ class ChargesTable
             ->recordActions([
                 ViewAction::make(),
             ]);
+    }
+
+    /**
+     * Patrón `%palabra%` con `%`, `_` y `\` escapados (escape `!`).
+     */
+    private static function likePattern(string $word): string
+    {
+        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $word);
+
+        return '%'.$escaped.'%';
     }
 
     private static function patientName(Charge $record): string

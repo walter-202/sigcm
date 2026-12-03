@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Walter\Cobros\Enums\PaymentStatus;
+use Walter\Cobros\Money;
 
 Route::get('/', function (): RedirectResponse {
     return redirect('/admin');
@@ -72,7 +73,7 @@ Route::middleware('auth')->group(function (): void {
             'Content-Disposition' => 'inline; filename="comprobante-'.$payment->getKey().'.pdf"',
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    })->name('sigcm.cobros.receipt');
+    })->whereNumber('payment')->name('sigcm.cobros.receipt');
 
     /**
      * Recibo imprimible de un pago (P0-B).
@@ -85,14 +86,19 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/cobros/pagos/{payment}/recibo', function (Payment $payment): View {
         // `View:Payment` lo tiene también el médico (consulta cobros de sus
         // citas), pero el recibo es un documento de caja: exige además poder
-        // cobrar (`Create:Payment`), que recepción y administración tienen.
+        // cobrar (`Create:Payment`). Se comprueba el permiso, no el rol, para
+        // que otros roles con esa capacidad (p. ej. administración de sede)
+        // sigan funcionando.
         abort_unless(
             (Auth::user()?->can('view', $payment) ?? false)
             && (Auth::user()?->can('Create:Payment') ?? false),
             403,
         );
 
-        abort_if($payment->status === PaymentStatus::Rejected, 404);
+        // Solo los pagos confirmados tienen recibo; una transferencia pendiente
+        // se muestra con su aviso (sin número) y un QR en proceso o un pago
+        // rechazado no tienen recibo.
+        abort_if(in_array($payment->status, [PaymentStatus::Rejected, PaymentStatus::Processing], true), 404);
 
         $charge = $payment->charge;
         /** @var Site|null $site */
@@ -106,6 +112,16 @@ Route::middleware('auth')->group(function (): void {
             $document = trim((string) $patient->getAttribute('document_number'));
             $document = $document === '' ? null : $document;
         }
+
+        $confirmed = $payment->status === PaymentStatus::Completed;
+
+        // El número y el saldo posterior solo existen para un pago confirmado.
+        $number = $confirmed ? ReceiptNumber::for($payment) : null;
+        $balanceAfter = $confirmed
+            ? ($payment->getAttribute('balance_after_cents') !== null
+                ? Money::formatCents((int) $payment->getAttribute('balance_after_cents'))
+                : $charge?->balance()->format() ?? '—')
+            : null;
 
         return view('print.receipt', [
             'payment' => $payment,
@@ -123,13 +139,14 @@ Route::middleware('auth')->group(function (): void {
                 ]),
             'method' => __("caja.methods.{$payment->method->value}"),
             'amount' => $payment->amount->format(),
-            'balance' => $charge?->balance()->format() ?? '—',
+            'balance' => $balanceAfter,
             'status' => $payment->status,
+            'confirmed' => $confirmed,
             'cashier' => $payment->getAttribute('registered_by') === null
                 ? null
                 : (User::query()->find((int) $payment->getAttribute('registered_by'))?->name),
-            'number' => ReceiptNumber::for($payment),
+            'number' => $number,
             'issuedAt' => PrintableFormat::dateTime($payment->getAttribute('completed_at') ?? $payment->getAttribute('created_at')),
         ]);
-    })->name('sigcm.cobros.payment_receipt');
+    })->whereNumber('payment')->name('sigcm.cobros.payment_receipt');
 });

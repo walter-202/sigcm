@@ -56,6 +56,16 @@ class ChargePolicy
     }
 
     /**
+     * Sedes del usuario memoizadas por request (F9).
+     *
+     * La lista de cobros evalúa la policy una vez por fila; sin memoizar, cada
+     * fila hacía su propio `select exists(... site_user ...)`.
+     *
+     * @var \WeakMap<object, list<int>>|null
+     */
+    private static ?\WeakMap $siteIdsCache = null;
+
+    /**
      * `super_admin` opera en cualquier sede; el resto, solo en las suyas.
      */
     public static function belongsToUserSite(AuthUser $authUser, int $siteId): bool
@@ -64,7 +74,26 @@ class ChargePolicy
             return true;
         }
 
-        return method_exists($authUser, 'sites')
-            && $authUser->sites()->whereKey($siteId)->exists();
+        if (! method_exists($authUser, 'sites')) {
+            return false;
+        }
+
+        self::$siteIdsCache ??= new \WeakMap;
+
+        /** @var list<int> $siteIds */
+        $siteIds = self::$siteIdsCache[$authUser] ??= $authUser->sites()
+            ->pluck('sites.id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        return in_array($siteId, $siteIds, true);
+    }
+
+    /**
+     * Olvida la memoización (cambio de sedes del usuario en la misma request).
+     */
+    public static function forgetSiteCache(): void
+    {
+        self::$siteIdsCache = null;
     }
 }

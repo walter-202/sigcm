@@ -10,7 +10,9 @@ use App\Models\ServicePrice;
 use App\Support\Sites\CurrentSite;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Models\Charge;
@@ -35,19 +37,36 @@ final class CrearCobroManual
      */
     public function forConsultation(int $patientId, int $serviceId, int $consultationId): Charge
     {
-        $charge = $this->execute($patientId, $serviceId);
-
-        $charge->forceFill([
-            'reference' => 'CONSULTA-'.$consultationId,
-        ])->save();
-
-        return $charge;
+        // Un solo insert con la referencia final: antes se creaba con
+        // `MANUAL-…` y se renombraba después, y un fallo entre las dos
+        // escrituras dejaba el cobro sin vínculo con la consulta (F10). El
+        // índice único parcial de `reference` para `CONSULTA-%` cierra además la
+        // carrera de dos firmas simultáneas.
+        try {
+            return $this->create(
+                patientId: $patientId,
+                serviceId: $serviceId,
+                reference: 'CONSULTA-'.$consultationId,
+            );
+        } catch (UniqueConstraintViolationException $exception) {
+            throw new InvalidArgumentException(__('caja.errors.charge_already_exists'), 0, $exception);
+        }
     }
 
     /**
      * @throws InvalidArgumentException
      */
     public function execute(int $patientId, int $serviceId, ?int $siteId = null): Charge
+    {
+        return $this->create($patientId, $serviceId, $siteId, 'MANUAL-'.now()->format('YmdHis'));
+    }
+
+    /**
+     * Crea el cobro con una referencia explícita, en una transacción.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function create(int $patientId, int $serviceId, ?int $siteId = null, ?string $reference = null): Charge
     {
         $siteId ??= app(CurrentSite::class)->resolveId(Auth::user());
 
@@ -86,13 +105,16 @@ final class CrearCobroManual
             'frozen_price' => $price->price,
             'currency' => $price->toMoney()->currency,
             'concept' => $service->name,
-            'reference' => 'MANUAL-'.now()->format('YmdHis'),
+            'reference' => $reference,
         ]);
 
         $charge->payable()->associate($patient);
         $charge->setAttribute('created_by', Auth::id());
-        $charge->save();
 
-        return $charge;
+        return DB::transaction(static function () use ($charge): Charge {
+            $charge->save();
+
+            return $charge;
+        });
     }
 }

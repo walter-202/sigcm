@@ -19,6 +19,13 @@ final class CurrentSite
 {
     public const string SESSION_KEY = 'sigcm.current_site_id';
 
+    /**
+     * Sedes por usuario memoizadas en esta request.
+     *
+     * @var array<string, Collection<int, Site>>
+     */
+    private array $availableCache = [];
+
     public function id(): ?int
     {
         $value = session(self::SESSION_KEY);
@@ -96,6 +103,11 @@ final class CurrentSite
      *
      * `super_admin` ve todas; el resto, solo las asignadas en `site_user`.
      *
+     * Se memoiza por usuario **en la instancia** (una por request): la lista de
+     * cobros consulta esta información una vez por fila (políticas y scope de
+     * sede) y sin memoización genera decenas de `select exists(... site_user)`
+     * idénticas (F9).
+     *
      * @return Collection<int, Site>
      */
     public function availableFor(?object $user): Collection
@@ -104,6 +116,28 @@ final class CurrentSite
             return collect();
         }
 
+        $key = $user::class.':'.(string) ($user->getAuthIdentifier() ?? 'guest');
+
+        if (isset($this->availableCache[$key])) {
+            return $this->availableCache[$key];
+        }
+
+        return $this->availableCache[$key] = $this->queryAvailableFor($user);
+    }
+
+    /**
+     * Olvida la memoización (cambio de rol o de sedes en la misma request).
+     */
+    public function forgetAvailable(): void
+    {
+        $this->availableCache = [];
+    }
+
+    /**
+     * @return Collection<int, Site>
+     */
+    private function queryAvailableFor(object $user): Collection
+    {
         if (method_exists($user, 'hasRole') && $user->hasRole('super_admin')) {
             return Site::query()->orderBy('name')->get();
         }
