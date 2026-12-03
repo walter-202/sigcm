@@ -259,6 +259,9 @@ class AgendaCalendarWidget extends CalendarWidget
             ])
             ->action(function (array $data): void {
                 try {
+                    // La sede que el modal pidió al usuario tiene que llegar a la
+                    // acción: sin ella, un `super_admin` en «Todas» elegía Sede y
+                    // aun así recibía `site_required`.
                     app(ReservarCita::class)->handle(new ReservarCitaData(
                         patientId: (int) $data['patient_id'],
                         doctorId: (int) $data['doctor_id'],
@@ -267,6 +270,8 @@ class AgendaCalendarWidget extends CalendarWidget
                         createdByUserId: Auth::id(),
                         reason: filled($data['reason'] ?? null) ? (string) $data['reason'] : null,
                         status: AppointmentStatus::tryFrom((string) ($data['status'] ?? '')) ?? AppointmentStatus::Pending,
+                        siteId: filled($data['site_id'] ?? null) ? (int) $data['site_id'] : null,
+                        serviceId: filled($data['service_id'] ?? null) ? (int) $data['service_id'] : null,
                     ));
 
                     Notification::make()

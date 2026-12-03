@@ -19,6 +19,9 @@ use Carbon\CarbonInterface;
  *
  * `siteId` es la sede en la que se agenda. Si no se indica, la Action usa la
  * sede actual de la sesión.
+ *
+ * `serviceId` es el servicio de la cita: si viene, la cita nace con su cobro y
+ * el precio vigente de la sede congelado, igual que desde la página de alta.
  */
 final readonly class ReservarCitaData
 {
@@ -31,5 +34,6 @@ final readonly class ReservarCitaData
         public ?string $reason = null,
         public AppointmentStatus $status = AppointmentStatus::Pending,
         public ?int $siteId = null,
+        public ?int $serviceId = null,
     ) {}
 }
