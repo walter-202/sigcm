@@ -73,6 +73,15 @@ return [
     'section_totals' => 'Resumen de cierre',
     'section_payments' => 'Pagos de la caja',
 
+    'payment_status' => [
+        'processing' => 'En proceso',
+        'pending_verification' => 'Pendiente de verificación',
+        'completed' => 'Completado',
+        'rejected' => 'Rechazado',
+        'requires_review' => 'En revisión',
+        'cancelled' => 'Anulado',
+    ],
+
     'session_states' => [
         'open' => 'Abierta',
         'closed' => 'Cerrada',
@@ -106,8 +115,11 @@ return [
         'receipt_missing' => 'El pago no tiene comprobante adjunto.',
         'rejection_reason_required' => 'Para rechazar un pago hay que indicar el motivo.',
         'amount_must_be_positive' => 'El importe debe ser mayor que cero.',
+        'opening_must_not_be_negative' => 'El monto inicial no puede ser negativo.',
+        'counted_must_not_be_negative' => 'El efectivo contado no puede ser negativo.',
         'charge_voided' => 'El cobro está anulado y no admite pagos.',
         'charge_voided_verification' => 'El cobro está anulado: el pago queda en revisión.',
+        'charge_voided_system_reason' => 'Cobro anulado por cancelación de la cita.',
         'session_not_owned' => 'Esa caja no te pertenece.',
         'payment_not_pending' => 'Ese pago ya no está pendiente de verificación.',
     ],

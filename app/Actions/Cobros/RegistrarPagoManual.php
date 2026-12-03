@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Actions\Cobros;
 
 use App\Models\CashSession;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\PaymentMethod;
@@ -43,6 +45,7 @@ final class RegistrarPagoManual
         $this->assertMethodRules($method, $reference, $receiptPath);
         $this->assertPositiveAmount($amount);
         $this->assertChargeAcceptsPayment($charge);
+        $this->assertReferenceIsFree($charge, $method, $reference, $receiptPath);
 
         if ($method === PaymentMethod::Cash) {
             $cashSession ??= $this->requireOpenCashSession($charge);
@@ -55,22 +58,30 @@ final class RegistrarPagoManual
         // comprobante: nadie puede autoaprobarse una transferencia.
         $needsVerification = $method !== PaymentMethod::Cash;
 
-        /** @var Payment $payment */
-        $payment = $paymentModel::query()->create([
-            'charge_id' => $charge->getKey(),
-            'cash_session_id' => $cashSession?->getKey(),
-            'site_id' => $charge->getAttribute('site_id'),
-            'status' => $needsVerification ? PaymentStatus::PendingVerification : PaymentStatus::Completed,
-            'method' => $method,
-            'currency' => $amount->currency,
-            'amount_cents' => $amount->cents,
-            'reference' => $reference,
-            'receipt_path' => $receiptPath,
-            'receipt_disk' => $receiptPath === null ? null : 'local',
-            'registered_by' => Auth::id(),
-            'metadata' => $metadata === [] ? null : $metadata,
-            'completed_at' => $needsVerification ? null : now(),
-        ]);
+        try {
+            /** @var Payment $payment */
+            $payment = $paymentModel::query()->create([
+                'charge_id' => $charge->getKey(),
+                'cash_session_id' => $cashSession?->getKey(),
+                'site_id' => $charge->getAttribute('site_id'),
+                'status' => $needsVerification ? PaymentStatus::PendingVerification : PaymentStatus::Completed,
+                'method' => $method,
+                'currency' => $amount->currency,
+                'amount_cents' => $amount->cents,
+                'reference' => $reference,
+                'receipt_path' => $receiptPath,
+                'receipt_disk' => $receiptPath === null ? null : 'local',
+                'registered_by' => Auth::id(),
+                'metadata' => $metadata === [] ? null : $metadata,
+                'completed_at' => $needsVerification ? null : now(),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            // Carrera entre la comprobación y el insert: el índice único
+            // parcial gana y se traduce al mismo error de negocio.
+            $this->deleteReceipt($receiptPath);
+
+            throw new InvalidArgumentException(__('caja.errors.duplicate_reference'));
+        }
 
         if (! $needsVerification) {
             $this->applyCompletedPayment($charge, $payment, $amount);
@@ -126,6 +137,47 @@ final class RegistrarPagoManual
         if (blank($receiptPath)) {
             throw new InvalidArgumentException(__('caja.errors.receipt_required'));
         }
+    }
+
+    /**
+     * Una referencia no efectivo es un comprobante: no puede repetirse en la
+     * misma sede y método. Se compara sin espacios ni mayúsculas, igual que el
+     * índice único.
+     */
+    private function assertReferenceIsFree(Charge $charge, PaymentMethod $method, ?string $reference, ?string $receiptPath): void
+    {
+        if ($method === PaymentMethod::Cash || blank($reference)) {
+            return;
+        }
+
+        /** @var class-string<Payment> $paymentModel */
+        $paymentModel = CobrosServiceProvider::paymentModel();
+
+        $exists = $paymentModel::query()
+            ->withoutGlobalScopes()
+            ->where('site_id', $charge->getAttribute('site_id'))
+            ->where('method', $method->value)
+            ->whereRaw('UPPER(TRIM(reference)) = ?', [mb_strtoupper(trim($reference))])
+            ->exists();
+
+        if ($exists) {
+            // No se deja el archivo huérfano cuando el pago no se crea.
+            $this->deleteReceipt($receiptPath);
+
+            throw new InvalidArgumentException(__('caja.errors.duplicate_reference'));
+        }
+    }
+
+    /**
+     * Borra el comprobante subido cuando el pago no llega a crearse.
+     */
+    private function deleteReceipt(?string $receiptPath): void
+    {
+        if ($receiptPath === null || $receiptPath === '') {
+            return;
+        }
+
+        Storage::disk('local')->delete($receiptPath);
     }
 
     private function assertPositiveAmount(Money $amount): void

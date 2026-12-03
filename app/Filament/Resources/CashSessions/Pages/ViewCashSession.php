@@ -40,6 +40,7 @@ class ViewCashSession extends ViewRecord
                         ->numeric()
                         ->prefix('Bs')
                         ->step('0.01')
+                        ->minValue(0)
                         ->required(),
                     Textarea::make('notes')
                         ->label(__('caja.fields.notes'))
@@ -71,6 +72,10 @@ class ViewCashSession extends ViewRecord
                         );
 
                         Notification::make()->title(__('caja.messages.session_closed'))->success()->send();
+
+                        // La ficha debe mostrar «Cerrada» y ocultar el botón sin
+                        // recargar a mano.
+                        $this->redirect(static::getResource()::getUrl('view', ['record' => $record]), navigate: false);
                     } catch (InvalidArgumentException $exception) {
                         Notification::make()->title($exception->getMessage())->danger()->send();
                     }

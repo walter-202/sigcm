@@ -9,6 +9,7 @@ use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Money;
 
 /**
@@ -78,6 +79,7 @@ class CashSessionInfolist
                             ->columnSpanFull(),
                     ]),
                 Section::make(__('caja.section_payments'))
+                    ->heading(__('caja.section_payments'))
                     ->columnSpanFull()
                     ->schema([
                         RepeatableEntry::make('payments')
@@ -85,11 +87,18 @@ class CashSessionInfolist
                             ->columns(4)
                             ->schema([
                                 TextEntry::make('id')->label(__('caja.fields.id')),
-                                TextEntry::make('method')->label(__('caja.fields.method')),
+                                TextEntry::make('method')
+                                    ->label(__('caja.fields.method'))
+                                    ->formatStateUsing(fn (mixed $state): string => __('caja.methods.'.($state instanceof \BackedEnum ? $state->value : (string) $state))),
                                 TextEntry::make('amount')
                                     ->label(__('caja.fields.amount'))
                                     ->state(fn ($record): string => $record->amount?->format() ?? '—'),
-                                TextEntry::make('status')->label(__('caja.fields.status'))->badge(),
+                                TextEntry::make('status')
+                                    ->label(__('caja.fields.status'))
+                                    ->badge()
+                                    ->formatStateUsing(fn (mixed $state): string => $state instanceof PaymentStatus
+                                        ? $state->label()
+                                        : __('caja.payment_status.'.(string) $state)),
                             ]),
                     ]),
             ]);

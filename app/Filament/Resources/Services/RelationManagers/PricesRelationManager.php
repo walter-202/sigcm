@@ -35,6 +35,18 @@ class PricesRelationManager extends RelationManager
 
     protected static ?string $title = null;
 
+    protected static ?string $modelLabel = null;
+
+    public static function getModelLabel(): string
+    {
+        return __('servicios.prices.model_label');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('servicios.prices.model_label_plural');
+    }
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return __('servicios.section_prices');
@@ -89,6 +101,7 @@ class PricesRelationManager extends RelationManager
                     ->placeholder(__('servicios.prices.open_ended')),
             ])
             ->emptyStateHeading(__('servicios.prices.empty'))
+            ->emptyStateDescription(__('servicios.prices.empty_description'))
             ->defaultSort('valid_from', 'desc')
             ->headerActions([
                 CreateAction::make()

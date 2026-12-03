@@ -45,7 +45,7 @@ final class AnularCobroDeCita
             ->update([
                 'status' => PaymentStatus::Rejected->value,
                 'rejected_at' => now(),
-                'rejection_reason' => __('caja.errors.charge_voided_verification'),
+                'rejection_reason' => __('caja.errors.charge_voided_system_reason'),
             ]);
 
         $refundable = (int) $charge->getAttribute('paid_amount_cents');

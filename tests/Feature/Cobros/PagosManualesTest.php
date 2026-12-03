@@ -17,7 +17,6 @@ use App\Models\Service;
 use App\Models\ServicePrice;
 use App\Models\Site;
 use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Tests\TestCase;
@@ -254,11 +253,13 @@ class PagosManualesTest extends TestCase
                     reference: 'TRF-DUP',
                     receiptPath: 'comprobantes/b.pdf',
                 ));
-            } catch (QueryException) {
-                $threw = true;
+            } catch (InvalidArgumentException $exception) {
+                // La acción detecta el duplicado antes del insert y da un
+                // mensaje de negocio (nunca un 500).
+                $threw = str_contains($exception->getMessage(), __('caja.errors.duplicate_reference'));
             }
 
-            $this->assertTrue($threw, 'La referencia duplicada debe rechazarse.');
+            $this->assertTrue($threw, 'La referencia duplicada debe rechazarse con mensaje de negocio.');
         });
     }
 

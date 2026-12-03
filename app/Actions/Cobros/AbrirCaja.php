@@ -19,6 +19,10 @@ final class AbrirCaja
 {
     public function execute(int $userId, int $siteId, Money $opening = new Money(0)): CashSession
     {
+        if ($opening->isNegative()) {
+            throw new InvalidArgumentException(__('caja.errors.opening_must_not_be_negative'));
+        }
+
         $open = CashSession::openFor($userId, $siteId);
 
         if ($open instanceof CashSession) {

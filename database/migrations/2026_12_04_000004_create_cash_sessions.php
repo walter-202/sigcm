@@ -43,6 +43,10 @@ return new class extends Migration
             $table->index(['site_id', 'opened_at']);
         });
 
+        // Los importes de caja no pueden ser negativos.
+        DB::statement('ALTER TABLE cash_sessions ADD CONSTRAINT ck_cash_sessions_opening_non_negative CHECK (opening_cents >= 0)');
+        DB::statement('ALTER TABLE cash_sessions ADD CONSTRAINT ck_cash_sessions_counted_non_negative CHECK (counted_cash_cents IS NULL OR counted_cash_cents >= 0)');
+
         // Una única caja abierta por usuario y sede.
         DB::statement(
             "CREATE UNIQUE INDEX cash_sessions_one_open_per_user_site

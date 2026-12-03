@@ -20,6 +20,10 @@ final class CerrarCaja
 {
     public function execute(CashSession $session, Money $counted, ?string $notes = null, ?int $closedBy = null): CashSession
     {
+        if ($counted->isNegative()) {
+            throw new InvalidArgumentException(__('caja.errors.counted_must_not_be_negative'));
+        }
+
         // Se cierra en una transacción con bloqueo: si entra un pago entre el
         // cálculo de totales y el cierre, el conteo quedaría mal.
         return DB::transaction(function () use ($session, $counted, $notes, $closedBy): CashSession {

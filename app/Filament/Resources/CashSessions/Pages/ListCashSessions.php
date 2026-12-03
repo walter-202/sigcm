@@ -35,6 +35,7 @@ class ListCashSessions extends ListRecords
                         ->numeric()
                         ->prefix('Bs')
                         ->step('0.01')
+                        ->minValue(0)
                         ->default(0)
                         ->required(),
                 ])

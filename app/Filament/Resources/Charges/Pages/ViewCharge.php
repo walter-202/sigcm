@@ -136,7 +136,8 @@ class ViewCharge extends ViewRecord
             ->label(__('caja.actions.verify_payment'))
             ->icon(Heroicon::OutlinedCheckCircle)
             ->color('success')
-            ->visible(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
+            ->visible(fn (Charge $record): bool => (auth()->user()?->can('Verify:Payment') ?? false)
+                && $this->pendingPayments($record) !== [])
             ->authorize(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
             ->form([
                 Select::make('payment_id')
@@ -173,7 +174,8 @@ class ViewCharge extends ViewRecord
             ->label(__('caja.actions.reject_payment'))
             ->icon(Heroicon::OutlinedXCircle)
             ->color('danger')
-            ->visible(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
+            ->visible(fn (Charge $record): bool => (auth()->user()?->can('Verify:Payment') ?? false)
+                && $this->pendingPayments($record) !== [])
             ->authorize(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
             ->form([
                 Select::make('payment_id')

@@ -1,5 +1,6 @@
 <?php
 
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,6 +14,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+
+        // La app no tiene ruta `login` (solo el panel Filament): sin esto, un
+        // invitado a una ruta con `auth` recibía 500 «Route [login] not
+        // defined», por ejemplo en los comprobantes de cobro.
+        $middleware->redirectGuestsTo(fn (): string => Filament::getPanel('admin')->getLoginUrl());
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

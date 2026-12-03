@@ -180,6 +180,7 @@ class CobroDeCitaTest extends TestCase
             $appointment = Appointment::factory()->create([
                 'patient_id' => Patient::query()->orderBy('id')->value('id'),
                 'doctor_id' => Doctor::query()->orderBy('id')->value('id'),
+                'site_id' => Site::query()->orderBy('id')->value('id'),
                 'status' => AppointmentStatus::Pending,
                 'service_id' => null,
             ]);

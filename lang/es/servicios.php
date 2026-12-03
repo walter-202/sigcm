@@ -29,6 +29,9 @@ return [
         'open_ended' => 'Sin fecha de cierre',
         'add' => 'Agregar precio',
         'empty' => 'Este servicio todavía no tiene precios configurados.',
+        'empty_description' => 'Agrega un precio con su vigencia para poder cobrar el servicio en las citas.',
+        'model_label' => 'precio del servicio',
+        'model_label_plural' => 'precios del servicio',
         'help' => 'Un precio con cobros asociados no se edita: cierra su vigencia y crea uno nuevo.',
     ],
 
