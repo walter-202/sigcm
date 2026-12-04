@@ -67,6 +67,8 @@ class CreateMedicalConsultation extends CreateRecord
                 ->label(__('sigcm.consultation.actions.sign_now'))
                 ->icon(Heroicon::OutlinedShieldCheck)
                 ->color('success')
+                ->modalDescription(__('sigcm.consultation.actions.sign_now_warning'))
+                ->modalSubmitActionLabel(__('sigcm.consultation.actions.sign_now_confirm'))
                 ->schema([
                     TextInput::make('episode_title')
                         ->label(__('sigcm.fields.episode_title'))
@@ -74,6 +76,9 @@ class CreateMedicalConsultation extends CreateRecord
                         ->required()
                         ->maxLength(180),
                 ])
+                ->beforeFormFilled(function (): void {
+                    $this->form->validate();
+                })
                 ->action(function (array $data, SigcmDatabaseService $service): void {
                     $formState = $this->form->getState();
                     $formState['doctor_id'] = $this->resolveAttendingDoctorId($formState);
