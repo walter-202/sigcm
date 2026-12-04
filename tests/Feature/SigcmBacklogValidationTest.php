@@ -195,6 +195,15 @@ class SigcmBacklogValidationTest extends TestCase
                 ->assertNotified(__('sigcm.consultation.actions.draft_saved_ok'));
 
             // SIG-10: Registrar y firmar inmediatamente vía sp_registrar_y_firmar_consulta_segura desde UI
+            $consultationCount = MedicalConsultation::query()->count();
+
+            Livewire::test(CreateMedicalConsultation::class)
+                ->call('mountAction', 'registrarYFirmarAhora')
+                ->assertHasFormErrors(['patient_id' => 'required', 'chief_complaint' => 'required'])
+                ->assertActionNotMounted('registrarYFirmarAhora');
+
+            $this->assertSame($consultationCount, MedicalConsultation::query()->count());
+
             Livewire::test(CreateMedicalConsultation::class)
                 ->fillForm([
                     'patient_id' => 1,
@@ -206,10 +215,15 @@ class SigcmBacklogValidationTest extends TestCase
                     'assessment' => 'Evolución satisfactoria.',
                     'plan' => 'Control programado en 30 días.',
                 ])
-                ->callAction('registrarYFirmarAhora', data: [
+                ->mountAction('registrarYFirmarAhora')
+                ->assertActionMounted('registrarYFirmarAhora')
+                ->setActionData([
                     'episode_title' => 'Episodio directo desde creación',
                 ])
+                ->callMountedAction()
                 ->assertNotified('Consulta registrada y firmada');
+
+            $this->assertSame($consultationCount + 1, MedicalConsultation::query()->count());
 
             $signedFromCreate = MedicalConsultation::query()
                 ->where('chief_complaint', 'Control inmediato desde CreateMedicalConsultation')

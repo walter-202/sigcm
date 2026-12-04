@@ -130,6 +130,8 @@ return [
             'draft_saved_ok' => 'Borrador clínico guardado correctamente.',
             'sign' => 'Firmar consulta',
             'sign_now' => 'Registrar y firmar ahora',
+            'sign_now_confirm' => 'Confirmar registro y firma',
+            'sign_now_warning' => 'La firma es irreversible. Una vez firmada, la consulta no podrá editarse; cualquier corrección deberá registrarse mediante una enmienda.',
             'amend' => 'Registrar enmienda',
         ],
         'errors' => [
