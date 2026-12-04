@@ -194,9 +194,10 @@ class AgendaCalendarWidget extends CalendarWidget
 
                 $patientName = $appointment->patient?->full_name ?? "Paciente #{$appointment->patient_id}";
                 $doctorLast = $appointment->doctor?->last_names ?? 'Médico';
+                $statusLabel = $appointment->status->getLabel();
 
                 return CalendarEvent::make($appointment)
-                    ->title("{$patientName} · {$doctorLast}")
+                    ->title("{$patientName} · {$doctorLast} · {$statusLabel}")
                     ->start($appointment->starts_at)
                     ->end($appointment->ends_at)
                     ->backgroundColor($bgColor)

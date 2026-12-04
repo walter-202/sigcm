@@ -16,6 +16,10 @@
         mobileBreakpoint: 640,
         defaultView: @js($this->getCalendarView()->value),
     })"
+    x-on:click.capture="rememberMenuOrigin($event)"
+    x-on:click.window.capture="dismissMenuOutside($event)"
+    x-on:focusin="describeMenuTrigger($event.target)"
+    x-on:keydown.capture="handleMenuKey($event)"
 >
     <x-filament::section compact>
         <div
@@ -82,6 +86,15 @@
         border: 1px solid rgb(0 0 0 / 0.1);
     }
 
+    .sigcm-agenda-calendar [calendar-context-menu] [popover] {
+        position: fixed !important;
+        inset: var(--agenda-menu-y, 8px) auto auto var(--agenda-menu-x, 8px) !important;
+        margin: 0;
+        max-width: min(20rem, calc(100vw - 16px));
+        max-height: min(26rem, calc(100dvh - 16px));
+        overflow: auto;
+    }
+
     /* Pantallas angostas: barra apilada, sin desbordes y sin vistas que no caben. */
     @media (max-width: 639.98px) {
         .sigcm-agenda-calendar .ec-toolbar {
@@ -137,13 +150,6 @@
             min-width: 2.75rem;
         }
 
-        /* Menú de acciones: nunca fuera de la pantalla. */
-        .sigcm-agenda-calendar [calendar-context-menu] [x-bind='menu'] {
-            max-width: calc(100vw - 1.5rem);
-            max-height: min(70vh, 26rem);
-            overflow-y: auto;
-        }
-
         .sigcm-agenda-calendar .ec-event {
             /* El título del evento no debe empujar el ancho de la rejilla. */
             min-width: 0;
@@ -158,12 +164,159 @@
             mobileBreakpoint: config.mobileBreakpoint ?? 640,
             defaultView: config.defaultView ?? 'timeGridWeek',
             compact: false,
+            menuTrigger: null,
+            menuOrigin: null,
+            menuPanel: null,
+            menuObserver: null,
 
             init() {
                 this.compact = this.isCompact()
 
+                // Guava loads its actions asynchronously and shows the panel with Alpine's x-show.
+                const panel = this.$el.querySelector('[calendar-context-menu] [x-bind="menu"]')
+                if (panel) {
+                    this.menuPanel = panel
+                    panel.setAttribute('popover', 'manual')
+                    panel.setAttribute('role', 'menu')
+                    this.menuObserver = new MutationObserver(() => this.syncMenu())
+                    this.menuObserver.observe(panel, {
+                        attributes: true, attributeFilter: ['style'], childList: true, subtree: true,
+                    })
+                    // A quick reopen can cancel x-show's leave transition without changing display.
+                    this.menuObserver.observe(panel.closest('[data-calendar-widget]'), {
+                        attributes: true, attributeFilter: ['class'], subtree: true,
+                    })
+                }
+
                 if (this.compact) {
                     this.$nextTick(() => this.applyInitialView())
+                }
+            },
+
+            destroy() {
+                this.menuObserver?.disconnect()
+            },
+
+            describeMenuTrigger(target) {
+                const trigger = target.closest('.ec-event[role="button"]')
+                if (trigger && this.menuPanel) {
+                    trigger.setAttribute('aria-haspopup', 'menu')
+                    if (!trigger.hasAttribute('aria-expanded')) {
+                        trigger.setAttribute('aria-expanded', 'false')
+                    }
+                }
+            },
+
+            rememberMenuOrigin(event) {
+                if (this.menuPanel?.contains(event.target) && event.target.closest('[role="menuitem"]')) {
+                    // Let the action handle the activation before dismissing its popup.
+                    setTimeout(() => {
+                        if (this.menuPanel.matches(':popover-open')) {
+                            this.closeMenu(this.menuPanel.contains(document.activeElement))
+                        }
+                    }, 0)
+                    return
+                }
+
+                const trigger = event.target.closest('.ec-event[role="button"]')
+                if (trigger) {
+                    this.menuOrigin = { trigger, x: event.clientX, y: event.clientY }
+                }
+            },
+
+            menuItems() {
+                return [...this.menuPanel.querySelectorAll('button:not(:disabled), a[href]')]
+                    .filter(item => item.getClientRects().length)
+            },
+
+            syncMenu() {
+                const panel = this.menuPanel
+                const shown = panel.matches(':popover-open')
+                if (!Alpine.$data(panel.closest('[calendar-context-menu]')).open
+                    || panel.style.display === 'none' || !panel.querySelector('button, a[href]')) {
+                    if (shown) {
+                        this.hideMenuPanel(false)
+                    }
+                    return
+                }
+                if (shown) {
+                    return
+                }
+
+                const trigger = this.$el.querySelector('.ec-event.gu-context-menu-open:is(:focus, :focus-within)')
+                    ?? this.menuOrigin?.trigger
+                    ?? this.$el.querySelector('.ec-event.gu-context-menu-open')
+                const origin = this.menuOrigin?.trigger === trigger ? this.menuOrigin : null
+                this.menuOrigin = null
+                this.menuTrigger = trigger ?? null
+                if (trigger) {
+                    this.describeMenuTrigger(trigger)
+                    trigger.setAttribute('aria-expanded', 'true')
+                    panel.setAttribute('aria-label', trigger.innerText.trim())
+                }
+
+                panel.showPopover()
+                const items = this.menuItems()
+                items.forEach(item => item.setAttribute('role', 'menuitem'))
+                const anchor = trigger?.getBoundingClientRect()
+                const x = origin?.x ?? anchor?.left ?? 8
+                const below = origin?.y ?? anchor?.bottom ?? 8
+                const above = origin?.y ?? anchor?.top ?? 8
+                const { width, height } = panel.getBoundingClientRect()
+                const y = below + height > window.innerHeight - 8 ? above - height : below
+                panel.style.setProperty('--agenda-menu-x', `${Math.max(8, Math.min(x, window.innerWidth - width - 8))}px`)
+                panel.style.setProperty('--agenda-menu-y', `${Math.max(8, Math.min(y, window.innerHeight - height - 8))}px`)
+                items[0]?.focus({ preventScroll: true })
+            },
+
+            hideMenuPanel(restoreFocus) {
+                const trigger = this.menuTrigger
+                this.menuTrigger = null
+                this.menuPanel.hidePopover()
+                trigger?.setAttribute('aria-expanded', 'false')
+                if (restoreFocus && trigger?.isConnected) {
+                    trigger.focus({ preventScroll: true })
+                }
+            },
+
+            closeMenu(restoreFocus) {
+                Alpine.$data(this.menuPanel.closest('[calendar-context-menu]')).closeMenu()
+                this.hideMenuPanel(restoreFocus)
+            },
+
+            dismissMenuOutside(event) {
+                if (this.menuPanel?.matches(':popover-open') && !this.menuPanel.contains(event.target)) {
+                    this.closeMenu(false)
+                }
+            },
+
+            handleMenuKey(event) {
+                if (['Enter', ' '].includes(event.key) && event.target.matches('.ec-event[role="button"]')) {
+                    this.menuOrigin = { trigger: event.target }
+                }
+                if (!this.menuPanel?.contains(event.target) || !this.menuPanel.matches(':popover-open')) {
+                    return
+                }
+                if (event.key === 'Escape' || event.key === 'Tab') {
+                    if (event.key === 'Escape') {
+                        event.preventDefault()
+                        event.stopPropagation()
+                    }
+                    this.closeMenu(true)
+                    return
+                }
+
+                const items = this.menuItems()
+                const index = items.indexOf(event.target)
+                const next = {
+                    ArrowDown: (index + 1) % items.length,
+                    ArrowUp: (index - 1 + items.length) % items.length,
+                    Home: 0,
+                    End: items.length - 1,
+                }[event.key]
+                if (next !== undefined) {
+                    event.preventDefault()
+                    items[next]?.focus()
                 }
             },
 
