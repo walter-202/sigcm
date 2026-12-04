@@ -8,6 +8,7 @@ server {
 
     charset utf-8;
     client_max_body_size 32M;
+    gzip off;
 
     location / {
         try_files $uri $uri/ /index.php?$query_string;
@@ -28,5 +29,14 @@ server {
 
     location ~ /\.(?!well-known).* {
         deny all;
+    }
+
+    # Compress public CSS/JS only. Missing assets still fall through to Laravel.
+    location ~ ^/(?:css|js|build)/.+\.(?:css|js)$ {
+        try_files $uri $uri/ /index.php?$query_string;
+        gzip on;
+        gzip_vary on;
+        gzip_proxied any;
+        gzip_types text/css application/javascript text/javascript;
     }
 }
