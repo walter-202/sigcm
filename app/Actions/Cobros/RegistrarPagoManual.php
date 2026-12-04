@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Cobros;
 
 use App\Models\CashSession;
+use App\Support\Cobros\ReceiptNumber;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -105,6 +106,10 @@ final class RegistrarPagoManual
         }
 
         $charge->applyPaidAmount($amount);
+
+        // P0-B: el número de recibo sigue el orden de pago y el saldo posterior
+        // queda congelado para la reimpresión.
+        ReceiptNumber::assignIfCompleted($payment->refresh());
     }
 
     /**

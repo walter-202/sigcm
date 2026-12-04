@@ -46,5 +46,6 @@ return [
         'no_price' => 'Este servicio no tiene precio vigente para la sede: la cita se creará sin cobro.',
         'price_for_site' => 'Precio para esta sede: :price',
         'overlap' => 'Ya existe un precio de este servicio para esa sede en ese rango de fechas.',
+        'service_change_syncs_charge' => 'Al guardar, el cobro de la cita se crea o actualiza con el precio vigente.',
     ],
 ];

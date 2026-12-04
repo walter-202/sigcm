@@ -13,6 +13,7 @@ class ViewAppointment extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            AppointmentResource::makeChargeAction(),
             AppointmentResource::makeAttendAction(),
             AppointmentResource::makeViewConsultationAction(),
             AppointmentResource::makeRescheduleAction(),

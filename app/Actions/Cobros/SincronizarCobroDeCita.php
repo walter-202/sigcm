@@ -12,6 +12,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\ChargeState;
+use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Exceptions\ChargeNotPayable;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Money;
@@ -49,8 +50,18 @@ final class SincronizarCobroDeCita
         $amount = $price->toMoney();
 
         if ($charge instanceof Charge) {
-            if ($charge->hasCompletedPayments()) {
+            // Un cobro con dinero cobrado **o en vuelo** no se recalcula: el QR
+            // o la transferencia vivos quedarían por un importe distinto al que
+            // el paciente está pagando (F7).
+            if ($this->hasActivePayments($charge)) {
                 throw ChargeNotPayable::because(__('caja.errors.charge_has_payments'));
+            }
+
+            // Re-guardar la cita sin tocar el servicio no debe repreciar el
+            // cobro abierto con la tarifa de hoy (F7): solo se recalcula si el
+            // servicio del cobro es distinto del de la cita.
+            if ((int) $charge->getAttribute('service_id') === (int) $service->getKey()) {
+                return $charge;
             }
 
             $this->refreshCharge($charge, $service, $price, $amount);
@@ -125,6 +136,21 @@ final class SincronizarCobroDeCita
             'currency' => $amount->currency,
             'concept' => $service->name,
         ])->save();
+    }
+
+    /**
+     * ¿El cobro tiene pagos completados o en vuelo (no rechazados)?
+     */
+    private function hasActivePayments(Charge $charge): bool
+    {
+        return $charge->payments()
+            ->whereIn('status', [
+                PaymentStatus::Completed->value,
+                PaymentStatus::Processing->value,
+                PaymentStatus::PendingVerification->value,
+                PaymentStatus::RequiresReview->value,
+            ])
+            ->exists();
     }
 
     private function resolveService(Appointment $appointment): ?Service

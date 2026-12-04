@@ -68,6 +68,7 @@ class AppointmentsTable
             ])
             ->recordActions([
                 AppointmentResource::makeAttendAction(),
+                AppointmentResource::makeChargeAction(),
                 AppointmentResource::makeViewConsultationAction(),
                 ViewAction::make(),
                 EditAction::make(),

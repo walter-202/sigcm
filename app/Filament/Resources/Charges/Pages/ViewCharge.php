@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Charges\Pages;
 
+use App\Actions\Cobros\AnularCobro;
 use App\Actions\Cobros\RegistrarPagoManual;
 use App\Actions\Cobros\VerificarPago;
 use App\Filament\Resources\Charges\ChargeResource;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 use Livewire\Attributes\On;
+use Walter\Cobros\Enums\ChargeState;
 use Throwable;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
@@ -73,7 +75,9 @@ class ViewCharge extends ViewRecord
     {
         return [
             CobrarConQrAction::make(),
+            $this->anularCobroAction(),
             $this->registrarPagoAction(),
+            $this->paymentsAction(),
             $this->verificarPagoAction(),
             $this->rechazarPagoAction(),
         ];
@@ -129,7 +133,7 @@ class ViewCharge extends ViewRecord
             ])
             ->action(function (array $data, Charge $record): void {
                 try {
-                    app(RegistrarPagoManual::class)->execute(
+                    $payment = app(RegistrarPagoManual::class)->execute(
                         charge: $record,
                         amount: Money::ofDecimal((string) $data['amount']),
                         method: PaymentMethod::from((string) $data['method']),
@@ -140,7 +144,15 @@ class ViewCharge extends ViewRecord
                     Notification::make()
                         ->title(__('caja.messages.payment_registered'))
                         ->success()
+                        ->actions([
+                            Action::make('imprimirRecibo')
+                                ->label(__('caja.actions.print_receipt'))
+                                ->icon(Heroicon::OutlinedPrinter)
+                                ->url(self::receiptUrl($payment), shouldOpenInNewTab: true),
+                        ])
                         ->send();
+
+                    $this->record->refresh();
                 } catch (InvalidArgumentException $exception) {
                     Notification::make()
                         ->title($exception->getMessage())
@@ -304,6 +316,117 @@ class ViewCharge extends ViewRecord
     /**
      * @return array<int, string>
      */
+    /**
+     * «Anular cobro» (F6): solo para cobros abiertos sin pagos. Pide motivo y
+     * confirmación; deja estado, fecha y motivo en el propio cobro.
+     */
+    private function anularCobroAction(): Action
+    {
+        return Action::make('anularCobro')
+            ->label(__('caja.actions.void_charge'))
+            ->icon(Heroicon::OutlinedXCircle)
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading(__('caja.actions.void_charge'))
+            ->modalDescription(__('caja.actions.void_charge_confirm'))
+            ->visible(fn (Charge $record): bool => (auth()->user()?->can('Update:Charge') ?? false)
+                && $record->status === ChargeState::Open
+                && ! $record->payments()->exists())
+            ->authorize(fn (Charge $record): bool => (auth()->user()?->can('Update:Charge') ?? false)
+                && $record->status === ChargeState::Open)
+            ->schema([
+                Textarea::make('reason')
+                    ->label(__('caja.fields.rejection_reason'))
+                    ->required()
+                    ->maxLength(255),
+            ])
+            ->action(function (array $data, Charge $record): void {
+                try {
+                    app(AnularCobro::class)->execute($record, (string) $data['reason']);
+
+                    Notification::make()
+                        ->title(__('caja.errors.voided_ok'))
+                        ->success()
+                        ->send();
+
+                    $this->record->refresh();
+                } catch (InvalidArgumentException $exception) {
+                    Notification::make()
+                        ->title($exception->getMessage())
+                        ->danger()
+                        ->send();
+
+                    $this->halt();
+                }
+            });
+    }
+
+    /**
+     * URL del recibo imprimible de un pago (P0-B).
+     */
+    public static function receiptUrl(Payment $payment): string
+    {
+        return route('sigcm.cobros.payment_receipt', ['payment' => $payment->getKey()]);
+    }
+
+    /**
+     * Pagos del cobro, con su botón de recibo (P0-B). Un pago rechazado no se
+     * imprime; uno pendiente de verificación sí (la vista lo marca).
+     */
+    private function paymentsAction(): Action
+    {
+        return Action::make('verPagos')
+            ->label(__('caja.actions.view_payments'))
+            ->icon(Heroicon::OutlinedDocumentText)
+            ->color('gray')
+            ->modalHeading(__('caja.actions.view_payments'))
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel(__('caja.actions.close'))
+            ->visible(fn (Charge $record): bool => $record->payments()->exists())
+            ->modalContent(fn (Charge $record): HtmlString => $this->paymentsList($record));
+    }
+
+    /**
+     * Tabla de pagos del cobro con enlace al recibo.
+     */
+    private function paymentsList(Charge $record): HtmlString
+    {
+        $rows = '';
+
+        foreach ($record->payments()->orderBy('id')->get() as $payment) {
+            $canPrint = $payment->status !== PaymentStatus::Rejected;
+
+            // Los estilos van en línea: las clases de Tailwind de una cadena no
+            // entran en el build y el enlace salía sin formato (P2).
+            $link = $canPrint
+                ? sprintf(
+                    '<a href="%s" target="_blank" rel="noopener noreferrer" style="color:#0f766e;font-weight:600;text-decoration:underline;">%s</a>',
+                    e(self::receiptUrl($payment)),
+                    e(__('caja.actions.print_receipt')),
+                )
+                : e(__('caja.receipt.not_printable'));
+
+            $rows .= sprintf(
+                '<tr><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">#%d</td><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">%s</td><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">%s</td><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">%s</td><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">%s</td></tr>',
+                (int) $payment->getKey(),
+                e(__('caja.methods.'.$payment->method->value)),
+                e($payment->amount->format()),
+                e($payment->status->label()),
+                $link,
+            );
+        }
+
+        return new HtmlString(sprintf(
+            '<table style="width:100%%;font-size:.875rem;border-collapse:collapse;"><thead><tr>%s</tr></thead><tbody>%s</tbody></table>',
+            '<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.fields.id')).'</th>'
+            .'<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.fields.method')).'</th>'
+            .'<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.fields.amount')).'</th>'
+            .'<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.fields.status')).'</th>'
+            .'<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.actions.print_receipt')).'</th>',
+            $rows,
+        ));
+    }
+
     private function pendingPayments(Charge $record): array
     {
         return $record->payments()

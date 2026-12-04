@@ -11,6 +11,7 @@ use App\Models\AuditEvent;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Services\SigcmDatabaseService;
+use App\Support\Cobros\ChargeShortcutAction;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -71,6 +72,7 @@ class ViewPatient extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            ChargeShortcutAction::forPatient(),
             EditAction::make(),
             Action::make('nuevaCita')
                 ->label(__('sigcm.actions.new_appointment'))
