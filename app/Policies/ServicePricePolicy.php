@@ -12,6 +12,9 @@ use Walter\Cobros\Models\Charge;
 /**
  * Precios de servicio (#37): administración crea y edita; un precio con cobros
  * asociados no se edita (se cierra la vigencia y se crea uno nuevo).
+ *
+ * Un administrador de sede solo toca los precios de su sede: los globales (sin
+ * sede) y los de otras sedes quedan fuera de su alcance.
  */
 class ServicePricePolicy
 {
@@ -24,7 +27,8 @@ class ServicePricePolicy
 
     public function view(AuthUser $authUser, ServicePrice $price): bool
     {
-        return $authUser->can('View:ServicePrice');
+        return $authUser->can('View:ServicePrice')
+            && $this->belongsToUserSite($authUser, $price);
     }
 
     public function create(AuthUser $authUser): bool
@@ -34,17 +38,41 @@ class ServicePricePolicy
 
     public function update(AuthUser $authUser, ServicePrice $price): bool
     {
-        return $authUser->can('Update:ServicePrice') && ! $this->hasCharges($price);
+        return $authUser->can('Update:ServicePrice')
+            && $this->belongsToUserSite($authUser, $price)
+            && ! $this->hasCharges($price);
     }
 
     public function delete(AuthUser $authUser, ServicePrice $price): bool
     {
-        return $authUser->can('Delete:ServicePrice') && ! $this->hasCharges($price);
+        return $authUser->can('Delete:ServicePrice')
+            && $this->belongsToUserSite($authUser, $price)
+            && ! $this->hasCharges($price);
     }
 
     public function deleteAny(AuthUser $authUser): bool
     {
         return false;
+    }
+
+    /**
+     * Un precio con sede debe ser de una sede del usuario; un precio global
+     * (sin sede, aplica a todas) solo lo administra quien ve todas las sedes.
+     */
+    private function belongsToUserSite(AuthUser $authUser, ServicePrice $price): bool
+    {
+        if (method_exists($authUser, 'hasRole') && $authUser->hasRole('super_admin')) {
+            return true;
+        }
+
+        $siteId = $price->getAttribute('site_id');
+
+        if ($siteId === null) {
+            return false;
+        }
+
+        return method_exists($authUser, 'sites')
+            && $authUser->sites()->whereKey((int) $siteId)->exists();
     }
 
     /**

@@ -177,6 +177,8 @@ class ViewCharge extends ViewRecord
                 Select::make('payment_id')
                     ->label(__('caja.fields.pending_payment'))
                     ->options(fn (Charge $record): array => $this->pendingPayments($record))
+                    // Con un único pago pendiente no se obliga a elegirlo.
+                    ->default(fn (Charge $record): ?int => $this->singlePendingPaymentId($record))
                     ->required()
                     ->live()
                     ->helperText(fn ($get): ?string => $this->receiptHint($get('payment_id'))),
@@ -294,7 +296,10 @@ class ViewCharge extends ViewRecord
     }
 
     /**
-     * Enlace al comprobante servido por la ruta autenticada.
+     * Vista previa del comprobante dentro del modal de verificación.
+     *
+     * Imágenes y PDF se muestran embebidos: quien verifica no debería tener que
+     * abrir otra pestaña para comprobar el importe y el sello del banco.
      */
     private function receiptLink(mixed $paymentId): HtmlString
     {
@@ -305,11 +310,21 @@ class ViewCharge extends ViewRecord
         }
 
         $url = route('sigcm.cobros.receipt', ['payment' => $payment->getKey()]);
+        $extension = strtolower(pathinfo((string) $payment->getAttribute('receipt_path'), PATHINFO_EXTENSION));
+
+        $preview = in_array($extension, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)
+            ? sprintf('<img src="%s" alt="%s" class="mt-2 max-h-96 w-auto rounded border border-gray-200" />', e($url), e(__('caja.fields.receipt')))
+            : sprintf(
+                '<iframe src="%s" title="%s" class="mt-2 h-96 w-full rounded border border-gray-200"></iframe>',
+                e($url),
+                e(__('caja.fields.receipt')),
+            );
 
         return new HtmlString(sprintf(
-            '<a href="%s" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-primary-600 underline">%s</a>',
+            '<div><a href="%s" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-primary-600 underline">%s</a>%s</div>',
             e($url),
             e(__('caja.actions.open_receipt')),
+            $preview,
         ));
     }
 
@@ -436,6 +451,16 @@ class ViewCharge extends ViewRecord
                 $payment->id => '#'.$payment->id.' · '.$payment->amount->format().' · '.(string) $payment->getAttribute('reference'),
             ])
             ->all();
+    }
+
+    /**
+     * Único pago pendiente del cobro, si lo hay: se preselecciona en el modal.
+     */
+    private function singlePendingPaymentId(Charge $record): ?int
+    {
+        $pending = $this->pendingPayments($record);
+
+        return count($pending) === 1 ? (int) array_key_first($pending) : null;
     }
 
     private function findPayment(int $id): ?Payment

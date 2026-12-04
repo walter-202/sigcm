@@ -6,6 +6,7 @@ namespace App\Filament\Widgets;
 
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
+use App\Support\Appointments\AppointmentScope;
 use Filament\Support\Colors\Color;
 use Filament\Widgets\ChartWidget;
 
@@ -30,7 +31,8 @@ class AppointmentsByStatusChartWidget extends ChartWidget
      */
     protected function getData(): array
     {
-        $counts = Appointment::query()
+        // El médico solo ve sus citas también en el resumen del escritorio.
+        $counts = AppointmentScope::apply(Appointment::query())
             ->selectRaw('status, COUNT(*) AS total')
             ->groupBy('status')
             ->pluck('total', 'status')

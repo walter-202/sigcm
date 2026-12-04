@@ -89,6 +89,7 @@ class AuditEventsTable
                         'AMEND' => 'AMEND',
                         'DELETE' => 'DELETE',
                         'EXPORT' => 'EXPORT',
+                        'READ' => 'READ',
                     ]),
                 SelectFilter::make('actor_user_id')
                     ->label(__('sigcm.fields.actor'))

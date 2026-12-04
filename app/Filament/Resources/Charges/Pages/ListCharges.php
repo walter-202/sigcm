@@ -13,17 +13,23 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use InvalidArgumentException;
 use Throwable;
 
 /**
- * Lista de cobros con el alta manual (P0-C).
+ * Lista de cobros con alta manual (P0-C) y pestaña «Por verificar».
  *
  * «Nuevo cobro» cubre la atención que no pasó por la agenda con servicio:
  * paciente + servicio, con el precio vigente de la sede activa congelado. Exige
  * una sede concreta (no «Todas»), porque el precio depende de la sede.
+ *
+ * Quien verifica transferencias no debería cazarlas por el filtro de estado del
+ * cobro: el pago pendiente vive en otra tabla. La pestaña deja esas filas a un
+ * clic, y el contador del menú avisa que hay trabajo.
  */
 class ListCharges extends ListRecords
 {
@@ -131,5 +137,38 @@ class ListCharges extends ListRecords
                     $this->halt();
                 }
             });
+    }
+
+    /**
+     * @return array<string, Tab>
+     */
+    public function getTabs(): array
+    {
+        $tabs = [
+            'todos' => Tab::make(__('caja.charges.tabs.all')),
+        ];
+
+        if (auth()->user()?->can('Verify:Payment') ?? false) {
+            $tabs['por_verificar'] = Tab::make(__('caja.charges.tabs.pending'))
+                ->icon('heroicon-o-banknotes')
+                ->badge(fn (): ?string => $this->pendingBadge())
+                ->badgeColor('warning')
+                ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereHas(
+                    'payments',
+                    fn (Builder $payments): Builder => $payments->where('status', 'pending_verification'),
+                ));
+        }
+
+        return $tabs;
+    }
+
+    /**
+     * Número de cobros del alcance del usuario con un pago por verificar.
+     */
+    private function pendingBadge(): ?string
+    {
+        $count = ChargeResource::pendingVerificationQuery()->count();
+
+        return $count > 0 ? (string) $count : null;
     }
 }

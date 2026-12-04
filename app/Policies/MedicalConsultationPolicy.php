@@ -10,6 +10,18 @@ use App\Models\User;
 use Illuminate\Auth\Access\HandlesAuthorization;
 use Illuminate\Foundation\Auth\User as AuthUser;
 
+/**
+ * Consultas médicas.
+ *
+ * **Decisión de producto (P1-M)**: la historia clínica es **compartida en toda
+ * la clínica**. Un médico puede consultar la historia y las consultas de un
+ * paciente atendido en cualquier sede; no hay restricción de sede para la
+ * lectura clínica. La escritura (registrar, editar, firmar) sigue acotada al
+ * médico de la consulta o a quien tenga la firma delegada.
+ *
+ * Las lecturas entre sedes dejan rastro en `audit_events` con operación `READ`
+ * (ver `ClinicalCrossSiteAccess`), para poder auditar quién miró qué.
+ */
 class MedicalConsultationPolicy
 {
     use HandlesAuthorization;

@@ -58,8 +58,12 @@
                         id="agenda-doctor-filter"
                         wire:model.live="doctorId"
                         class="sigcm-agenda-select"
+                        @disabled($limitedToOwnAgenda)
                     >
-                        <option value="">{{ __('sigcm.schedule.all_doctors') }}</option>
+                        {{-- Un médico no elige médico: su agenda es la suya. --}}
+                        @unless ($limitedToOwnAgenda)
+                            <option value="">{{ __('sigcm.schedule.all_doctors') }}</option>
+                        @endunless
                         @foreach ($doctors as $id => $label)
                             <option value="{{ $id }}">{{ $label }}</option>
                         @endforeach

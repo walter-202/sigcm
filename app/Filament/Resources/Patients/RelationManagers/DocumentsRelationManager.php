@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Patients\RelationManagers;
 
+use App\Filament\Resources\Patients\RelationManagers\Concerns\AuditsClinicalRelationReads;
 use App\Models\ClinicalDocument;
 use App\Models\MedicalConsultation;
 use Filament\Actions\Action;
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\Storage;
 
 class DocumentsRelationManager extends RelationManager
 {
+    use AuditsClinicalRelationReads;
+
     protected static string $relationship = 'documents';
 
     protected static bool $isLazy = false;

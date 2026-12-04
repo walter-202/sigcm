@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Cobros;
 
+use App\Models\User;
+use App\Notifications\Cobros\PaymentVerificationResultNotification;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
@@ -77,6 +79,8 @@ final class VerificarPago
             throw new InvalidArgumentException(__('caja.errors.charge_voided_verification'));
         }
 
+        $this->notifyRegisteredBy($result, 'verified');
+
         return $result;
     }
 
@@ -102,8 +106,34 @@ final class VerificarPago
                 'verified_at' => now(),
             ])->save();
 
+            $this->notifyRegisteredBy($locked->refresh(), 'rejected', $reason);
+
             return $locked->refresh();
         });
+    }
+
+    /**
+     * Avisa a quien registró el pago de que ya se resolvió.
+     *
+     * Sin esto, recepción se enteraba del resultado solo si volvía a abrir la
+     * ficha del cobro. La notificación es en la base de datos.
+     */
+    private function notifyRegisteredBy(Payment $payment, string $result, ?string $reason = null): void
+    {
+        $registeredBy = $payment->getAttribute('registered_by');
+
+        if ($registeredBy === null) {
+            return;
+        }
+
+        /** @var User|null $user */
+        $user = User::query()->whereKey((int) $registeredBy)->first();
+
+        if (! $user instanceof User || ! (bool) $user->getAttribute('is_active')) {
+            return;
+        }
+
+        $user->notify(new PaymentVerificationResultNotification($payment, $result, $reason));
     }
 
     /**

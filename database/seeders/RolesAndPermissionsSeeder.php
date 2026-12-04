@@ -24,6 +24,14 @@ class RolesAndPermissionsSeeder extends Seeder
     public const string RECEPCION_ROLE = 'recepcion';
 
     /**
+     * Administrador de una sede: gestiona su sede (usuarios, servicios y
+     * precios propios) y verifica las transferencias de esa sede. No es un
+     * administrador global: no toca credenciales bancarias de otras sedes ni
+     * el catálogo de sedes.
+     */
+    public const string ADMIN_SEDE_ROLE = 'admin_sede';
+
+    /**
      * @var list<string>
      */
     public const array ALL_PERMISSIONS = [
@@ -122,6 +130,37 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:CobrosNotice', 'View:CobrosNotice',
     ];
 
+    /**
+     * @var list<string>
+     */
+    public const array ADMIN_SEDE_PERMISSIONS = [
+        // Agenda y pacientes de la sede: los mismos datos administrativos que
+        // recepción, sin permisos de verificación clínica.
+        'ViewAny:Patient', 'View:Patient', 'Create:Patient', 'Update:Patient',
+        'ViewAny:Appointment', 'View:Appointment', 'Create:Appointment', 'Update:Appointment',
+        'ViewAny:Doctor', 'View:Doctor',
+        'ViewAny:PatientAllergy', 'View:PatientAllergy',
+        'ViewAny:AppointmentReschedule', 'View:AppointmentReschedule',
+        // Su sede: consulta y edición de los datos de esa sede, sin crear ni
+        // borrar sedes.
+        'ViewAny:Site', 'View:Site', 'Update:Site',
+        // Catálogo de servicios y precios de su sede.
+        'ViewAny:Service', 'View:Service', 'Create:Service', 'Update:Service', 'Delete:Service',
+        'ViewAny:ServicePrice', 'View:ServicePrice', 'Create:ServicePrice', 'Update:ServicePrice', 'Delete:ServicePrice',
+        // Cobros, pagos y caja. **Verifica** las transferencias de su sede, que
+        // es la razón de ser del rol.
+        'ViewAny:Charge', 'View:Charge', 'Create:Charge', 'Update:Charge',
+        'ViewAny:Payment', 'View:Payment', 'Create:Payment', 'Update:Payment', 'Verify:Payment',
+        'ViewAny:CashSession', 'View:CashSession', 'Create:CashSession', 'Update:CashSession',
+        'ViewAny:CobrosReport', 'View:CobrosReport',
+        // Avisos de pago de su sede: lectura. Credenciales del banco: solo
+        // administración global, para no exponer secretos entre sedes.
+        'ViewAny:CobrosNotice', 'View:CobrosNotice',
+        // Sus usuarios. La política acota además a las sedes del actor.
+        'ViewAny:User', 'View:User', 'Create:User', 'Update:User',
+        'View:SigcmStatsOverviewWidget',
+    ];
+
     public function run(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -136,6 +175,7 @@ class RolesAndPermissionsSeeder extends Seeder
         $this->syncRole(self::SUPER_ADMIN_ROLE, self::ALL_PERMISSIONS);
         $this->syncRole(self::MEDICO_ROLE, self::MEDICO_PERMISSIONS);
         $this->syncRole(self::RECEPCION_ROLE, self::RECEPCION_PERMISSIONS);
+        $this->syncRole(self::ADMIN_SEDE_ROLE, self::ADMIN_SEDE_PERMISSIONS);
     }
 
     /**

@@ -49,5 +49,9 @@ final class CobrosAppServiceProvider extends ServiceProvider
         Event::listen(PaymentCompleted::class, AttachPaymentToCashSession::class);
         // P0-B: el número de recibo se asigna al completarse el pago (QR incluido).
         Event::listen(PaymentCompleted::class, AssignReceiptNumber::class);
+
+        // `PaymentPendingVerification` no necesita registro: Laravel descubre el
+        // listener por el tipo de su `handle()`. Registrarlo aquí además lo
+        // duplicaba y la campana recibía el aviso dos veces.
     }
 }

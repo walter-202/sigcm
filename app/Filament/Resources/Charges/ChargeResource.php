@@ -16,7 +16,9 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use UnitEnum;
+use Walter\Cobros\Enums\PaymentStatus;
 
 /**
  * Cobros de la clínica (#38–#39).
@@ -42,6 +44,38 @@ class ChargeResource extends Resource
     public static function getNavigationLabel(): string
     {
         return __('caja.charges.nav');
+    }
+
+    /**
+     * Contador en el menú: cobros con un pago pendiente de verificación que el
+     * usuario puede aprobar. Es un atajo a la pestaña «Por verificar».
+     */
+    public static function getNavigationBadge(): ?string
+    {
+        $user = auth()->user();
+
+        if ($user === null || ! $user->can('Verify:Payment')) {
+            return null;
+        }
+
+        $count = static::pendingVerificationQuery()->count();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return 'warning';
+    }
+
+    /**
+     * Cobros con al menos un pago en `pending_verification`, con el mismo
+     * alcance de sede que el listado.
+     */
+    public static function pendingVerificationQuery(): Builder
+    {
+        return static::getEloquentQuery()
+            ->whereHas('payments', fn (Builder $query): Builder => $query->where('status', PaymentStatus::PendingVerification->value));
     }
 
     public static function getModelLabel(): string

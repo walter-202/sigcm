@@ -29,6 +29,10 @@ return [
         ],
         'appointment_summary' => 'Cita #:id · :date · :doctor',
         'without_appointment' => 'Sin cita',
+        'tabs' => [
+            'all' => 'Todos',
+            'pending' => 'Por verificar',
+        ],
     ],
 
     'charge_states' => [
@@ -158,6 +162,16 @@ return [
         'charge_description' => 'Crea un cobro manual con el precio vigente de la sede activa.',
         'charge_requires_site' => 'Elige una sede concreta (no «Todas») para crear el cobro.',
         'generate_charge_hint' => 'Opcional: elige un servicio para generar el cobro de esta atención.',
+    ],
+
+    'notifications' => [
+        'pending_title' => 'Transferencia por verificar',
+        'pending_body' => 'Llegó un pago de :amount con referencia :reference. Revísalo y confírmalo.',
+        'verified_title' => 'Pago verificado',
+        'verified_body' => 'Se confirmó tu pago de :amount con referencia :reference.',
+        'rejected_title' => 'Pago rechazado',
+        'rejected_body' => 'Se rechazó tu pago de :amount con referencia :reference. Motivo: :reason',
+        'open_charge' => 'Abrir cobro',
     ],
 
     'errors' => [

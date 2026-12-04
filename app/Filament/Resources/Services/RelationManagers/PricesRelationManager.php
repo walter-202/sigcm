@@ -8,6 +8,7 @@ use App\Models\Service;
 use App\Models\ServicePrice;
 use App\Models\Site;
 use App\Support\Database\PostgresErrorTranslator;
+use App\Support\Users\UserAssignmentGuard;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -19,6 +20,7 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -54,13 +56,25 @@ class PricesRelationManager extends RelationManager
 
     public function form(Schema $schema): Schema
     {
+        $actor = auth()->user();
+        $isSuperAdmin = UserAssignmentGuard::isSuperAdmin($actor);
+        $assignableSiteIds = UserAssignmentGuard::assignableSiteIds($actor);
+
         return $schema
             ->components([
                 Select::make('site_id')
                     ->label(__('servicios.fields.site'))
-                    ->options(fn (): array => Site::query()->orderBy('name')->pluck('name', 'id')->all())
-                    ->placeholder(__('servicios.prices.all_sites'))
-                    ->nullable(),
+                    // El administrador de sede solo ve y puede elegir su sede: el
+                    // precio base (sin sede) es global y queda fuera de su alcance.
+                    ->options(fn (): array => Site::query()
+                        ->whereIn('id', $assignableSiteIds === [] ? [-1] : $assignableSiteIds)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
+                    ->placeholder($isSuperAdmin ? __('servicios.prices.all_sites') : null)
+                    ->nullable($isSuperAdmin)
+                    ->required(! $isSuperAdmin)
+                    ->default(! $isSuperAdmin && count($assignableSiteIds) === 1 ? $assignableSiteIds[0] : null),
                 TextInput::make('price')
                     ->label(__('servicios.fields.price'))
                     ->numeric()
@@ -81,7 +95,14 @@ class PricesRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
+        $actor = auth()->user();
+        $isSuperAdmin = UserAssignmentGuard::isSuperAdmin($actor);
+        $assignableSiteIds = UserAssignmentGuard::assignableSiteIds($actor);
+
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $isSuperAdmin
+                ? $query
+                : $query->whereIn('site_id', $assignableSiteIds === [] ? [-1] : $assignableSiteIds))
             ->columns([
                 TextColumn::make('site.name')
                     ->label(__('servicios.fields.site'))
@@ -108,6 +129,10 @@ class PricesRelationManager extends RelationManager
                     ->label(__('servicios.prices.add'))
                     ->mutateDataUsing(function (array $data): array {
                         $data['currency'] = 'BOB';
+
+                        // Un administrador de sede no puede publicar el precio
+                        // base ni el de otra sede aunque manipule el payload.
+                        UserAssignmentGuard::assertSiteAssignable(auth()->user(), $data['site_id'] ?? null);
 
                         return $data;
                     })

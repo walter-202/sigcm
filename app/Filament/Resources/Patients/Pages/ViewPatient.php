@@ -10,7 +10,9 @@ use App\Models\Appointment;
 use App\Models\AuditEvent;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
+use App\Models\User;
 use App\Services\SigcmDatabaseService;
+use App\Support\Audit\ClinicalCrossSiteAccess;
 use App\Support\Cobros\ChargeShortcutAction;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -25,6 +27,23 @@ use Illuminate\Support\Facades\Auth;
 class ViewPatient extends ViewRecord
 {
     protected static string $resource = PatientResource::class;
+
+    /**
+     * La historia clínica es compartida entre sedes: abrir el expediente de un
+     * paciente de otra sede deja rastro `READ` (con ventana de deduplicación, así
+     * que recargar no infla la bitácora).
+     */
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        $user = Auth::user();
+        $patient = $this->getRecord();
+
+        if ($user instanceof User && $patient instanceof Patient) {
+            ClinicalCrossSiteAccess::recordPatientReadIfCrossSite($user, $patient);
+        }
+    }
 
     public function hasCombinedRelationManagerTabsWithContent(): bool
     {

@@ -33,6 +33,8 @@ return [
         'model_label' => 'precio del servicio',
         'model_label_plural' => 'precios del servicio',
         'help' => 'Un precio con cobros asociados no se edita: cierra su vigencia y crea uno nuevo.',
+        'site_not_allowed' => 'Solo puedes administrar los precios de tu sede.',
+        'base_price_not_allowed' => 'El precio base (todas las sedes) lo define la administración general.',
     ],
 
     'empty' => [

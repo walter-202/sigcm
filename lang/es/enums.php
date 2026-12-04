@@ -84,5 +84,6 @@ return [
         'super_admin' => 'Superadministrador',
         'medico' => 'Médico',
         'recepcion' => 'Recepción',
+        'admin_sede' => 'Administrador de sede',
     ],
 ];

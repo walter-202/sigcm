@@ -9,6 +9,7 @@ return [
         'super_admin' => 'Super administrador',
         'medico' => 'Médico',
         'recepcion' => 'Recepción',
+        'admin_sede' => 'Administrador de sede',
     ],
 
     'save' => 'Guardar ajustes',

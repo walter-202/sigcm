@@ -20,6 +20,7 @@ use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
 use App\Models\Scopes\SiteScope;
+use App\Support\Appointments\AppointmentScope;
 use App\Support\Cobros\ChargeShortcutAction;
 use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
@@ -74,12 +75,17 @@ class AppointmentResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with([
-            'patient',
-            'doctor',
-            'medicalConsultation',
-            'createdByUser',
-        ]);
+        // Un médico ve solo sus citas (decisión P1-D): ni listado ni búsqueda
+        // global le muestran la agenda de otro.
+        return AppointmentScope::apply(
+            parent::getEloquentQuery()
+                ->with([
+                    'patient',
+                    'doctor',
+                    'medicalConsultation',
+                    'createdByUser',
+                ]),
+        );
     }
 
     /**
@@ -154,7 +160,9 @@ class AppointmentResource extends Resource
             ->visible(fn (Appointment $record): bool => $record->medicalConsultation === null
                 && $record->currentStatus()->isActive()
                 && ! $record->isPastTolerance()
-                && (Auth::user()?->can('create', MedicalConsultation::class) ?? false))
+                && (bool) Auth::user()?->can('update', $record)
+                && Auth::user()->can('create', MedicalConsultation::class))
+            ->authorize(fn (Appointment $record): bool => (bool) Auth::user()?->can('update', $record))
             ->action(function (Appointment $record): mixed {
                 if ($record->isPastTolerance()) {
                     Notification::make()

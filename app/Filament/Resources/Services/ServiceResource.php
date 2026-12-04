@@ -18,13 +18,16 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 /**
  * Catálogo de servicios (#37, FIN-01).
  *
- * Solo `super_admin` administra precios; el resto consulta. La relación de
- * precios vive aquí como relation manager, no en el paquete de UI.
+ * **Decisión (P1-N ronda 1)**: el servicio es una entidad **global** del
+ * catálogo. `super_admin` lo crea y edita; `admin_sede` lo consulta y solo
+ * administra los **precios de su sede** (ver `PricesRelationManager`), no el
+ * nombre, la duración ni el estado del servicio.
  */
 class ServiceResource extends Resource
 {
@@ -59,6 +62,20 @@ class ServiceResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return ServiceForm::configure($schema);
+    }
+
+    /**
+     * El nombre, la duración y el estado del servicio son del catálogo global:
+     * un administrador de sede no los cambia.
+     */
+    public static function canCreate(): bool
+    {
+        return auth()->user()?->hasRole('super_admin') ?? false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return auth()->user()?->hasRole('super_admin') ?? false;
     }
 
     public static function table(Table $table): Table

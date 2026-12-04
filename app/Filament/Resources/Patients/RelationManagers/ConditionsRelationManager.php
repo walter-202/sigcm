@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Patients\RelationManagers;
 
+use App\Filament\Resources\Patients\RelationManagers\Concerns\AuditsClinicalRelationReads;
 use App\Models\PatientCondition;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class ConditionsRelationManager extends RelationManager
 {
+    use AuditsClinicalRelationReads;
+
     protected static string $relationship = 'conditions';
 
     protected static bool $isLazy = false;

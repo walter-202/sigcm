@@ -14,6 +14,8 @@ return [
         'audit_security' => 'Auditoría y Seguridad',
         'audit_events' => 'Auditoría clínica',
         'users' => 'Usuarios',
+        // El recurso «Sedes» vive en el grupo de seguridad del panel.
+        'security_admin' => 'Sedes y seguridad',
     ],
 
     'dashboard' => [
@@ -134,6 +136,7 @@ return [
         ],
         'errors' => [
             'doctor_required' => 'Debe indicar el médico tratante de la consulta.',
+            'appointment_not_own' => 'Solo puedes atender las citas de tu propia agenda.',
         ],
     ],
 
@@ -375,6 +378,7 @@ return [
         'first_names' => 'Nombres',
         'last_names' => 'Apellidos',
         'full_name' => 'Nombre completo',
+        'sites' => 'Sedes',
         'document_type' => 'Tipo de documento',
         'document_type_short' => 'Tipo doc.',
         'document_number' => 'Número de documento',
@@ -671,10 +675,21 @@ return [
             'deactivated_ok' => 'Cuenta de usuario desactivada.',
             'password_reset_ok' => 'Contraseña actualizada correctamente.',
         ],
+        'errors' => [
+            'not_allowed' => 'No tienes permiso para administrar usuarios.',
+            'self_edit_not_allowed' => 'No puedes cambiar tus propios roles, sedes ni estado de la cuenta.',
+            'account_out_of_scope' => 'Esa cuenta no pertenece a tu sede.',
+            'role_required' => 'Elige al menos un rol para la cuenta.',
+            'role_not_allowed' => 'Ese rol no lo puedes asignar: solo recepción y médico.',
+            'site_required' => 'Elige al menos una sede: una cuenta sin sede no puede operar.',
+            'site_not_allowed' => 'Solo puedes asignar las sedes que administras.',
+            'deactivate_not_allowed' => 'No puedes desactivar cuentas: lo hace la administración general.',
+        ],
         'helpers' => [
             'active_panel' => 'Cuando está desactivado, el usuario no puede iniciar sesión en el panel clínico.',
             'password_edit' => 'Déjalo en blanco si no deseas modificar la contraseña actual.',
             'doctor_link' => 'Solo disponible para cuentas vinculadas a médicos sin otro usuario asignado.',
+            'sites' => 'Sedes donde puede operar la cuenta. Sin sede, el usuario no ve agenda ni cobros.',
         ],
     ],
 ];

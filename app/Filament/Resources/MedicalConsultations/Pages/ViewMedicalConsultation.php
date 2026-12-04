@@ -6,7 +6,9 @@ use App\Enums\ConsultationStatus;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\AuditEvent;
 use App\Models\MedicalConsultation;
+use App\Models\User;
 use App\Services\SigcmDatabaseService;
+use App\Support\Audit\ClinicalCrossSiteAccess;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
@@ -18,6 +20,21 @@ use Illuminate\Support\Facades\Auth;
 class ViewMedicalConsultation extends ViewRecord
 {
     protected static string $resource = MedicalConsultationResource::class;
+
+    /**
+     * La historia clínica es compartida entre sedes (P1-M). Si la consulta es
+     * de otra sede, abrirla deja un evento `READ` en `audit_events`.
+     */
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        $user = Auth::user();
+
+        if ($user instanceof User && $this->getRecord() instanceof MedicalConsultation) {
+            ClinicalCrossSiteAccess::recordIfCrossSite($user, $this->getRecord());
+        }
+    }
 
     protected function getHeaderActions(): array
     {
