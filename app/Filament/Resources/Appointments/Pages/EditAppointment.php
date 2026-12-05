@@ -6,7 +6,6 @@ namespace App\Filament\Resources\Appointments\Pages;
 
 use App\Actions\Appointments\CorregirEstadoCita;
 use App\Actions\Cobros\SincronizarCobroDeCita;
-use Walter\Cobros\Enums\PaymentStatus;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
@@ -24,6 +23,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Throwable;
+use Walter\Cobros\Enums\PaymentStatus;
 
 class EditAppointment extends EditRecord
 {

@@ -122,8 +122,8 @@ class CobroDeCitaTest extends TestCase
             $this->assertTrue($sincronizado->refresh()->amount->equals(Money::ofDecimal('999.00')));
 
             // Si el servicio de la cita cambia, el cobro se recalcula.
-            $otro = \App\Models\Service::factory()->create(['name' => 'Otro servicio']);
-            \App\Models\ServicePrice::factory()->for($otro)->price('200.00')->create(['site_id' => $appointment->getAttribute('site_id')]);
+            $otro = Service::factory()->create(['name' => 'Otro servicio']);
+            ServicePrice::factory()->for($otro)->price('200.00')->create(['site_id' => $appointment->getAttribute('site_id')]);
 
             $appointment->forceFill(['service_id' => $otro->getKey()])->save();
 
