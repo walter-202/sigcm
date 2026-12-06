@@ -102,8 +102,7 @@ class UxP0RegresionesTest extends TestCase
         ?Service $service = null,
         ?Doctor $doctor = null,
         ?Carbon $startsAt = null,
-    ): Charge
-    {
+    ): Charge {
         $doctor ??= Doctor::query()->orderBy('id')->firstOrFail();
         $service ??= Service::factory()->create(['name' => 'Consulta general']);
         ServicePrice::factory()->for($service)->price($price)->create(['site_id' => $this->site->id]);
