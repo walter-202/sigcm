@@ -96,11 +96,21 @@ class UxP0RegresionesTest extends TestCase
         ]);
     }
 
-    private function cobro(Patient $patient, string $price = '150.00', ?Service $service = null): Charge
+    private function cobro(
+        Patient $patient,
+        string $price = '150.00',
+        ?Service $service = null,
+        ?Doctor $doctor = null,
+        ?Carbon $startsAt = null,
+    ): Charge
     {
-        $doctor = Doctor::query()->orderBy('id')->firstOrFail();
+        $doctor ??= Doctor::query()->orderBy('id')->firstOrFail();
         $service ??= Service::factory()->create(['name' => 'Consulta general']);
         ServicePrice::factory()->for($service)->price($price)->create(['site_id' => $this->site->id]);
+
+        $slot = $startsAt === null
+            ? $this->huecoLibre()
+            : ['starts_at' => $startsAt, 'ends_at' => $startsAt->copy()->addMinutes(45)];
 
         $appointment = Appointment::factory()->create([
             'patient_id' => $patient->getKey(),
@@ -108,7 +118,7 @@ class UxP0RegresionesTest extends TestCase
             'site_id' => $this->site->id,
             'service_id' => $service->getKey(),
             'status' => AppointmentStatus::Pending,
-            ...$this->huecoLibre(),
+            ...$slot,
         ]);
 
         $charge = app(SincronizarCobroDeCita::class)->execute($appointment);
@@ -512,9 +522,15 @@ class UxP0RegresionesTest extends TestCase
     public function test_f9_el_numero_de_consultas_no_crece_con_las_filas_de_la_lista(): void
     {
         $this->actingAs($this->recepcion);
+        $doctor = Doctor::factory()->create();
+        $firstAppointmentStart = Carbon::parse('2027-04-20 10:00:00', 'America/La_Paz');
 
         foreach (range(1, 3) as $index) {
-            $this->cobro($this->paciente('Query'.$index));
+            $this->cobro(
+                $this->paciente('Query'.$index),
+                doctor: $doctor,
+                startsAt: $firstAppointmentStart->copy()->addDays($index - 1),
+            );
         }
 
         $countQueries = function (): int {
@@ -534,7 +550,11 @@ class UxP0RegresionesTest extends TestCase
         $small = $countQueries();
 
         foreach (range(4, 12) as $index) {
-            $this->cobro($this->paciente('Query'.$index));
+            $this->cobro(
+                $this->paciente('Query'.$index),
+                doctor: $doctor,
+                startsAt: $firstAppointmentStart->copy()->addDays($index - 1),
+            );
         }
 
         $big = $countQueries();

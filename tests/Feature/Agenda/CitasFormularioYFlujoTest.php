@@ -460,7 +460,7 @@ class CitasFormularioYFlujoTest extends TestCase
 
             $segundoDoctor = Doctor::factory()->create();
 
-            Livewire::test(CreateAppointment::class)
+            $component = Livewire::test(CreateAppointment::class)
                 ->fillForm([
                     'patient_id' => $patient->id,
                     'doctor_id' => $segundoDoctor->id,
@@ -472,9 +472,14 @@ class CitasFormularioYFlujoTest extends TestCase
                 ->assertHasFormErrors(['starts_at']);
 
             $this->assertSame(
+                __('sigcm.schedule.errors.patient_overlap'),
+                implode(' ', $component->errors()->get('data.starts_at')),
+            );
+
+            $this->assertSame(
                 1,
                 Appointment::query()
-                    ->where('patient_id', 3)
+                    ->where('patient_id', $patient->getKey())
                     ->whereBetween('starts_at', ['2026-12-03 11:00:00-04', '2026-12-03 11:30:00-04'])
                     ->count()
             );
