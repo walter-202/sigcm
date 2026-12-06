@@ -8,6 +8,7 @@ use App\Settings\ClinicScheduleSettings;
 use App\Settings\ClinicScheduleSettingsRepository;
 use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Appointments\Contracts\ClinicHoursProvider;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Tests\TestCase;
@@ -24,11 +25,13 @@ class MensajeFueraDeHorarioTest extends TestCase
 
         config(['database.default' => 'pgsql']);
         DB::purge('pgsql');
+        $this->travelTo(Carbon::parse('2026-11-30 09:00:00', 'America/La_Paz'));
     }
 
     protected function tearDown(): void
     {
         $this->resetClinicSchedule();
+        $this->travelBack();
         DB::purge('pgsql');
 
         parent::tearDown();

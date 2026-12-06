@@ -6,6 +6,7 @@ namespace Tests\Feature\Cobros;
 
 use App\Actions\Cobros\AbrirCaja;
 use App\Actions\Cobros\CrearCobroManual;
+use App\Actions\Cobros\RegistrarPagoManual;
 use App\Actions\Cobros\SincronizarCobroDeCita;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\Pages\EditAppointment;
@@ -21,14 +22,19 @@ use App\Models\ServicePrice;
 use App\Models\Site;
 use App\Models\User;
 use App\Support\Cobros\ReceiptNumber;
+use App\Support\Sites\CurrentSite;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
+use Filament\Notifications\NotificationMailbox;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Models\Payment;
+use Walter\Cobros\Money;
 
 /**
  * Regresiones de la ronda 1 de QA del carril ux-p0-cobros (F1–F10).
@@ -54,7 +60,7 @@ class UxP0RegresionesTest extends TestCase
         $this->recepcion->syncRoles(['recepcion']);
         $this->recepcion->sites()->sync([$this->site->getKey()]);
 
-        session([\App\Support\Sites\CurrentSite::SESSION_KEY => (int) $this->site->getKey()]);
+        session([CurrentSite::SESSION_KEY => (int) $this->site->getKey()]);
 
         DB::connection('pgsql')->beginTransaction();
     }
@@ -90,11 +96,20 @@ class UxP0RegresionesTest extends TestCase
         ]);
     }
 
-    private function cobro(Patient $patient, string $price = '150.00', ?Service $service = null): Charge
-    {
-        $doctor = Doctor::query()->orderBy('id')->firstOrFail();
+    private function cobro(
+        Patient $patient,
+        string $price = '150.00',
+        ?Service $service = null,
+        ?Doctor $doctor = null,
+        ?Carbon $startsAt = null,
+    ): Charge {
+        $doctor ??= Doctor::query()->orderBy('id')->firstOrFail();
         $service ??= Service::factory()->create(['name' => 'Consulta general']);
         ServicePrice::factory()->for($service)->price($price)->create(['site_id' => $this->site->id]);
+
+        $slot = $startsAt === null
+            ? $this->huecoLibre()
+            : ['starts_at' => $startsAt, 'ends_at' => $startsAt->copy()->addMinutes(45)];
 
         $appointment = Appointment::factory()->create([
             'patient_id' => $patient->getKey(),
@@ -102,7 +117,7 @@ class UxP0RegresionesTest extends TestCase
             'site_id' => $this->site->id,
             'service_id' => $service->getKey(),
             'status' => AppointmentStatus::Pending,
-            ...$this->huecoLibre(),
+            ...$slot,
         ]);
 
         $charge = app(SincronizarCobroDeCita::class)->execute($appointment);
@@ -293,12 +308,12 @@ class UxP0RegresionesTest extends TestCase
     {
         $charge = $this->cobro($this->paciente('Pend'), '80.00');
 
-        \Illuminate\Support\Facades\Storage::fake('local');
-        \Illuminate\Support\Facades\Storage::disk('local')->put('comprobantes/trf.jpg', 'x');
+        Storage::fake('local');
+        Storage::disk('local')->put('comprobantes/trf.jpg', 'x');
 
-        $payment = app(\App\Actions\Cobros\RegistrarPagoManual::class)->execute(
+        $payment = app(RegistrarPagoManual::class)->execute(
             charge: $charge,
-            amount: \Walter\Cobros\Money::ofDecimal('80.00'),
+            amount: Money::ofDecimal('80.00'),
             method: PaymentMethod::Transfer,
             reference: 'TRF-F3',
             receiptPath: 'comprobantes/trf.jpg',
@@ -333,10 +348,10 @@ class UxP0RegresionesTest extends TestCase
                 'service_id' => $service->getKey(),
             ]);
 
-        $mailbox = app(\Filament\Notifications\NotificationMailbox::class);
+        $mailbox = app(NotificationMailbox::class);
         $mailbox->flush();
         $titles = array_map(
-            static fn (array $notification): string => (string) (\Filament\Notifications\Notification::fromArray($notification)->getTitle()),
+            static fn (array $notification): string => (string) (Notification::fromArray($notification)->getTitle()),
             $mailbox->pull(),
         );
 
@@ -506,9 +521,15 @@ class UxP0RegresionesTest extends TestCase
     public function test_f9_el_numero_de_consultas_no_crece_con_las_filas_de_la_lista(): void
     {
         $this->actingAs($this->recepcion);
+        $doctor = Doctor::factory()->create();
+        $firstAppointmentStart = Carbon::parse('2027-04-20 10:00:00', 'America/La_Paz');
 
         foreach (range(1, 3) as $index) {
-            $this->cobro($this->paciente('Query'.$index));
+            $this->cobro(
+                $this->paciente('Query'.$index),
+                doctor: $doctor,
+                startsAt: $firstAppointmentStart->copy()->addDays($index - 1),
+            );
         }
 
         $countQueries = function (): int {
@@ -528,7 +549,11 @@ class UxP0RegresionesTest extends TestCase
         $small = $countQueries();
 
         foreach (range(4, 12) as $index) {
-            $this->cobro($this->paciente('Query'.$index));
+            $this->cobro(
+                $this->paciente('Query'.$index),
+                doctor: $doctor,
+                startsAt: $firstAppointmentStart->copy()->addDays($index - 1),
+            );
         }
 
         $big = $countQueries();

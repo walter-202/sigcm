@@ -490,9 +490,9 @@ class OperacionP0Test extends TestCase
         $medico->syncRoles(['medico']);
         $medico->sites()->sync([$this->site->getKey()]);
         $this->actingAs($medico);
-        session([\App\Support\Sites\CurrentSite::SESSION_KEY => (int) $this->site->getKey()]);
+        session([CurrentSite::SESSION_KEY => (int) $this->site->getKey()]);
 
-        Livewire::test(\App\Filament\Resources\MedicalConsultations\Pages\ViewMedicalConsultation::class, [
+        Livewire::test(ViewMedicalConsultation::class, [
             'record' => $consultation->getKey(),
         ])
             ->callAction('firmarConsulta', data: [

@@ -463,7 +463,7 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->color('danger')
                 ->record(fn (): ?Model => $this->getEventRecord())
                 ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
-                ->visible(fn (?Appointment $record): bool => $record !== null && in_array($record->status, [
+                ->visible(fn (?Appointment $record): bool => $record !== null && in_array($record->currentStatus(), [
                     AppointmentStatus::Pending,
                     AppointmentStatus::Confirmed,
                     AppointmentStatus::CheckedIn,
