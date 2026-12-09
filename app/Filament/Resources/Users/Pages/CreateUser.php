@@ -2,13 +2,12 @@
 
 namespace App\Filament\Resources\Users\Pages;
 
+use App\Actions\Users\VincularMedicoAUsuario;
 use App\Filament\Resources\Users\UserResource;
-use App\Models\Doctor;
 use App\Models\User;
 use App\Support\Users\UserAssignmentGuard;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
@@ -60,14 +59,10 @@ class CreateUser extends CreateRecord
 
         $doctorId = $this->data['linked_doctor_id'] ?? null;
 
-        if (filled($doctorId)) {
-            DB::transaction(function () use ($doctorId): void {
-                Doctor::query()
-                    ->where('id', (int) $doctorId)
-                    ->whereNull('user_id')
-                    ->update(['user_id' => $this->record->getKey()]);
-            });
-        }
+        app(VincularMedicoAUsuario::class)->vincularEnAlta(
+            $this->record,
+            filled($doctorId) ? (int) $doctorId : null,
+        );
     }
 
     /**

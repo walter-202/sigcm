@@ -2,10 +2,9 @@
 
 namespace App\Filament\Resources\ClinicalRecords\RelationManagers;
 
+use App\Actions\Clinical\CrearPlanDeCuidado;
 use App\Enums\EpisodeStatus;
 use App\Models\CareEpisode;
-use App\Models\CarePlan;
-use App\Models\CarePlanActivity;
 use App\Models\MedicalConsultation;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -26,7 +25,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 class CareEpisodesRelationManager extends RelationManager
 {
@@ -213,25 +211,12 @@ class CareEpisodesRelationManager extends RelationManager
                             ]),
                     ])
                     ->action(function (CareEpisode $record, array $data): void {
-                        DB::transaction(static function () use ($record, $data): void {
-                            $plan = CarePlan::query()->create([
-                                'episode_id' => $record->id,
-                                'created_from_consultation_id' => (int) $data['created_from_consultation_id'],
-                                'status' => 'active',
-                                'objective' => (string) $data['objective'],
-                                'created_at' => now(),
-                            ]);
-
-                            foreach ($data['activities'] as $activity) {
-                                CarePlanActivity::query()->create([
-                                    'care_plan_id' => $plan->id,
-                                    'description' => (string) $activity['description'],
-                                    'status' => (string) ($activity['status'] ?? 'pending'),
-                                    'due_at' => $activity['due_at'] ?? null,
-                                    'created_at' => now(),
-                                ]);
-                            }
-                        });
+                        app(CrearPlanDeCuidado::class)->handle(
+                            $record,
+                            consultationId: (int) $data['created_from_consultation_id'],
+                            objective: (string) $data['objective'],
+                            activities: is_array($data['activities'] ?? null) ? $data['activities'] : [],
+                        );
 
                         Notification::make()->title(__('sigcm.ui.notifications.care_plan_registered'))->success()->send();
                     }),

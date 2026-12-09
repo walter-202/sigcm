@@ -37,6 +37,14 @@ return [
         'suspended' => 'Suspendido',
     ],
 
+    'follow_up_status' => [
+        'pending' => 'Pendiente',
+        'scheduled' => 'Cita programada',
+        'completed' => 'Cumplido',
+        'missed' => 'Incumplido',
+        'cancelled' => 'Cancelado',
+    ],
+
     'episode_status_description' => [
         'active' => 'Episodio clínico en seguimiento.',
         'resolved' => 'Episodio cerrado con su desenlace registrado.',

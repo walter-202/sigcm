@@ -105,7 +105,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\FollowUpPlan\:\:\$goal\.$#'
 			identifier: property.notFound
-			count: 2
+			count: 1
 			path: app/Filament/Resources/ClinicalRecords/RelationManagers/ClinicalFollowUpPlansRelationManager.php
 
 		-
@@ -118,12 +118,6 @@ parameters:
 			message: '#^Access to an undefined property App\\Models\\FollowUpPlan\:\:\$resulting_consultation_id\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Filament/Resources/ClinicalRecords/RelationManagers/ClinicalFollowUpPlansRelationManager.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\FollowUpPlan\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 1
 			path: app/Filament/Resources/ClinicalRecords/RelationManagers/ClinicalFollowUpPlansRelationManager.php
 
 		-
@@ -208,18 +202,6 @@ parameters:
 			message: '#^Access to an undefined property App\\Models\\FollowUpPlan\:\:\$due_at\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Filament/Resources/MedicalConsultations/RelationManagers/OriginatedFollowUpPlansRelationManager.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\FollowUpPlan\:\:\$goal\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/MedicalConsultations/RelationManagers/OriginatedFollowUpPlansRelationManager.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\FollowUpPlan\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 1
 			path: app/Filament/Resources/MedicalConsultations/RelationManagers/OriginatedFollowUpPlansRelationManager.php
 
 		-
@@ -639,12 +621,6 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
-			count: 1
-			path: app/Services/SigcmDatabaseService.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\ConnectionInterface\:\:getDriverName\(\)\.$#'
-			identifier: method.notFound
 			count: 1
 			path: app/Services/SigcmDatabaseService.php
 

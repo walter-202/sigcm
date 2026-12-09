@@ -2,7 +2,7 @@
 
 namespace App\Filament\Resources\Appointments\Pages;
 
-use App\Actions\Cobros\SincronizarCobroDeCita;
+use App\Actions\Appointments\CrearCitaConCobro;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
@@ -16,7 +16,6 @@ use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
@@ -130,29 +129,26 @@ class CreateAppointment extends CreateRecord
         try {
             // La cita y su cobro nacen juntos: si el cobro falla, la cita
             // tampoco se guarda (#38).
-            return DB::transaction(function () use ($data): Model {
-                $appointment = parent::handleRecordCreation($data);
+            $result = app(CrearCitaConCobro::class)->handle(
+                fn (): Model => parent::handleRecordCreation($data),
+            );
+            $appointment = $result['appointment'];
+            $charge = $result['charge'];
 
-                // #38: la cita nace con su cobro y el precio vigente congelado.
-                if ($appointment instanceof Appointment) {
-                    $charge = app(SincronizarCobroDeCita::class)->execute($appointment);
+            // El aviso distingue «elegiste un servicio sin precio» de
+            // «cita sin servicio»: antes culpaba al precio aunque no
+            // hubiera servicio elegido (P0-C).
+            if ($appointment instanceof Appointment && $charge === null) {
+                Notification::make()
+                    ->title(__('caja.messages.charge_not_created'))
+                    ->body($appointment->getAttribute('service_id') === null
+                        ? __('caja.messages.charge_not_created_no_service')
+                        : __('caja.messages.charge_not_created_no_price'))
+                    ->warning()
+                    ->send();
+            }
 
-                    // El aviso distingue «elegiste un servicio sin precio» de
-                    // «cita sin servicio»: antes culpaba al precio aunque no
-                    // hubiera servicio elegido (P0-C).
-                    if ($charge === null) {
-                        Notification::make()
-                            ->title(__('caja.messages.charge_not_created'))
-                            ->body($appointment->getAttribute('service_id') === null
-                                ? __('caja.messages.charge_not_created_no_service')
-                                : __('caja.messages.charge_not_created_no_price'))
-                            ->warning()
-                            ->send();
-                    }
-                }
-
-                return $appointment;
-            });
+            return $appointment;
         } catch (QueryException $exception) {
             Notification::make()
                 ->title('Error de integridad en agenda')

@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Enums\FollowUpStatus;
 use Database\Factories\FollowUpPlanFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property FollowUpStatus $status
+ */
 #[Fillable([
     'originating_consultation_id',
     'episode_id',
@@ -29,6 +33,7 @@ class FollowUpPlan extends Model
     {
         return [
             'due_at' => 'datetime',
+            'status' => FollowUpStatus::class,
         ];
     }
 

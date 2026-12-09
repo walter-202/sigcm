@@ -2,10 +2,10 @@
 
 namespace App\Filament\Resources\MedicalConsultations\RelationManagers;
 
+use App\Actions\Clinical\RegistrarResultadoOrden;
 use App\Models\ClinicalOrder;
-use App\Models\DiagnosticReport;
-use App\Models\DiagnosticResultItem;
 use App\Services\SigcmDatabaseService;
+use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\ViewAction;
@@ -25,7 +25,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class ClinicalOrdersRelationManager extends RelationManager
@@ -217,39 +216,17 @@ class ClinicalOrdersRelationManager extends RelationManager
                     ])
                     ->action(function (ClinicalOrder $record, array $data): void {
                         try {
-                            DB::transaction(static function () use ($record, $data): void {
-                                $report = DiagnosticReport::query()->create([
-                                    'clinical_order_id' => $record->id,
-                                    'reviewed_by_user_id' => null,
-                                    'status' => 'received',
-                                    'interpretation' => (string) $data['interpretation'],
-                                    'issued_at' => now(),
-                                    'reviewed_at' => null,
-                                    'created_at' => now(),
-                                ]);
-
-                                foreach ($data['items'] as $item) {
-                                    $isNumeric = ($item['value_kind'] ?? 'number') === 'number';
-                                    DiagnosticResultItem::query()->create([
-                                        'diagnostic_report_id' => $report->id,
-                                        'test_code' => $item['test_code'] ?? null,
-                                        'test_name' => (string) $item['test_name'],
-                                        'result_number' => $isNumeric ? $item['result_number'] : null,
-                                        'result_text' => $isNumeric ? null : (string) $item['result_text'],
-                                        'unit_code' => $item['unit_code'] ?? null,
-                                        'reference_range' => $item['reference_range'] ?? null,
-                                        'created_at' => now(),
-                                    ]);
-                                }
-
-                                $record->update(['status' => 'completed']);
-                            });
+                            app(RegistrarResultadoOrden::class)->handle(
+                                $record,
+                                interpretation: (string) $data['interpretation'],
+                                items: is_array($data['items'] ?? null) ? $data['items'] : [],
+                            );
 
                             Notification::make()->title(__('sigcm.ui.notifications.report_registered'))->success()->send();
                         } catch (Throwable $exception) {
                             Notification::make()
                                 ->title(__('sigcm.ui.notifications.report_register_failed'))
-                                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                                ->body(app(PostgresErrorTranslator::class)->message($exception))
                                 ->danger()
                                 ->send();
                         }

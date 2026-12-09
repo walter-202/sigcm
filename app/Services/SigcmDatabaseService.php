@@ -23,51 +23,8 @@ use Throwable;
 
 class SigcmDatabaseService
 {
-    /**
-     * Indica si la conexión principal activa utiliza PostgreSQL.
-     */
-    public function isPostgres(): bool
-    {
-        return $this->primaryConnection()->getDriverName() === 'pgsql';
-    }
-
-    /**
-     * Obtiene las métricas del tablero y la verificación de privilegios DCL.
-     *
-     * @return array{
-     *     medicos_count: int,
-     *     expedientes_count: int,
-     *     audit_events_count: int,
-     *     audit_events_scoped: bool,
-     *     cursor: array{consultas_firmadas: int, citas_activas: int, horas_agenda: string},
-     *     privileges: array{catalogo_medicos: bool, agenda_detalle: bool, expedientes: bool, audit_events: bool, hereda_rol: bool},
-     *     asistente_user: string
-     * }
-     */
     public function getDashboardSummary(): array
     {
-        if (! $this->isPostgres()) {
-            return [
-                'medicos_count' => 0,
-                'expedientes_count' => 0,
-                'audit_events_count' => 0,
-                'audit_events_scoped' => false,
-                'cursor' => [
-                    'consultas_firmadas' => 0,
-                    'citas_activas' => 0,
-                    'horas_agenda' => '0.00',
-                ],
-                'privileges' => [
-                    'catalogo_medicos' => false,
-                    'agenda_detalle' => false,
-                    'expedientes' => false,
-                    'audit_events' => false,
-                    'hereda_rol' => false,
-                ],
-                'asistente_user' => (string) config('database.connections.pgsql_asistente.username', 'asistente_clinica_web'),
-            ];
-        }
-
         $siteScope = app(SiteDashboardScope::class);
 
         // La vista pública de médicos no expone `site_id` y el rol restringido no
@@ -146,14 +103,6 @@ class SigcmDatabaseService
      */
     public function valorizarActividadClinicaCursor(): array
     {
-        if (! $this->isPostgres()) {
-            return [
-                'consultas_firmadas' => 0,
-                'citas_activas' => 0,
-                'horas_agenda' => '0.00',
-            ];
-        }
-
         $siteScope = app(SiteDashboardScope::class);
 
         // Sin filtro (super_admin en «Todas»), se mantiene el procedimiento con
@@ -199,10 +148,6 @@ class SigcmDatabaseService
      */
     public function getCatalogoMedicos(): array
     {
-        if (! $this->isPostgres()) {
-            return [];
-        }
-
         return $this->assistantConnection()->select(
             'SELECT doctor_id, professional_license, nombre_completo, specialty, is_active, total_citas, consultas_firmadas
              FROM vw_catalogo_medicos_publico
@@ -217,10 +162,6 @@ class SigcmDatabaseService
      */
     public function getExpedientesResumen(): array
     {
-        if (! $this->isPostgres()) {
-            return [];
-        }
-
         return $this->assistantConnection()->select(
             'SELECT clinical_record_id, codigo_historia, paciente, documento_paciente, opened_at, consultation_apertura_id, estado_consulta_apertura, total_episodios, seguimientos_pendientes
              FROM vw_expedientes_episodios_resumen
@@ -235,10 +176,6 @@ class SigcmDatabaseService
      */
     public function getAgendaConsultasDetalle(): array
     {
-        if (! $this->isPostgres()) {
-            return [];
-        }
-
         return $this->assistantConnection()->select(
             'SELECT appointment_id, codigo_cita, patient_id, paciente, documento_paciente, doctor_id, medico, especialidad, starts_at, ends_at, estado_cita, consultation_id, estado_consulta, signed_at, tiene_expediente
              FROM vw_agenda_consultas_detalle
@@ -548,7 +485,7 @@ class SigcmDatabaseService
      */
     public function bindActor(?int $actorUserId): void
     {
-        if ($actorUserId !== null && $this->isPostgres()) {
+        if ($actorUserId !== null) {
             $this->primaryConnection()->statement(
                 "SELECT set_config('app.current_user_id', ?, true)",
                 [(string) $actorUserId]
@@ -563,14 +500,6 @@ class SigcmDatabaseService
      */
     public function probarAccesoRestringidoBitacora(): array
     {
-        if (! $this->isPostgres()) {
-            return [
-                'blocked' => false,
-                'sqlstate' => 'N/A',
-                'message' => 'Conexión actual no es PostgreSQL.',
-            ];
-        }
-
         $hasAssistantRole = (bool) ($this->primaryConnection()
             ->selectOne("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'asistente_clinica_web') AS exists_role")
             ->exists_role ?? false);
@@ -612,10 +541,6 @@ class SigcmDatabaseService
      */
     public function getEventosBitacoraSupervisor(int $limit = 30): array
     {
-        if (! $this->isPostgres()) {
-            return [];
-        }
-
         return $this->primaryConnection()->select(
             'SELECT ae.id, ae.entity_name, ae.entity_id, ae.operation, ae.changed_fields::text AS changed_fields_json, ae.occurred_at, COALESCE(u.email, \'sistema/trigger\') AS actor_email
              FROM audit_events ae
@@ -638,42 +563,12 @@ class SigcmDatabaseService
     }
 
     /**
-     * Opciones de pacientes activos para formularios modales de Filament.
-     *
-     * @return array<int, string>
-     */
-    public function getPatientOptions(): array
-    {
-        if (! $this->isPostgres()) {
-            return [];
-        }
-
-        return $this->primaryConnection()
-            ->table('patients')
-            ->where('is_active', true)
-            ->orderBy('id')
-            ->get(['id', 'first_names', 'last_names', 'document_type', 'document_number'])
-            ->mapWithKeys(function (object $patient): array {
-                $doc = $patient->document_type && $patient->document_number
-                    ? "{$patient->document_type}-{$patient->document_number}"
-                    : 'Sin doc.';
-
-                return [(int) $patient->id => "{$patient->first_names} {$patient->last_names} ({$doc})"];
-            })
-            ->all();
-    }
-
-    /**
      * Opciones de médicos activos para formularios modales de Filament.
      *
      * @return array<int, string>
      */
     public function getDoctorOptions(): array
     {
-        if (! $this->isPostgres()) {
-            return [];
-        }
-
         return $this->primaryConnection()
             ->table('doctors')
             ->where('is_active', true)
@@ -688,45 +583,12 @@ class SigcmDatabaseService
     }
 
     /**
-     * Opciones de citas activas (sin consulta asociada aún o pendientes de reprogramar).
-     *
-     * @return array<int, string>
-     */
-    public function getActiveAppointmentOptions(bool $onlyWithoutConsultation = false): array
-    {
-        if (! $this->isPostgres()) {
-            return [];
-        }
-
-        $query = $this->assistantConnection()
-            ->table('vw_agenda_consultas_detalle')
-            ->whereIn('estado_cita', ['pending', 'confirmed', 'checked_in'])
-            ->orderBy('starts_at');
-
-        if ($onlyWithoutConsultation) {
-            $query->where('estado_consulta', 'sin_consulta');
-        }
-
-        return $query->get()
-            ->mapWithKeys(function (object $row): array {
-                return [
-                    (int) $row->appointment_id => "{$row->codigo_cita} · {$row->paciente} c/ {$row->medico} ({$row->starts_at})",
-                ];
-            })
-            ->all();
-    }
-
-    /**
-     * Opciones de consultas ya firmadas para probar el trigger de inmutabilidad.
+     * Opciones de citas ya firmadas para probar el trigger de inmutabilidad.
      *
      * @return array<int, string>
      */
     public function getSignedConsultationOptions(): array
     {
-        if (! $this->isPostgres()) {
-            return [];
-        }
-
         return $this->primaryConnection()
             ->table('medical_consultations as mc')
             ->join('patients as p', 'p.id', '=', 'mc.patient_id')

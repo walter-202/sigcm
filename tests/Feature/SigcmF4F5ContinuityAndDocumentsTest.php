@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FollowUpStatus;
 use App\Filament\Resources\ClinicalRecords\Pages\ViewClinicalRecord;
 use App\Filament\Resources\ClinicalRecords\RelationManagers\CareEpisodesRelationManager;
 use App\Filament\Resources\MedicalConsultations\Pages\ViewMedicalConsultation;
@@ -182,7 +183,7 @@ class SigcmF4F5ContinuityAndDocumentsTest extends TestCase
             ])->assertNotified('Cita de control programada');
 
             $followUp->refresh();
-            $this->assertSame('scheduled', $followUp->status);
+            $this->assertSame(FollowUpStatus::Scheduled, $followUp->status);
             $this->assertNotNull($followUp->appointment_id);
 
             // Plan de cuidados desde episodio en Historia Clínica

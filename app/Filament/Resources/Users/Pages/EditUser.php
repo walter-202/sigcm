@@ -2,15 +2,14 @@
 
 namespace App\Filament\Resources\Users\Pages;
 
+use App\Actions\Users\VincularMedicoAUsuario;
 use App\Filament\Resources\Users\Schemas\UserForm;
 use App\Filament\Resources\Users\UserResource;
-use App\Models\Doctor;
 use App\Models\User;
 use App\Support\Users\UserAssignmentGuard;
 use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
@@ -89,22 +88,14 @@ class EditUser extends EditRecord
             }
         }
 
-        $userId = $this->record->getKey();
-        $doctorId = $this->data['linked_doctor_id'] ?? null;
+        if ($this->record instanceof User) {
+            $doctorId = $this->data['linked_doctor_id'] ?? null;
 
-        DB::transaction(function () use ($userId, $doctorId): void {
-            Doctor::query()
-                ->where('user_id', $userId)
-                ->when(filled($doctorId), fn ($query) => $query->where('id', '!=', (int) $doctorId))
-                ->update(['user_id' => null]);
-
-            if (filled($doctorId)) {
-                Doctor::query()
-                    ->where('id', (int) $doctorId)
-                    ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', $userId))
-                    ->update(['user_id' => $userId]);
-            }
-        });
+            app(VincularMedicoAUsuario::class)->sincronizar(
+                $this->record,
+                filled($doctorId) ? (int) $doctorId : null,
+            );
+        }
     }
 
     /**

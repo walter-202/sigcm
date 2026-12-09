@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\AppointmentStatus;
 use App\Enums\ConsultationStatus;
+use App\Enums\FollowUpStatus;
 use App\Filament\Resources\Appointments\Pages\ViewAppointment;
 use App\Filament\Resources\ClinicalRecords\Pages\ViewClinicalRecord;
 use App\Filament\Resources\ClinicalRecords\RelationManagers\ClinicalFollowUpPlansRelationManager;
@@ -420,7 +421,7 @@ class SigcmBacklogValidationTest extends TestCase
                 ->assertNotified('Cita de control programada');
 
             $scheduledPlan = $plan->fresh();
-            $this->assertSame('scheduled', $scheduledPlan->status);
+            $this->assertSame(FollowUpStatus::Scheduled, $scheduledPlan->status);
             $this->assertNotNull($scheduledPlan->appointment_id);
 
             app(SigcmDatabaseService::class)->registrarYFirmarConsultaSegura([
@@ -437,7 +438,7 @@ class SigcmBacklogValidationTest extends TestCase
             ], $medico->id);
 
             $closedPlan = $scheduledPlan->fresh();
-            $this->assertSame('completed', $closedPlan->status);
+            $this->assertSame(FollowUpStatus::Completed, $closedPlan->status);
             $this->assertNotNull($closedPlan->resulting_consultation_id);
         } finally {
             $connection->rollBack();

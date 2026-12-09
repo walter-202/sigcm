@@ -2,8 +2,9 @@
 
 namespace App\Filament\Resources\ClinicalRecords\RelationManagers;
 
-use App\Enums\AppointmentStatus;
+use App\Actions\Clinical\ProgramarCitaDeControl;
 use App\Enums\ConsultationStatus;
+use App\Enums\FollowUpStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
@@ -13,7 +14,7 @@ use App\Models\Doctor;
 use App\Models\FollowUpPlan;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
-use App\Services\SigcmDatabaseService;
+use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\DateTimePicker;
@@ -28,7 +29,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class ClinicalFollowUpPlansRelationManager extends RelationManager
@@ -130,20 +130,7 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                     ->sortable(),
                 TextColumn::make('status')
                     ->label(__('sigcm.fields.status'))
-                    ->badge()
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'scheduled' => 'Cita programada',
-                        'completed' => 'Cumplido',
-                        'missed' => 'Incumplido',
-                        'cancelled' => 'Cancelado',
-                        default => 'Pendiente',
-                    })
-                    ->color(fn (string $state): string => match ($state) {
-                        'completed' => 'success',
-                        'scheduled' => 'info',
-                        'missed', 'cancelled' => 'danger',
-                        default => 'warning',
-                    }),
+                    ->badge(),
                 TextColumn::make('appointment_id')
                     ->label(__('sigcm.fields.linked_appointment'))
                     ->badge()
@@ -170,7 +157,7 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                     ->visible(fn (): bool => Auth::user()?->can('create', MedicalConsultation::class) ?? false)
                     ->using(fn (array $data): FollowUpPlan => FollowUpPlan::query()->create([
                         ...$data,
-                        'status' => 'pending',
+                        'status' => FollowUpStatus::Pending,
                     ])),
             ])
             ->recordActions([
@@ -178,7 +165,7 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                     ->label(__('sigcm.clinical.schedule_follow_up'))
                     ->icon(Heroicon::OutlinedCalendarDays)
                     ->color('primary')
-                    ->visible(fn (FollowUpPlan $record): bool => $record->status === 'pending'
+                    ->visible(fn (FollowUpPlan $record): bool => $record->status === FollowUpStatus::Pending
                         && $record->appointment_id === null
                         && (Auth::user()?->can('create', Appointment::class) ?? false))
                     ->schema([
@@ -207,28 +194,20 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                         $patientId = $this->resolvePatientId();
 
                         try {
-                            DB::transaction(static function () use ($record, $data, $patientId): void {
-                                $appointment = Appointment::query()->create([
-                                    'patient_id' => $patientId,
-                                    'doctor_id' => (int) $data['doctor_id'],
-                                    'created_by_user_id' => Auth::id(),
-                                    'starts_at' => $data['starts_at'],
-                                    'ends_at' => $data['ends_at'],
-                                    'status' => AppointmentStatus::Confirmed,
-                                    'reason' => "Control: {$record->goal}",
-                                ]);
-
-                                $record->update([
-                                    'appointment_id' => $appointment->id,
-                                    'status' => 'scheduled',
-                                ]);
-                            });
+                            app(ProgramarCitaDeControl::class)->handle(
+                                $record,
+                                patientId: $patientId,
+                                doctorId: (int) $data['doctor_id'],
+                                actorUserId: Auth::id(),
+                                startsAt: (string) $data['starts_at'],
+                                endsAt: (string) $data['ends_at'],
+                            );
 
                             Notification::make()->title(__('sigcm.ui.notifications.follow_up_scheduled'))->success()->send();
                         } catch (Throwable $exception) {
                             Notification::make()
                                 ->title(__('sigcm.ui.notifications.follow_up_schedule_failed'))
-                                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                                ->body(app(PostgresErrorTranslator::class)->message($exception))
                                 ->danger()
                                 ->send();
                         }
