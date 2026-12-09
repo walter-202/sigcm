@@ -2,7 +2,7 @@
 
 namespace App\Filament\Widgets;
 
-use App\Services\SigcmDatabaseService;
+use App\Queries\ResumenClinicoDashboardQuery;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -30,7 +30,7 @@ class SigcmStatsOverviewWidget extends StatsOverviewWidget
      */
     protected function getStats(): array
     {
-        $summary = app(SigcmDatabaseService::class)->getDashboardSummary();
+        $summary = app(ResumenClinicoDashboardQuery::class)->summary();
 
         return [
             Stat::make(

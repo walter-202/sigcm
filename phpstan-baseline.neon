@@ -575,15 +575,3 @@ parameters:
 			identifier: method.notFound
 			count: 4
 			path: app/Policies/UserPolicy.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\MedicalConsultation\:\:\$chief_complaint\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/SigcmDatabaseService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\MedicalConsultation\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/SigcmDatabaseService.php

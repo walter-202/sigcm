@@ -8,7 +8,7 @@ use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
 use App\Models\User;
 use App\Policies\AppointmentPolicy;
-use App\Services\SigcmDatabaseService;
+use App\Queries\LaboratorioDclQuery;
 use App\Support\Appointments\AppointmentScope;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -99,7 +99,7 @@ class AgendaMedicaPage extends Page
         $limitedToOwnAgenda = AppointmentScope::limitedToOwnDoctor(Auth::user() ?? new User);
         $ownDoctorId = AppointmentPolicy::doctorIdFor(Auth::user() ?? new User);
 
-        $doctors = app(SigcmDatabaseService::class)->getDoctorOptions();
+        $doctors = app(LaboratorioDclQuery::class)->doctorOptions();
 
         // Un médico no ve la lista de sus colegas en la agenda: solo su nombre.
         if ($limitedToOwnAgenda && $ownDoctorId !== null) {

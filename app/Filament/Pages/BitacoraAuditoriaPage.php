@@ -4,7 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\NavigationGroup;
 use App\Models\AuditEvent;
-use App\Services\SigcmDatabaseService;
+use App\Queries\LaboratorioDclQuery;
 use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -64,15 +64,13 @@ class BitacoraAuditoriaPage extends Page
                 ->schema([
                     Select::make('consultation_id')
                         ->label(__('sigcm.audit.select_signed_consultation'))
-                        ->options(fn (): array => app(SigcmDatabaseService::class)->getSignedConsultationOptions())
+                        ->options(fn (): array => app(LaboratorioDclQuery::class)->signedConsultationOptions())
                         ->searchable()
                         ->required(),
                 ])
                 ->action(function (array $data): void {
-                    $service = app(SigcmDatabaseService::class);
-
                     try {
-                        $service->probarInmutabilidadConsultaFirmada((int) $data['consultation_id']);
+                        app(LaboratorioDclQuery::class)->probarInmutabilidadConsultaFirmada((int) $data['consultation_id']);
 
                         Notification::make()
                             ->title(__('sigcm.audit.immutability_failed_title'))
@@ -96,9 +94,9 @@ class BitacoraAuditoriaPage extends Page
      */
     protected function getViewData(): array
     {
-        $service = app(SigcmDatabaseService::class);
+        $query = app(LaboratorioDclQuery::class);
 
-        $eventos = collect($service->getEventosBitacoraSupervisor())
+        $eventos = collect($query->eventosBitacoraSupervisor())
             ->map(function (object $evento): object {
                 $entityKey = "sigcm.audit.entities.{$evento->entity_name}";
                 $evento->entity_label = Lang::has($entityKey) ? __($entityKey) : (string) $evento->entity_name;
@@ -108,7 +106,7 @@ class BitacoraAuditoriaPage extends Page
             ->all();
 
         return [
-            'dclCheck' => $service->probarAccesoRestringidoBitacora(),
+            'dclCheck' => $query->probarAccesoRestringidoBitacora(),
             'eventos' => $eventos,
             'asistenteUser' => (string) config('database.connections.pgsql_asistente.username', 'asistente_clinica_web'),
         ];

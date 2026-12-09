@@ -2,13 +2,13 @@
 
 namespace App\Filament\Resources\MedicalConsultations\Pages;
 
+use App\Actions\Clinical\RegistrarYFirmarConsulta;
 use App\Enums\ConsultationStatus;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Filament\Resources\MedicalConsultations\Schemas\MedicalConsultationForm;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
 use App\Policies\MedicalConsultationPolicy;
-use App\Services\SigcmDatabaseService;
 use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -80,12 +80,12 @@ class CreateMedicalConsultation extends CreateRecord
                 ->beforeFormFilled(function (): void {
                     $this->form->validate();
                 })
-                ->action(function (array $data, SigcmDatabaseService $service): void {
+                ->action(function (array $data, RegistrarYFirmarConsulta $registrarYFirmar): void {
                     $formState = $this->form->getState();
                     $formState['doctor_id'] = $this->resolveAttendingDoctorId($formState);
 
                     try {
-                        $service->registrarYFirmarConsultaSegura([
+                        $registrarYFirmar->handle([
                             ...$formState,
                             'episode_title' => $data['episode_title'] ?? __('sigcm.ui.defaults.episode_title'),
                         ], Auth::id());

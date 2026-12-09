@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\MedicalConsultations;
 
+use App\Actions\Clinical\FirmarConsulta;
 use App\Actions\Cobros\CrearCobroManual;
 use App\Enums\ConsultationStatus;
 use App\Enums\EpisodeStatus;
@@ -23,7 +24,6 @@ use App\Models\Charge;
 use App\Models\MedicalConsultation;
 use App\Models\Service;
 use App\Policies\MedicalConsultationPolicy;
-use App\Services\SigcmDatabaseService;
 use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -262,13 +262,13 @@ class MedicalConsultationResource extends Resource
                     ->required()
                     ->maxLength(180),
             ])
-            ->action(function (MedicalConsultation $record, array $data, SigcmDatabaseService $service): void {
+            ->action(function (MedicalConsultation $record, array $data, FirmarConsulta $firmarConsulta): void {
                 try {
                     $episodeId = filled($data['care_episode_id'] ?? null)
                         ? (int) $data['care_episode_id']
                         : null;
 
-                    $service->firmarConsultaExistente(
+                    $firmarConsulta->handle(
                         consultation: $record,
                         actorUserId: Auth::id(),
                         episodeTitle: (string) ($data['episode_title'] ?? 'Episodio clínico ambulatorio'),
