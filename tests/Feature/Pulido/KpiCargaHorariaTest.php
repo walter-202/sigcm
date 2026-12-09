@@ -6,7 +6,7 @@ namespace Tests\Feature\Pulido;
 
 use App\Filament\Widgets\SigcmStatsOverviewWidget;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
+use App\Queries\ResumenClinicoDashboardQuery;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\DB;
@@ -44,7 +44,7 @@ class KpiCargaHorariaTest extends TestCase
         $stat = $this->statDeCargaHoraria();
         $valor = $this->htmlDe($stat->getValue());
 
-        $citas = (int) app(SigcmDatabaseService::class)->getDashboardSummary()['cursor']['citas_activas'];
+        $citas = (int) app(ResumenClinicoDashboardQuery::class)->summary()['cursor']['citas_activas'];
 
         // El valor contiene únicamente las horas: nada de «citas».
         $this->assertStringNotContainsString('citas', $valor);
@@ -72,7 +72,7 @@ class KpiCargaHorariaTest extends TestCase
     {
         $this->actingAs(User::query()->where('email', 'admin@sigcm.local')->firstOrFail());
 
-        $horas = (float) app(SigcmDatabaseService::class)->getDashboardSummary()['cursor']['horas_agenda'];
+        $horas = (float) app(ResumenClinicoDashboardQuery::class)->summary()['cursor']['horas_agenda'];
         $totalMinutos = (int) round($horas * 60);
         $horasEnteras = intdiv($totalMinutos, 60);
         $minutos = $totalMinutos % 60;

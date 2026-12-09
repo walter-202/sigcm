@@ -16,9 +16,9 @@ arch('sin funciones de depuración olvidadas')
 arch('los modelos no conocen a Filament')
     ->expect('App\Models')->not->toUse(['App\Filament', 'Filament\Forms', 'Filament\Tables']);
 
-arch('las pantallas de Filament no usan DB ni SigcmDatabaseService')
+arch('las pantallas de Filament no usan DB ni servicios monolíticos')
     ->expect('App\Filament')
-    ->not->toUse(['Illuminate\Support\Facades\DB', 'App\Services\SigcmDatabaseService']);
+    ->not->toUse(['Illuminate\Support\Facades\DB', 'App\Services']);
 
 arch('las actions de aplicación usan strict_types, son final y no dependen de la capa UI')
     ->expect('App\Actions')

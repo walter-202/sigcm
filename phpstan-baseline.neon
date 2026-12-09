@@ -153,7 +153,7 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\MedicalConsultation\:\:\$status\.$#'
 			identifier: property.notFound
-			count: 3
+			count: 2
 			path: app/Filament/Resources/MedicalConsultations/MedicalConsultationResource.php
 
 		-
@@ -265,25 +265,7 @@ parameters:
 			path: app/Filament/Resources/MedicalConsultations/Schemas/MedicalConsultationForm.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\PatientAllergy\:\:\$severity\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/MedicalConsultations/Schemas/MedicalConsultationForm.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\PatientAllergy\:\:\$substance\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/MedicalConsultations/Schemas/MedicalConsultationForm.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$full_name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/MedicalConsultations/Schemas/MedicalConsultationForm.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Filament/Resources/MedicalConsultations/Schemas/MedicalConsultationForm.php
@@ -430,18 +412,6 @@ parameters:
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$full_name\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Filament/Resources/Patients/Schemas/PatientInfolist.php
-
-		-
-			message: '#^Method App\\Filament\\Resources\\Patients\\Schemas\\PatientInfolist\:\:latestConsultation\(\) should return App\\Models\\MedicalConsultation\|null but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Filament/Resources/Patients/Schemas/PatientInfolist.php
-
-		-
-			message: '#^Method App\\Filament\\Resources\\Patients\\Schemas\\PatientInfolist\:\:nextAppointment\(\) should return App\\Models\\Appointment\|null but returns Illuminate\\Database\\Eloquent\\Model\|null\.$#'
-			identifier: return.type
-			count: 1
 			path: app/Filament/Resources/Patients/Schemas/PatientInfolist.php
 
 		-

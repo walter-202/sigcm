@@ -15,9 +15,8 @@ use Throwable;
 /**
  * Traduce errores de PostgreSQL a excepciones de dominio con mensaje en español.
  *
- * Centraliza lo que antes hacía `SigcmDatabaseService::formatDatabaseException`:
- * extraer el detalle del driver, quitar el prefijo `Error crítico: …` de los
- * procedimientos y reconocer los casos conocidos (solape de agenda, transición
+ * Extrae el detalle del driver, quita el prefijo `Error crítico: …` de los
+ * procedimientos y reconoce los casos conocidos (solape de agenda, transición
  * de estado inválida). Las Actions de dominio lanzan estas excepciones y las
  * páginas de Filament solo muestran `getMessage()`.
  */

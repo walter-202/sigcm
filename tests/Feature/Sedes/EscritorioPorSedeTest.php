@@ -10,7 +10,7 @@ use App\Models\Patient;
 use App\Models\Scopes\SiteScope;
 use App\Models\Site;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
+use App\Queries\ResumenClinicoDashboardQuery;
 use App\Settings\AgendaSettings;
 use App\Support\Sites\CurrentSite;
 use App\Support\Sites\SiteDashboardScope;
@@ -97,17 +97,17 @@ class EscritorioPorSedeTest extends TestCase
     public function test_el_resumen_cuenta_solo_las_citas_de_la_sede_actual(): void
     {
         $this->inRollback(function (): void {
-            $service = app(SigcmDatabaseService::class);
+            $query = app(ResumenClinicoDashboardQuery::class);
 
             // Recepción de Norte: solo su cita.
             $this->actingAs($this->user('recepcion.norte@sigcm.local'));
             app(CurrentSite::class)->set($this->norte->id);
-            $norteAntes = $service->valorizarActividadClinicaCursor();
+            $norteAntes = $query->valorizarActividadClinicaCursor();
 
             $this->flushSession();
             $this->actingAs($this->user('recepcion@sigcm.local'));
             app(CurrentSite::class)->set($this->central->id);
-            $centralAntes = $service->valorizarActividadClinicaCursor();
+            $centralAntes = $query->valorizarActividadClinicaCursor();
 
             $this->citaEn($this->norte, 'confirmed');
             $this->citaEn($this->central, 'confirmed');
@@ -118,12 +118,12 @@ class EscritorioPorSedeTest extends TestCase
             $this->flushSession();
             $this->actingAs($this->user('recepcion.norte@sigcm.local'));
             app(CurrentSite::class)->set($this->norte->id);
-            $norteDespues = $service->valorizarActividadClinicaCursor();
+            $norteDespues = $query->valorizarActividadClinicaCursor();
 
             $this->flushSession();
             $this->actingAs($this->user('recepcion@sigcm.local'));
             app(CurrentSite::class)->set($this->central->id);
-            $centralDespues = $service->valorizarActividadClinicaCursor();
+            $centralDespues = $query->valorizarActividadClinicaCursor();
 
             // Norte suma 1; Central suma 2. Sin filtro ambos sumarían 3.
             expect($norteDespues['citas_activas'] - $norteAntes['citas_activas'])->toBe(1)
@@ -134,16 +134,16 @@ class EscritorioPorSedeTest extends TestCase
     public function test_las_horas_de_agenda_se_calculan_por_sede(): void
     {
         $this->inRollback(function (): void {
-            $service = app(SigcmDatabaseService::class);
+            $query = app(ResumenClinicoDashboardQuery::class);
 
             $this->actingAs($this->user('recepcion.norte@sigcm.local'));
             app(CurrentSite::class)->set($this->norte->id);
-            $norteAntes = (float) $service->valorizarActividadClinicaCursor()['horas_agenda'];
+            $norteAntes = (float) $query->valorizarActividadClinicaCursor()['horas_agenda'];
 
             $this->flushSession();
             $this->actingAs($this->user('recepcion@sigcm.local'));
             app(CurrentSite::class)->set($this->central->id);
-            $centralAntes = (float) $service->valorizarActividadClinicaCursor()['horas_agenda'];
+            $centralAntes = (float) $query->valorizarActividadClinicaCursor()['horas_agenda'];
 
             // Una cita de 1 h en Norte y dos en Central.
             $this->citaEn($this->norte, 'confirmed');
@@ -155,12 +155,12 @@ class EscritorioPorSedeTest extends TestCase
             $this->flushSession();
             $this->actingAs($this->user('recepcion.norte@sigcm.local'));
             app(CurrentSite::class)->set($this->norte->id);
-            $norte = (float) $service->valorizarActividadClinicaCursor()['horas_agenda'];
+            $norte = (float) $query->valorizarActividadClinicaCursor()['horas_agenda'];
 
             $this->flushSession();
             $this->actingAs($this->user('recepcion@sigcm.local'));
             app(CurrentSite::class)->set($this->central->id);
-            $central = (float) $service->valorizarActividadClinicaCursor()['horas_agenda'];
+            $central = (float) $query->valorizarActividadClinicaCursor()['horas_agenda'];
 
             expect(round($norte - $norteAntes, 2))->toBe(1.0)
                 ->and(round($central - $centralAntes, 2))->toBe(2.0);
@@ -176,7 +176,7 @@ class EscritorioPorSedeTest extends TestCase
             $this->actingAs($this->user('admin@sigcm.local'));
             app(CurrentSite::class)->set(null);
 
-            $consolidado = app(SigcmDatabaseService::class)->valorizarActividadClinicaCursor();
+            $consolidado = app(ResumenClinicoDashboardQuery::class)->valorizarActividadClinicaCursor();
 
             // Al menos las dos creadas aquí (la base demo puede tener más).
             expect($consolidado['citas_activas'])->toBeGreaterThanOrEqual(2);
@@ -192,7 +192,7 @@ class EscritorioPorSedeTest extends TestCase
             $this->actingAs($this->user('admin@sigcm.local'));
             app(CurrentSite::class)->set($this->norte->id);
 
-            $norte = app(SigcmDatabaseService::class)->valorizarActividadClinicaCursor();
+            $norte = app(ResumenClinicoDashboardQuery::class)->valorizarActividadClinicaCursor();
 
             expect($norte['citas_activas'])->toBe(1);
         });
@@ -215,7 +215,7 @@ class EscritorioPorSedeTest extends TestCase
             $this->actingAs($this->user('admin@sigcm.local'));
             app(CurrentSite::class)->set(null);
 
-            $summary = app(SigcmDatabaseService::class)->getDashboardSummary();
+            $summary = app(ResumenClinicoDashboardQuery::class)->summary();
             $total = (int) DB::table('audit_events')->count();
 
             expect($summary['audit_events_scoped'])->toBeFalse()
@@ -232,7 +232,7 @@ class EscritorioPorSedeTest extends TestCase
             $this->actingAs($this->user('recepcion.norte@sigcm.local'));
             app(CurrentSite::class)->set($this->norte->id);
 
-            $summary = app(SigcmDatabaseService::class)->getDashboardSummary();
+            $summary = app(ResumenClinicoDashboardQuery::class)->summary();
 
             // La etiqueta cambia y el conteo se acota a los eventos de citas de Norte.
             expect($summary['audit_events_scoped'])->toBeTrue();
@@ -299,7 +299,7 @@ class EscritorioPorSedeTest extends TestCase
             $this->actingAs($this->user('recepcion.norte@sigcm.local'));
             app(CurrentSite::class)->set($this->norte->id);
 
-            $norte = app(SigcmDatabaseService::class)->getDashboardSummary();
+            $norte = app(ResumenClinicoDashboardQuery::class)->summary();
 
             // Sede Norte solo tiene el médico del seeder demo.
             expect($norte['medicos_count'])->toBeGreaterThanOrEqual(1);

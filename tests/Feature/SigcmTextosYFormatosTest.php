@@ -9,7 +9,7 @@ use App\Filament\Resources\Patients\RelationManagers\MedicationsRelationManager;
 use App\Models\AuditEvent;
 use App\Models\Patient;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
+use App\Queries\ResumenClinicoDashboardQuery;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -88,7 +88,7 @@ class SigcmTextosYFormatosTest extends TestCase
     {
         $admin = User::query()->where('email', 'admin@sigcm.local')->firstOrFail();
 
-        $horas = (float) app(SigcmDatabaseService::class)->getDashboardSummary()['cursor']['horas_agenda'];
+        $horas = (float) app(ResumenClinicoDashboardQuery::class)->summary()['cursor']['horas_agenda'];
         $totalMinutos = (int) round($horas * 60);
         $esperado = intdiv($totalMinutos, 60).' h'.($totalMinutos % 60 === 0 ? '' : ' '.str_pad((string) ($totalMinutos % 60), 2, '0', STR_PAD_LEFT).' min');
 

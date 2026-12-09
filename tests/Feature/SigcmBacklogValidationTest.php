@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Clinical\RegistrarYFirmarConsulta;
 use App\Enums\AppointmentStatus;
 use App\Enums\ConsultationStatus;
 use App\Enums\FollowUpStatus;
@@ -29,7 +30,6 @@ use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\PatientCondition;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -424,7 +424,7 @@ class SigcmBacklogValidationTest extends TestCase
             $this->assertSame(FollowUpStatus::Scheduled, $scheduledPlan->status);
             $this->assertNotNull($scheduledPlan->appointment_id);
 
-            app(SigcmDatabaseService::class)->registrarYFirmarConsultaSegura([
+            app(RegistrarYFirmarConsulta::class)->handle([
                 'patient_id' => $patient->id,
                 'doctor_id' => 1,
                 'appointment_id' => $scheduledPlan->appointment_id,

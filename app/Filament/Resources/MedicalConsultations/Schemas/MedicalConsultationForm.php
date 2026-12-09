@@ -7,8 +7,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
-use App\Models\PatientAllergy;
-use App\Models\PatientCondition;
+use App\Queries\PacienteResumenQuery;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Placeholder;
@@ -22,9 +21,9 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\HtmlString;
 
 class MedicalConsultationForm
 {
@@ -121,7 +120,16 @@ class MedicalConsultationForm
                             ->required(),
                         Placeholder::make('patient_safety_summary')
                             ->label(__('sigcm.fields.patient_alerts'))
-                            ->content(fn (Get $get): HtmlString => self::renderPatientAlerts($get('patient_id')))
+                            ->content(function (Get $get): View {
+                                $patientId = $get('patient_id');
+
+                                return view('filament.components.patient-safety-alerts', [
+                                    'hasPatient' => filled($patientId),
+                                    'summary' => filled($patientId)
+                                        ? app(PacienteResumenQuery::class)->safetySummary((int) $patientId)
+                                        : null,
+                                ]);
+                            })
                             ->columnSpanFull(),
                     ])
                     ->columnSpanFull(),
@@ -186,16 +194,16 @@ class MedicalConsultationForm
                                                     ->maxLength(32),
                                                 TextInput::make('value_text')
                                                     ->label(__('sigcm.fields.vitals_value_text'))
-                                                    ->visible(fn (Get $get): bool => ! (self::OBSERVATION_CATALOG[$get('code') ?? '']['numeric'] ?? true))
-                                                    ->required(fn (Get $get): bool => ! (self::OBSERVATION_CATALOG[$get('code') ?? '']['numeric'] ?? true))
+                                                    ->visible(fn (Get $get): bool => ! self::isNumericObservation($get('code')))
+                                                    ->required(fn (Get $get): bool => ! self::isNumericObservation($get('code')))
                                                     ->maxLength(255)
                                                     ->columnSpanFull(),
                                                 TextInput::make('value_number')
                                                     ->label(__('sigcm.fields.vitals_value_number'))
                                                     ->numeric()
                                                     ->step('0.001')
-                                                    ->visible(fn (Get $get): bool => self::OBSERVATION_CATALOG[$get('code') ?? '']['numeric'] ?? true)
-                                                    ->required(fn (Get $get): bool => self::OBSERVATION_CATALOG[$get('code') ?? '']['numeric'] ?? true)
+                                                    ->visible(fn (Get $get): bool => self::isNumericObservation($get('code')))
+                                                    ->required(fn (Get $get): bool => self::isNumericObservation($get('code')))
                                                     ->columnSpanFull(),
                                                 Hidden::make('observed_at')
                                                     ->default(fn () => now()->toDateTimeString()),
@@ -242,15 +250,10 @@ class MedicalConsultationForm
                                                     ->label(__('sigcm.fields.patient_condition_link'))
                                                     ->options(function (Get $get): array {
                                                         $patientId = $get('../../patient_id');
-                                                        if (blank($patientId)) {
-                                                            return [];
-                                                        }
 
-                                                        return PatientCondition::query()
-                                                            ->where('patient_id', $patientId)
-                                                            ->orderBy('display')
-                                                            ->pluck('display', 'id')
-                                                            ->all();
+                                                        return filled($patientId)
+                                                            ? app(PacienteResumenQuery::class)->conditionOptions((int) $patientId)
+                                                            : [];
                                                     })
                                                     ->searchable()
                                                     ->nullable()
@@ -280,6 +283,11 @@ class MedicalConsultationForm
         return $user?->doctor?->getKey();
     }
 
+    private static function isNumericObservation(mixed $code): bool
+    {
+        return self::OBSERVATION_CATALOG[is_string($code) ? $code : '']['numeric'] ?? true;
+    }
+
     /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -300,36 +308,5 @@ class MedicalConsultationForm
         $data['created_at'] = $data['created_at'] ?? now();
 
         return $data;
-    }
-
-    private static function renderPatientAlerts(mixed $patientId): HtmlString
-    {
-        if (blank($patientId)) {
-            return new HtmlString('<span style="font-size:0.875rem;opacity:0.75;">Seleccione un paciente para consultar alergias activas y número de historia clínica.</span>');
-        }
-
-        $patient = Patient::query()->with('clinicalRecord')->find($patientId);
-        if ($patient === null) {
-            return new HtmlString('<span style="font-size:0.875rem;opacity:0.75;">-</span>');
-        }
-
-        $hc = $patient->clinicalRecord !== null
-            ? 'HC-'.str_pad((string) $patient->clinicalRecord->id, 4, '0', STR_PAD_LEFT)
-            : 'Sin historia abierta';
-
-        $allergies = PatientAllergy::query()
-            ->where('patient_id', $patient->id)
-            ->where('clinical_status', 'active')
-            ->get(['substance', 'severity']);
-
-        $allergyText = $allergies->isEmpty()
-            ? 'Sin alergias activas registradas'
-            : $allergies->map(fn (PatientAllergy $allergy): string => e($allergy->substance).($allergy->severity ? ' ('.e(__("enums.allergy_severity.{$allergy->severity}")).')' : ''))->implode(', ');
-
-        $allergyStyle = $allergies->isEmpty()
-            ? 'opacity:0.85;'
-            : 'font-weight:600;color:#ef4444;';
-
-        return new HtmlString("<div style=\"font-size:0.875rem;display:flex;flex-direction:column;gap:0.25rem;\"><div><strong>Expediente:</strong> {$hc}</div><div style=\"{$allergyStyle}\"><strong>Alergias activas:</strong> {$allergyText}</div></div>");
     }
 }

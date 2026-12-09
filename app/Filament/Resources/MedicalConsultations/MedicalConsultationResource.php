@@ -5,7 +5,6 @@ namespace App\Filament\Resources\MedicalConsultations;
 use App\Actions\Clinical\FirmarConsulta;
 use App\Actions\Cobros\CrearCobroManual;
 use App\Enums\ConsultationStatus;
-use App\Enums\EpisodeStatus;
 use App\Enums\NavigationGroup;
 use App\Filament\Resources\MedicalConsultations\Pages\CreateMedicalConsultation;
 use App\Filament\Resources\MedicalConsultations\Pages\EditMedicalConsultation;
@@ -19,11 +18,9 @@ use App\Filament\Resources\MedicalConsultations\RelationManagers\ReferralsRelati
 use App\Filament\Resources\MedicalConsultations\Schemas\MedicalConsultationForm;
 use App\Filament\Resources\MedicalConsultations\Schemas\MedicalConsultationInfolist;
 use App\Filament\Resources\MedicalConsultations\Tables\MedicalConsultationsTable;
-use App\Models\CareEpisode;
-use App\Models\Charge;
 use App\Models\MedicalConsultation;
-use App\Models\Service;
 use App\Policies\MedicalConsultationPolicy;
+use App\Queries\ConsultaFirmaOpcionesQuery;
 use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -40,7 +37,6 @@ use Illuminate\Support\Facades\Auth;
 use InvalidArgumentException;
 use Throwable;
 use UnitEnum;
-use Walter\Cobros\CobrosServiceProvider;
 
 class MedicalConsultationResource extends Resource
 {
@@ -76,15 +72,17 @@ class MedicalConsultationResource extends Resource
 
     public static function canEdit(Model $record): bool
     {
-        return parent::canEdit($record)
-            && $record instanceof MedicalConsultation
-            && $record->status !== ConsultationStatus::Signed;
+        return parent::canEdit($record) && self::isEditableRecord($record);
     }
 
     public static function canDelete(Model $record): bool
     {
-        return parent::canDelete($record)
-            && $record instanceof MedicalConsultation
+        return parent::canDelete($record) && self::isEditableRecord($record);
+    }
+
+    private static function isEditableRecord(Model $record): bool
+    {
+        return $record instanceof MedicalConsultation
             && $record->status !== ConsultationStatus::Signed;
     }
 
@@ -157,25 +155,12 @@ class MedicalConsultationResource extends Resource
     }
 
     /**
-     * Acción compartida para firmar una consulta en borrador y abrir o continuar un episodio clínico.
-     */
-    /**
      * ¿Se puede ofrecer «generar cobro» al firmar? Solo si la consulta no tiene
      * cita (consulta directa) y todavía no existe un cobro que la cubra.
      */
     public static function canOfferCharge(MedicalConsultation $record): bool
     {
-        if ($record->getAttribute('appointment_id') !== null) {
-            return false;
-        }
-
-        /** @var class-string<Charge> $chargeModel */
-        $chargeModel = CobrosServiceProvider::chargeModel();
-
-        return ! $chargeModel::query()
-            ->withoutGlobalScopes()
-            ->where('reference', 'CONSULTA-'.$record->getKey())
-            ->exists();
+        return app(ConsultaFirmaOpcionesQuery::class)->canOfferCharge($record);
     }
 
     /**
@@ -233,11 +218,7 @@ class MedicalConsultationResource extends Resource
                 // ofrece generarlo con un servicio y el precio de la sede activa.
                 Select::make('service_id')
                     ->label(__('caja.fields.service'))
-                    ->options(fn (): array => Service::query()
-                        ->where('is_active', true)
-                        ->orderBy('name')
-                        ->pluck('name', 'id')
-                        ->all())
+                    ->options(fn (): array => app(ConsultaFirmaOpcionesQuery::class)->activeServices())
                     ->searchable()
                     ->nullable()
                     // Crear el cobro es una capacidad de caja: el médico la
@@ -248,12 +229,7 @@ class MedicalConsultationResource extends Resource
                     ->helperText(__('caja.messages.generate_charge_hint')),
                 Select::make('care_episode_id')
                     ->label(__('sigcm.fields.care_episode'))
-                    ->options(fn (MedicalConsultation $record): array => CareEpisode::query()
-                        ->whereHas('clinicalRecord', fn (Builder $query): Builder => $query->where('patient_id', $record->patient_id))
-                        ->where('status', EpisodeStatus::Active->value)
-                        ->orderByDesc('opened_at')
-                        ->pluck('title', 'id')
-                        ->all())
+                    ->options(fn (MedicalConsultation $record): array => app(ConsultaFirmaOpcionesQuery::class)->activeEpisodesForPatient((int) $record->patient_id))
                     ->placeholder('Abrir nuevo episodio clínico')
                     ->nullable(),
                 TextInput::make('episode_title')

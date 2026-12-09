@@ -3,12 +3,15 @@
 namespace Tests\Feature;
 
 use App\Actions\Appointments\ReprogramarCita;
+use App\Actions\Clinical\FirmarConsulta;
+use App\Actions\Clinical\RegistrarYFirmarConsulta;
 use App\Actions\Clinical\SustituirReceta;
 use App\Data\Appointments\ReprogramarCitaData;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
+use App\Queries\LaboratorioDclQuery;
+use App\Queries\ResumenClinicoDashboardQuery;
 use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
@@ -64,11 +67,11 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
     public function test_asistente_puede_leer_las_tres_vistas_publicas(): void
     {
-        $service = app(SigcmDatabaseService::class);
+        $query = app(LaboratorioDclQuery::class);
 
-        $medicos = $service->getCatalogoMedicos();
-        $agenda = $service->getAgendaConsultasDetalle();
-        $expedientes = $service->getExpedientesResumen();
+        $medicos = $query->catalogoMedicos();
+        $agenda = $query->agendaConsultasDetalle();
+        $expedientes = $query->expedientesResumen();
 
         $this->assertNotEmpty($medicos);
         $this->assertNotEmpty($agenda);
@@ -77,7 +80,7 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
     public function test_asistente_es_bloqueado_en_audit_events_por_dcl(): void
     {
-        $result = app(SigcmDatabaseService::class)->probarAccesoRestringidoBitacora();
+        $result = app(LaboratorioDclQuery::class)->probarAccesoRestringidoBitacora();
 
         $this->assertTrue($result['blocked']);
         $this->assertSame('42501', $result['sqlstate']);
@@ -86,7 +89,7 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
     public function test_cursor_valoriza_actividad_clinica(): void
     {
-        $cursor = app(SigcmDatabaseService::class)->valorizarActividadClinicaCursor();
+        $cursor = app(ResumenClinicoDashboardQuery::class)->valorizarActividadClinicaCursor();
 
         $this->assertGreaterThanOrEqual(10, $cursor['consultas_firmadas']);
         $this->assertGreaterThanOrEqual(2, $cursor['citas_activas']);
@@ -95,7 +98,6 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
     public function test_procedimiento_firma_consulta_y_registra_auditoria_en_transaccion(): void
     {
-        $service = app(SigcmDatabaseService::class);
         $connection = DB::connection('pgsql');
         $connection->beginTransaction();
 
@@ -106,7 +108,7 @@ class SigcmDatabaseAndFilamentTest extends TestCase
             // #5: el actor debe ser el médico de la consulta; se le asigna el rol clínico.
             $this->linkMedicoToDoctorOne();
 
-            $service->registrarYFirmarConsultaSegura([
+            app(RegistrarYFirmarConsulta::class)->handle([
                 'patient_id' => 1,
                 'doctor_id' => 1,
                 'appointment_id' => null,
@@ -136,7 +138,6 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
     public function test_trigger_impide_modificar_consulta_firmada(): void
     {
-        $service = app(SigcmDatabaseService::class);
         $signedId = (int) DB::connection('pgsql')
             ->table('medical_consultations')
             ->where('status', 'signed')
@@ -146,7 +147,7 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
         $caughtMessage = '';
         try {
-            $service->probarInmutabilidadConsultaFirmada($signedId);
+            app(LaboratorioDclQuery::class)->probarInmutabilidadConsultaFirmada($signedId);
         } catch (Throwable $exception) {
             $caughtMessage = app(PostgresErrorTranslator::class)->message($exception);
         }
@@ -334,7 +335,6 @@ class SigcmDatabaseAndFilamentTest extends TestCase
     public function test_consulta_firmada_protege_diagnosticos_y_sp_firmar_consulta_existente_funciona(): void
     {
         $connection = DB::connection('pgsql');
-        $service = app(SigcmDatabaseService::class);
         $connection->beginTransaction();
 
         try {
@@ -393,7 +393,7 @@ class SigcmDatabaseAndFilamentTest extends TestCase
             // #5: firmar exige que el actor sea el médico tratante con rol clínico.
             $this->linkMedicoToDoctorOne();
 
-            $service->firmarConsultaExistente($draftModel, 1, 'Episodio de control desde borrador');
+            app(FirmarConsulta::class)->handle($draftModel, 1, 'Episodio de control desde borrador');
 
             $signedRow = $connection->table('medical_consultations')->where('id', $draftConsultationId)->first();
             $this->assertSame('signed', $signedRow?->status);

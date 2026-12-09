@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Clinical\FirmarConsulta;
 use App\Enums\AppointmentStatus;
 use App\Enums\ConsultationStatus;
 use App\Enums\EpisodeStatus;
@@ -14,7 +15,6 @@ use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
-use App\Services\SigcmDatabaseService;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
@@ -120,7 +120,7 @@ class SigcmFilamentResourcesTest extends TestCase
             ]));
             $admin->refresh();
 
-            app(SigcmDatabaseService::class)->firmarConsultaExistente(
+            app(FirmarConsulta::class)->handle(
                 consultation: $draft,
                 actorUserId: (int) $admin->id,
                 episodeTitle: 'Evaluación neurológica inicial',

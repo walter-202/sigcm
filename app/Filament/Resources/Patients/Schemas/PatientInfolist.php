@@ -8,11 +8,11 @@ use App\Enums\EpisodeStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\ClinicalRecords\ClinicalRecordResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
-use App\Models\Appointment;
 use App\Models\CareEpisode;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\PatientCondition;
+use App\Queries\PacienteResumenQuery;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
@@ -25,6 +25,8 @@ class PatientInfolist
 {
     public static function configure(Schema $schema): Schema
     {
+        $resumen = app(PacienteResumenQuery::class);
+
         return $schema
             ->components([
                 Grid::make(2)
@@ -35,30 +37,30 @@ class PatientInfolist
                             ->schema([
                                 TextEntry::make('last_consultation_date')
                                     ->label(__('sigcm.fields.last_consultation_date'))
-                                    ->state(fn (Patient $record): string => self::latestConsultation($record)?->occurred_at?->format('d/m/Y H:i') ?? __('sigcm.ui.infolist.placeholders.no_consultations')),
+                                    ->state(fn (Patient $record): string => $resumen->latestConsultation($record)?->occurred_at?->format('d/m/Y H:i') ?? __('sigcm.ui.infolist.placeholders.no_consultations')),
                                 TextEntry::make('last_consultation_status')
                                     ->label(__('sigcm.fields.status'))
                                     ->badge()
-                                    ->state(function (Patient $record): string {
-                                        $consultation = self::latestConsultation($record);
+                                    ->state(function (Patient $record) use ($resumen): string {
+                                        $consultation = $resumen->latestConsultation($record);
 
                                         return $consultation?->status instanceof ConsultationStatus
                                             ? $consultation->status->getLabel()
                                             : 'Sin registro';
                                     })
-                                    ->color(fn (Patient $record): string => self::latestConsultation($record)?->status === ConsultationStatus::Signed ? 'success' : 'gray'),
+                                    ->color(fn (Patient $record): string => $resumen->latestConsultation($record)?->status === ConsultationStatus::Signed ? 'success' : 'gray'),
                                 TextEntry::make('last_consultation_reason')
                                     ->label(__('sigcm.fields.reason'))
-                                    ->state(fn (Patient $record): string => self::latestConsultation($record)?->chief_complaint ?? '-')
+                                    ->state(fn (Patient $record): string => $resumen->latestConsultation($record)?->chief_complaint ?? '-')
                                     ->columnSpanFull(),
                                 TextEntry::make('last_consultation_doctor')
                                     ->label(__('sigcm.fields.doctor'))
-                                    ->state(fn (Patient $record): string => self::latestConsultation($record)?->doctor?->full_name ?? '-'),
+                                    ->state(fn (Patient $record): string => $resumen->latestConsultation($record)?->doctor?->full_name ?? '-'),
                                 TextEntry::make('last_consultation_link')
                                     ->label(__('sigcm.fields.consultation'))
-                                    ->state(fn (Patient $record): string => ($consultation = self::latestConsultation($record)) ? "Ver consulta #{$consultation->id}" : '-')
+                                    ->state(fn (Patient $record): string => ($consultation = $resumen->latestConsultation($record)) ? "Ver consulta #{$consultation->id}" : '-')
                                     ->color('primary')
-                                    ->url(fn (Patient $record): ?string => ($consultation = self::latestConsultation($record))
+                                    ->url(fn (Patient $record): ?string => ($consultation = $resumen->latestConsultation($record))
                                         ? MedicalConsultationResource::getUrl('view', ['record' => $consultation])
                                         : null),
                             ]),
@@ -68,30 +70,30 @@ class PatientInfolist
                             ->schema([
                                 TextEntry::make('next_appointment_date')
                                     ->label(__('sigcm.fields.next_appointment_date'))
-                                    ->state(fn (Patient $record): string => self::nextAppointment($record)?->starts_at?->format('d/m/Y H:i') ?? __('sigcm.ui.infolist.placeholders.no_active_appointments')),
+                                    ->state(fn (Patient $record): string => $resumen->nextAppointment($record)?->starts_at?->format('d/m/Y H:i') ?? __('sigcm.ui.infolist.placeholders.no_active_appointments')),
                                 TextEntry::make('next_appointment_status')
                                     ->label(__('sigcm.fields.status'))
                                     ->badge()
-                                    ->state(function (Patient $record): string {
-                                        $appointment = self::nextAppointment($record);
+                                    ->state(function (Patient $record) use ($resumen): string {
+                                        $appointment = $resumen->nextAppointment($record);
 
                                         return $appointment?->status instanceof AppointmentStatus
                                             ? $appointment->status->getLabel()
                                             : 'Sin cita';
                                     })
-                                    ->color(fn (Patient $record): string => self::nextAppointment($record)?->status?->getColor() ?? 'gray'),
+                                    ->color(fn (Patient $record): string => $resumen->nextAppointment($record)?->status?->getColor() ?? 'gray'),
                                 TextEntry::make('next_appointment_reason')
                                     ->label(__('sigcm.fields.reason'))
-                                    ->state(fn (Patient $record): string => self::nextAppointment($record)?->reason ?? '-')
+                                    ->state(fn (Patient $record): string => $resumen->nextAppointment($record)?->reason ?? '-')
                                     ->columnSpanFull(),
                                 TextEntry::make('next_appointment_doctor')
                                     ->label(__('sigcm.fields.doctor'))
-                                    ->state(fn (Patient $record): string => self::nextAppointment($record)?->doctor?->full_name ?? '-'),
+                                    ->state(fn (Patient $record): string => $resumen->nextAppointment($record)?->doctor?->full_name ?? '-'),
                                 TextEntry::make('next_appointment_link')
                                     ->label(__('sigcm.fields.detail'))
-                                    ->state(fn (Patient $record): string => ($appointment = self::nextAppointment($record)) ? "Ver CITA-#{$appointment->id}" : '-')
+                                    ->state(fn (Patient $record): string => ($appointment = $resumen->nextAppointment($record)) ? "Ver CITA-#{$appointment->id}" : '-')
                                     ->color('primary')
-                                    ->url(fn (Patient $record): ?string => ($appointment = self::nextAppointment($record))
+                                    ->url(fn (Patient $record): ?string => ($appointment = $resumen->nextAppointment($record))
                                         ? AppointmentResource::getUrl('view', ['record' => $appointment])
                                         : null),
                             ]),
@@ -165,26 +167,5 @@ class PatientInfolist
     private static function canViewClinicalData(): bool
     {
         return auth()->user()?->can('ViewAny:ClinicalRecord') ?? false;
-    }
-
-    private static function latestConsultation(Patient $record): ?MedicalConsultation
-    {
-        return $record->medicalConsultations()
-            ->with('doctor')
-            ->orderByDesc('occurred_at')
-            ->first();
-    }
-
-    private static function nextAppointment(Patient $record): ?Appointment
-    {
-        return $record->appointments()
-            ->with('doctor')
-            ->whereIn('status', [
-                AppointmentStatus::Pending->value,
-                AppointmentStatus::Confirmed->value,
-                AppointmentStatus::CheckedIn->value,
-            ])
-            ->orderBy('starts_at')
-            ->first();
     }
 }

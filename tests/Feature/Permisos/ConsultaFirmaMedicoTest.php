@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Permisos;
 
+use App\Actions\Clinical\FirmarConsulta;
+use App\Actions\Clinical\RegistrarYFirmarConsulta;
 use App\Enums\ConsultationStatus;
 use App\Filament\Resources\MedicalConsultations\Pages\CreateMedicalConsultation;
 use App\Filament\Resources\MedicalConsultations\Pages\ViewMedicalConsultation;
@@ -12,7 +14,6 @@ use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
-use App\Services\SigcmDatabaseService;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Livewire\Livewire;
@@ -166,7 +167,7 @@ class ConsultaFirmaMedicoTest extends TestCase
             $this->expectException(InvalidArgumentException::class);
 
             try {
-                app(SigcmDatabaseService::class)->registrarYFirmarConsultaSegura([
+                app(RegistrarYFirmarConsulta::class)->handle([
                     'patient_id' => $patient->id,
                     'doctor_id' => $otherDoctor->id,
                     'chief_complaint' => $complaint,
@@ -203,7 +204,7 @@ class ConsultaFirmaMedicoTest extends TestCase
             $this->assertTrue(MedicalConsultationPolicy::hasSignOnBehalfPermission($admin));
             $this->assertTrue(MedicalConsultationPolicy::allowsSign($admin, $draft));
 
-            app(SigcmDatabaseService::class)->firmarConsultaExistente(
+            app(FirmarConsulta::class)->handle(
                 consultation: $draft,
                 actorUserId: (int) $admin->id,
                 episodeTitle: 'Firma delegada de super_admin',
@@ -216,7 +217,7 @@ class ConsultaFirmaMedicoTest extends TestCase
     private function assertFirmaRechazada(MedicalConsultation $consultation, User $actor): void
     {
         try {
-            app(SigcmDatabaseService::class)->firmarConsultaExistente(
+            app(FirmarConsulta::class)->handle(
                 consultation: $consultation,
                 actorUserId: (int) $actor->id,
                 episodeTitle: 'Intento de firma no autorizado',
