@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Walter\Cobros\Filament\Support;
 
-use App\Models\User;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Walter\Cobros\Models\Credential;
 
@@ -127,11 +127,23 @@ final class CredentialRepository
         return (string) config('cobros.tenant.column', 'site_id');
     }
 
-    private function actorName(int $actorId): ?string
+    public function actorName(int $actorId): ?string
     {
-        $user = User::query()->find($actorId);
+        $userModel = config('auth.providers.users.model');
 
-        return $user?->name ?? $user?->email;
+        if (! is_string($userModel) || ! is_subclass_of($userModel, Model::class)) {
+            return null;
+        }
+
+        $user = $userModel::query()->find($actorId);
+
+        if (! $user instanceof Model) {
+            return null;
+        }
+
+        $name = $user->getAttribute('name') ?? $user->getAttribute('email');
+
+        return is_string($name) && $name !== '' ? $name : null;
     }
 
     /**

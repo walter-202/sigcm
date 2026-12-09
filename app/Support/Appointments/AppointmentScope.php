@@ -8,6 +8,7 @@ use App\Models\Appointment;
 use App\Models\User;
 use App\Policies\AppointmentPolicy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Alcance de la agenda por rol (decisión P1-D).
@@ -23,6 +24,11 @@ final class AppointmentScope
 {
     /**
      * Limita la consulta a las citas del médico conectado, si tiene perfil.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
      */
     public static function apply(Builder $query, ?User $user = null): Builder
     {

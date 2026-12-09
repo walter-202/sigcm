@@ -55,14 +55,6 @@ arch('el driver Baneco de cobros no depende de la app ni de Filament')
     ->expect('Walter\Cobros\Baneco')
     ->not->toUse(['App', 'Filament']);
 
-// Ninguna clase nueva de `Walter\Cobros\Filament` puede depender de `App\`.
-// Backlog DIP pendiente: desacoplar estas 4 clases heredadas vía contratos.
 arch('el plugin Filament de cobros no depende de la app consumidora')
     ->expect('Walter\Cobros\Filament')
-    ->not->toUse(['App'])
-    ->ignoring([
-        'Walter\Cobros\Filament\Pages\CobrosCredentials',
-        'Walter\Cobros\Filament\Support\CredentialRepository',
-        'Walter\Cobros\Filament\Support\SiteAccess',
-        'Walter\Cobros\Filament\Support\SiteContext',
-    ]);
+    ->not->toUse(['App']);

@@ -54,6 +54,24 @@ enum AppointmentStatus: string implements HasColor, HasDescription, HasIcon, Has
     }
 
     /**
+     * Colores `[fondo, texto]` para eventos del calendario.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public function calendarColors(): array
+    {
+        return match ($this) {
+            self::Pending => ['#FEF3C7', '#92400E'],
+            self::Confirmed => ['#DBEAFE', '#1E40AF'],
+            self::CheckedIn => ['#CCFBF1', '#115E59'],
+            self::Completed => ['#DCFCE7', '#166534'],
+            self::Cancelled => ['#FEE2E2', '#991B1B'],
+            self::NoShow => ['#E2E8F0', '#334155'],
+            self::Expired => ['#EDE9FE', '#5B21B6'],
+        };
+    }
+
+    /**
      * Estados que ocupan la agenda y cuentan para el control de solapamiento.
      */
     public function isActive(): bool

@@ -8,6 +8,7 @@ use App\Actions\Cobros\AnularCobro;
 use App\Actions\Cobros\RegistrarPagoManual;
 use App\Actions\Cobros\VerificarPago;
 use App\Filament\Resources\Charges\ChargeResource;
+use App\Queries\CobroPagosQuery;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
@@ -17,14 +18,13 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\HtmlString;
-use InvalidArgumentException;
 use Livewire\Attributes\On;
 use Throwable;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Enums\PaymentMethod;
-use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Filament\Actions\CobrarConQrAction;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Models\Payment;
@@ -89,9 +89,9 @@ class ViewCharge extends ViewRecord
             ->label(__('caja.actions.register_payment'))
             ->icon(Heroicon::OutlinedBanknotes)
             ->visible(fn (Charge $record): bool => (auth()->user()?->can('Create:Payment') ?? false)
-                && $this->canRegisterPayment($record))
+                && $this->paymentsQuery()->canRegisterPayment($record))
             ->authorize(fn (Charge $record): bool => (auth()->user()?->can('Create:Payment') ?? false)
-                && $this->canRegisterPayment($record))
+                && $this->paymentsQuery()->canRegisterPayment($record))
             ->form([
                 Select::make('method')
                     ->label(__('caja.fields.method'))
@@ -132,7 +132,7 @@ class ViewCharge extends ViewRecord
                     ->visible(fn ($get): bool => $get('method') !== PaymentMethod::Cash->value),
             ])
             ->action(function (array $data, Charge $record): void {
-                try {
+                $this->runChargeAction(function () use ($data, $record): void {
                     $payment = app(RegistrarPagoManual::class)->execute(
                         charge: $record,
                         amount: Money::ofDecimal((string) $data['amount']),
@@ -153,14 +153,7 @@ class ViewCharge extends ViewRecord
                         ->send();
 
                     $this->record->refresh();
-                } catch (InvalidArgumentException $exception) {
-                    Notification::make()
-                        ->title($exception->getMessage())
-                        ->danger()
-                        ->send();
-
-                    $this->halt();
-                }
+                });
             });
     }
 
@@ -171,14 +164,14 @@ class ViewCharge extends ViewRecord
             ->icon(Heroicon::OutlinedCheckCircle)
             ->color('success')
             ->visible(fn (Charge $record): bool => (auth()->user()?->can('Verify:Payment') ?? false)
-                && $this->pendingPayments($record) !== [])
+                && $this->paymentsQuery()->pendingOptions($record) !== [])
             ->authorize(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
             ->form([
                 Select::make('payment_id')
                     ->label(__('caja.fields.pending_payment'))
-                    ->options(fn (Charge $record): array => $this->pendingPayments($record))
+                    ->options(fn (Charge $record): array => $this->paymentsQuery()->pendingOptions($record))
                     // Con un único pago pendiente no se obliga a elegirlo.
-                    ->default(fn (Charge $record): ?int => $this->singlePendingPaymentId($record))
+                    ->default(fn (Charge $record): ?int => $this->paymentsQuery()->singlePendingPaymentId($record))
                     ->required()
                     ->live()
                     ->helperText(fn ($get): ?string => $this->receiptHint($get('payment_id'))),
@@ -186,21 +179,17 @@ class ViewCharge extends ViewRecord
                     ->label(__('caja.fields.receipt'))
                     ->content(fn ($get): HtmlString => $this->receiptLink($get('payment_id'))),
             ])
-            ->action(function (array $data): void {
-                $payment = $this->findPayment((int) $data['payment_id']);
+            ->action(function (array $data, Charge $record): void {
+                $payment = $this->paymentsQuery()->findForCharge($record, (int) $data['payment_id']);
 
                 if (! $payment instanceof Payment) {
                     return;
                 }
 
-                try {
+                $this->runChargeAction(function () use ($payment): void {
                     app(VerificarPago::class)->approve($payment, Auth::id());
-
                     Notification::make()->title(__('caja.messages.payment_verified'))->success()->send();
-                } catch (Throwable $exception) {
-                    Notification::make()->title($exception->getMessage())->danger()->send();
-                    $this->halt();
-                }
+                });
             });
     }
 
@@ -211,33 +200,29 @@ class ViewCharge extends ViewRecord
             ->icon(Heroicon::OutlinedXCircle)
             ->color('danger')
             ->visible(fn (Charge $record): bool => (auth()->user()?->can('Verify:Payment') ?? false)
-                && $this->pendingPayments($record) !== [])
+                && $this->paymentsQuery()->pendingOptions($record) !== [])
             ->authorize(fn (): bool => auth()->user()?->can('Verify:Payment') ?? false)
             ->form([
                 Select::make('payment_id')
                     ->label(__('caja.fields.pending_payment'))
-                    ->options(fn (Charge $record): array => $this->pendingPayments($record))
+                    ->options(fn (Charge $record): array => $this->paymentsQuery()->pendingOptions($record))
                     ->required(),
                 Textarea::make('reason')
                     ->label(__('caja.fields.rejection_reason'))
                     ->required()
                     ->maxLength(255),
             ])
-            ->action(function (array $data): void {
-                $payment = $this->findPayment((int) $data['payment_id']);
+            ->action(function (array $data, Charge $record): void {
+                $payment = $this->paymentsQuery()->findForCharge($record, (int) $data['payment_id']);
 
                 if (! $payment instanceof Payment) {
                     return;
                 }
 
-                try {
+                $this->runChargeAction(function () use ($payment, $data): void {
                     app(VerificarPago::class)->reject($payment, (string) $data['reason'], Auth::id());
-
                     Notification::make()->title(__('caja.messages.payment_rejected'))->warning()->send();
-                } catch (Throwable $exception) {
-                    Notification::make()->title($exception->getMessage())->danger()->send();
-                    $this->halt();
-                }
+                });
             });
     }
 
@@ -254,37 +239,11 @@ class ViewCharge extends ViewRecord
     }
 
     /**
-     * ¿El cobro admite un pago nuevo?
-     *
-     * No si ya está pagado, anulado o con devolución pendiente, ni si hay un
-     * pago pendiente de verificar que ya cubre el saldo (cobrar otra vez
-     * duplicaría el dinero).
-     */
-    private function canRegisterPayment(Charge $record): bool
-    {
-        $refundPending = method_exists($record, 'isRefundPending') && $record->isRefundPending();
-
-        if ($record->isPaid() || $record->isVoided() || $refundPending) {
-            return false;
-        }
-
-        $pendingCents = (int) $record->payments()
-            ->where('status', PaymentStatus::PendingVerification->value)
-            ->sum('amount_cents');
-
-        return $pendingCents < $record->balance()->cents;
-    }
-
-    /**
      * Texto bajo el selector: referencia y si hay comprobante.
      */
     private function receiptHint(mixed $paymentId): ?string
     {
-        if (blank($paymentId)) {
-            return null;
-        }
-
-        $payment = $this->findPayment((int) $paymentId);
+        $payment = $this->findPayment($paymentId);
 
         if (! $payment instanceof Payment) {
             return null;
@@ -303,7 +262,7 @@ class ViewCharge extends ViewRecord
      */
     private function receiptLink(mixed $paymentId): HtmlString
     {
-        $payment = blank($paymentId) ? null : $this->findPayment((int) $paymentId);
+        $payment = $this->findPayment($paymentId);
 
         if (! $payment instanceof Payment || ! $payment->hasReceipt()) {
             return new HtmlString('<span class="text-sm text-gray-500">—</span>');
@@ -329,9 +288,6 @@ class ViewCharge extends ViewRecord
     }
 
     /**
-     * @return array<int, string>
-     */
-    /**
      * «Anular cobro» (F6): solo para cobros abiertos sin pagos. Pide motivo y
      * confirmación; deja estado, fecha y motivo en el propio cobro.
      */
@@ -356,23 +312,11 @@ class ViewCharge extends ViewRecord
                     ->maxLength(255),
             ])
             ->action(function (array $data, Charge $record): void {
-                try {
+                $this->runChargeAction(function () use ($data, $record): void {
                     app(AnularCobro::class)->execute($record, (string) $data['reason']);
-
-                    Notification::make()
-                        ->title(__('caja.errors.voided_ok'))
-                        ->success()
-                        ->send();
-
+                    Notification::make()->title(__('caja.errors.voided_ok'))->success()->send();
                     $this->record->refresh();
-                } catch (InvalidArgumentException $exception) {
-                    Notification::make()
-                        ->title($exception->getMessage())
-                        ->danger()
-                        ->send();
-
-                    $this->halt();
-                }
+                });
             });
     }
 
@@ -398,78 +342,41 @@ class ViewCharge extends ViewRecord
             ->modalSubmitAction(false)
             ->modalCancelActionLabel(__('caja.actions.close'))
             ->visible(fn (Charge $record): bool => $record->payments()->exists())
-            ->modalContent(fn (Charge $record): HtmlString => $this->paymentsList($record));
+            ->modalContent(fn (Charge $record): View => view('filament.components.charge-payments-modal', [
+                'payments' => $this->paymentsQuery()->orderedPayments($record),
+            ]));
     }
 
     /**
-     * Tabla de pagos del cobro con enlace al recibo.
+     * @param  callable(): void  $callback
      */
-    private function paymentsList(Charge $record): HtmlString
+    private function runChargeAction(callable $callback): void
     {
-        $rows = '';
+        try {
+            $callback();
+        } catch (Throwable $exception) {
+            Notification::make()
+                ->title($exception->getMessage())
+                ->danger()
+                ->send();
 
-        foreach ($record->payments()->orderBy('id')->get() as $payment) {
-            $canPrint = $payment->status !== PaymentStatus::Rejected;
+            $this->halt();
+        }
+    }
 
-            // Los estilos van en línea: las clases de Tailwind de una cadena no
-            // entran en el build y el enlace salía sin formato (P2).
-            $link = $canPrint
-                ? sprintf(
-                    '<a href="%s" target="_blank" rel="noopener noreferrer" style="color:#0f766e;font-weight:600;text-decoration:underline;">%s</a>',
-                    e(self::receiptUrl($payment)),
-                    e(__('caja.actions.print_receipt')),
-                )
-                : e(__('caja.receipt.not_printable'));
+    private function paymentsQuery(): CobroPagosQuery
+    {
+        return app(CobroPagosQuery::class);
+    }
 
-            $rows .= sprintf(
-                '<tr><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">#%d</td><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">%s</td><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">%s</td><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">%s</td><td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">%s</td></tr>',
-                (int) $payment->getKey(),
-                e(__('caja.methods.'.$payment->method->value)),
-                e($payment->amount->format()),
-                e($payment->status->label()),
-                $link,
-            );
+    private function findPayment(mixed $id): ?Payment
+    {
+        $record = $this->getRecord();
+
+        if (blank($id) || ! $record instanceof Charge) {
+            return null;
         }
 
-        return new HtmlString(sprintf(
-            '<table style="width:100%%;font-size:.875rem;border-collapse:collapse;"><thead><tr>%s</tr></thead><tbody>%s</tbody></table>',
-            '<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.fields.id')).'</th>'
-            .'<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.fields.method')).'</th>'
-            .'<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.fields.amount')).'</th>'
-            .'<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.fields.status')).'</th>'
-            .'<th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">'.e(__('caja.actions.print_receipt')).'</th>',
-            $rows,
-        ));
-    }
-
-    private function pendingPayments(Charge $record): array
-    {
-        return $record->payments()
-            ->where('status', 'pending_verification')
-            ->get()
-            ->mapWithKeys(fn (Payment $payment): array => [
-                $payment->id => '#'.$payment->id.' · '.$payment->amount->format().' · '.(string) $payment->getAttribute('reference'),
-            ])
-            ->all();
-    }
-
-    /**
-     * Único pago pendiente del cobro, si lo hay: se preselecciona en el modal.
-     */
-    private function singlePendingPaymentId(Charge $record): ?int
-    {
-        $pending = $this->pendingPayments($record);
-
-        return count($pending) === 1 ? (int) array_key_first($pending) : null;
-    }
-
-    private function findPayment(int $id): ?Payment
-    {
-        /** @var Charge $charge */
-        $charge = $this->getRecord();
-
-        $payment = $charge->payments()->whereKey($id)->first();
-
-        return $payment instanceof Payment ? $payment : null;
+        return $this->paymentsQuery()->findForCharge($record, (int) $id);
     }
 }

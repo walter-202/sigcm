@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Walter\Cobros\Filament\Support;
 
-use App\Models\Charge as AppCharge;
 use Illuminate\Foundation\Auth\User as AuthUser;
 use Illuminate\Support\Facades\Auth;
 use Walter\Cobros\CobrosServiceProvider;
@@ -103,7 +102,7 @@ final class SiteAccess
     /**
      * Cobro del pago, visible para el usuario actual.
      */
-    public static function findChargeOf(Payment $payment, ?AuthUser $user = null): ?AppCharge
+    public static function findChargeOf(Payment $payment, ?AuthUser $user = null): ?Charge
     {
         $user ??= Auth::user();
 
@@ -117,15 +116,18 @@ final class SiteAccess
             return null;
         }
 
-        // `App\Models\Charge` trae `CobrosSiteScope`; el `withoutGlobalScopes`
-        // del paquete lo saltaría, por eso se consulta el modelo de la app.
-        $charge = AppCharge::query()->whereKey((int) $chargeId)->first();
+        /** @var class-string<Charge> $chargeModel */
+        $chargeModel = CobrosServiceProvider::chargeModel();
 
-        if (! $charge instanceof AppCharge) {
+        $charge = $chargeModel::query()->whereKey((int) $chargeId)->first();
+
+        if (! $charge instanceof Charge) {
             return null;
         }
 
-        return self::userCanOperateSite($user, (int) $charge->getAttribute('site_id'))
+        $tenantColumn = (string) config('cobros.tenant.column', 'site_id');
+
+        return self::userCanOperateSite($user, (int) $charge->getAttribute($tenantColumn))
             ? $charge
             : null;
     }

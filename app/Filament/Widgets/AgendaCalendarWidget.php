@@ -18,8 +18,8 @@ use App\Models\Appointment;
 use App\Models\MedicalConsultation;
 use App\Models\User;
 use App\Policies\AppointmentPolicy;
+use App\Queries\AgendaEventosQuery;
 use App\Support\Appointments\AppointmentSchedulePolicy;
-use App\Support\Appointments\AppointmentScope;
 use App\Support\Database\PostgresErrorTranslator;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
@@ -37,7 +37,6 @@ use Guava\Calendar\ValueObjects\DateClickInfo;
 use Guava\Calendar\ValueObjects\EventDropInfo;
 use Guava\Calendar\ValueObjects\EventResizeInfo;
 use Guava\Calendar\ValueObjects\FetchInfo;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -153,19 +152,15 @@ class AgendaCalendarWidget extends CalendarWidget
      */
     public function getStatusLegend(): array
     {
-        $legend = [];
+        return array_map(static function (AppointmentStatus $status): array {
+            [$background, $text] = $status->calendarColors();
 
-        foreach (AppointmentStatus::cases() as $status) {
-            [$background, $text] = $this->resolveStatusColors($status);
-
-            $legend[] = [
+            return [
                 'label' => $status->getLabel(),
                 'background' => $background,
                 'text' => $text,
             ];
-        }
-
-        return $legend;
+        }, AppointmentStatus::cases());
     }
 
     #[On('agenda-filter-updated')]
@@ -199,35 +194,20 @@ class AgendaCalendarWidget extends CalendarWidget
     {
         // El médico ve solo su agenda: el filtro de la barra no puede abrirle
         // la de otro médico aunque lo intente por Livewire.
-        return AppointmentScope::apply(Appointment::query())
-            ->with(['patient', 'doctor', 'medicalConsultation'])
-            ->when($this->doctorId !== null, fn (Builder $query): Builder => $query->where('doctor_id', $this->doctorId))
-            ->when(filled($this->statusFilter), fn (Builder $query): Builder => $query->where('status', $this->statusFilter))
-            ->where('starts_at', '<', $info->end)
-            ->where('ends_at', '>', $info->start)
-            ->orderBy('starts_at')
-            ->get()
-            ->map(function (Model $model): CalendarEvent {
-                /** @var Appointment $appointment */
-                $appointment = $model;
-                [$bgColor, $textColor] = $this->resolveStatusColors($appointment->status);
-                $isActive = in_array($appointment->status, [
-                    AppointmentStatus::Pending,
-                    AppointmentStatus::Confirmed,
-                    AppointmentStatus::CheckedIn,
-                ], true);
-
+        return app(AgendaEventosQuery::class)
+            ->forRange($info->start, $info->end, $this->doctorId, $this->statusFilter)
+            ->map(function (Appointment $appointment): CalendarEvent {
+                [$bgColor, $textColor] = $appointment->status->calendarColors();
                 $patientName = $appointment->patient?->full_name ?? "Paciente #{$appointment->patient_id}";
                 $doctorLast = $appointment->doctor?->last_names ?? 'Médico';
-                $statusLabel = $appointment->status->getLabel();
 
                 return CalendarEvent::make($appointment)
-                    ->title("{$patientName} · {$doctorLast} · {$statusLabel}")
+                    ->title("{$patientName} · {$doctorLast} · {$appointment->status->getLabel()}")
                     ->start($appointment->starts_at)
                     ->end($appointment->ends_at)
                     ->backgroundColor($bgColor)
                     ->textColor($textColor)
-                    ->editable($isActive);
+                    ->editable($appointment->status->isActive());
             });
     }
 
@@ -341,11 +321,7 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->record(fn (): ?Model => $this->getEventRecord())
                 ->authorize(fn (Appointment $record): bool => (bool) Auth::user()?->can('update', $record))
                 ->visible(fn (Appointment $record): bool => $record->medicalConsultation === null
-                    && in_array($record->status, [
-                        AppointmentStatus::Pending,
-                        AppointmentStatus::Confirmed,
-                        AppointmentStatus::CheckedIn,
-                    ], true)
+                    && $record->status->isActive()
                     && (bool) Auth::user()?->can('update', $record)
                     && Auth::user()->can('create', MedicalConsultation::class))
                 ->url(fn (Appointment $record): string => MedicalConsultationResource::getUrl('create', [
@@ -391,11 +367,7 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->color('warning')
                 ->record(fn (): ?Model => $this->getEventRecord())
                 ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
-                ->visible(fn (?Appointment $record): bool => $record !== null && in_array($record->status, [
-                    AppointmentStatus::Pending,
-                    AppointmentStatus::Confirmed,
-                    AppointmentStatus::CheckedIn,
-                ], true))
+                ->visible(fn (?Appointment $record): bool => $record?->currentStatus()->isActive() ?? false)
                 ->schema([
                     DateTimePicker::make('new_start')
                         ->label(__('sigcm.fields.new_starts_at'))
@@ -416,26 +388,21 @@ class AgendaCalendarWidget extends CalendarWidget
                     'new_end' => $record->ends_at,
                 ])
                 ->action(function (Appointment $record, array $data): void {
-                    try {
-                        app(ReprogramarCita::class)->handle(
-                            appointment: $record,
+                    $this->runAppointmentTransition(
+                        $record,
+                        fn (Appointment $appointment): Appointment => app(ReprogramarCita::class)->handle(
+                            appointment: $appointment,
                             actorUserId: Auth::id(),
                             data: new ReprogramarCitaData(
                                 newStart: (string) $data['new_start'],
                                 newEnd: (string) $data['new_end'],
                                 reason: (string) $data['reason'],
                             ),
-                        );
-                        Notification::make()->title(__('sigcm.schedule.rescheduled_ok'))->success()->send();
-                        $this->refreshRecords();
-                    } catch (Throwable $exception) {
-                        Notification::make()
-                            ->title(__('sigcm.schedule.reschedule_error'))
-                            ->body(app(PostgresErrorTranslator::class)->message($exception))
-                            ->danger()
-                            ->persistent()
-                            ->send();
-                    }
+                        ),
+                        __('sigcm.schedule.rescheduled_ok'),
+                        __('sigcm.schedule.reschedule_error'),
+                        persistent: true,
+                    );
                 }),
 
             Action::make('marcarNoAsistio')
@@ -463,11 +430,7 @@ class AgendaCalendarWidget extends CalendarWidget
                 ->color('danger')
                 ->record(fn (): ?Model => $this->getEventRecord())
                 ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
-                ->visible(fn (?Appointment $record): bool => $record !== null && in_array($record->currentStatus(), [
-                    AppointmentStatus::Pending,
-                    AppointmentStatus::Confirmed,
-                    AppointmentStatus::CheckedIn,
-                ], true))
+                ->visible(fn (?Appointment $record): bool => $record?->currentStatus()->isActive() ?? false)
                 ->schema([
                     Textarea::make('reason')
                         ->label(__('sigcm.fields.cancellation_reason'))
@@ -476,23 +439,17 @@ class AgendaCalendarWidget extends CalendarWidget
                         ->maxLength(300),
                 ])
                 ->action(function (Appointment $record, array $data): void {
-                    try {
-                        app(CancelarCita::class)->handle(
-                            appointment: $record,
+                    $this->runAppointmentTransition(
+                        $record,
+                        fn (Appointment $appointment): Appointment => app(CancelarCita::class)->handle(
+                            appointment: $appointment,
                             actorUserId: Auth::id(),
                             reason: (string) $data['reason'],
-                        );
-
-                        Notification::make()->title(__('sigcm.schedule.cancelled_ok'))->success()->send();
-                        $this->refreshRecords();
-                    } catch (Throwable $exception) {
-                        Notification::make()
-                            ->title(__('sigcm.schedule.cancel_error'))
-                            ->body(app(PostgresErrorTranslator::class)->message($exception))
-                            ->danger()
-                            ->persistent()
-                            ->send();
-                    }
+                        ),
+                        __('sigcm.schedule.cancelled_ok'),
+                        __('sigcm.schedule.cancel_error'),
+                        persistent: true,
+                    );
                 }),
 
             Action::make('verDetalleCita')
@@ -588,35 +545,28 @@ class AgendaCalendarWidget extends CalendarWidget
      *
      * @param  callable(Appointment): Appointment  $callback
      */
-    private function runAppointmentTransition(Appointment $appointment, callable $callback, string $successTitle): void
-    {
+    private function runAppointmentTransition(
+        Appointment $appointment,
+        callable $callback,
+        string $successTitle,
+        ?string $errorTitle = null,
+        bool $persistent = false,
+    ): void {
         try {
             $callback($appointment);
             Notification::make()->title($successTitle)->success()->send();
             $this->refreshRecords();
         } catch (Throwable $exception) {
-            Notification::make()
-                ->title(__('sigcm.schedule.transition_error'))
+            $notification = Notification::make()
+                ->title($errorTitle ?? __('sigcm.schedule.transition_error'))
                 ->body(app(PostgresErrorTranslator::class)->message($exception))
-                ->danger()
-                ->send();
-        }
-    }
+                ->danger();
 
-    /**
-     * @return array{0: string, 1: string}
-     */
-    private function resolveStatusColors(?AppointmentStatus $status): array
-    {
-        return match ($status) {
-            AppointmentStatus::Pending => ['#FEF3C7', '#92400E'],
-            AppointmentStatus::Confirmed => ['#DBEAFE', '#1E40AF'],
-            AppointmentStatus::CheckedIn => ['#CCFBF1', '#115E59'],
-            AppointmentStatus::Completed => ['#DCFCE7', '#166534'],
-            AppointmentStatus::Cancelled => ['#FEE2E2', '#991B1B'],
-            AppointmentStatus::NoShow => ['#E2E8F0', '#334155'],
-            AppointmentStatus::Expired => ['#EDE9FE', '#5B21B6'],
-            default => ['#E2E8F0', '#1E293B'],
-        };
+            if ($persistent) {
+                $notification->persistent();
+            }
+
+            $notification->send();
+        }
     }
 }

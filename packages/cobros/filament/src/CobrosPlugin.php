@@ -31,6 +31,8 @@ class CobrosPlugin implements Plugin
 
     protected ?string $navigationLabel = null;
 
+    protected ?Closure $chargesIndexUrl = null;
+
     public static function make(): static
     {
         return app(static::class);
@@ -66,6 +68,24 @@ class CobrosPlugin implements Plugin
     public function getNavigationLabel(): ?string
     {
         return $this->navigationLabel;
+    }
+
+    public function chargesIndexUrl(?Closure $resolver): static
+    {
+        $this->chargesIndexUrl = $resolver;
+
+        return $this;
+    }
+
+    public function getChargesIndexUrl(): ?string
+    {
+        if ($this->chargesIndexUrl === null) {
+            return null;
+        }
+
+        $url = ($this->chargesIndexUrl)();
+
+        return is_string($url) && $url !== '' ? $url : null;
     }
 
     public function register(Panel $panel): void

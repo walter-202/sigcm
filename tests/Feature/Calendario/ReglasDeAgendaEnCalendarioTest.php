@@ -304,21 +304,21 @@ class ReglasDeAgendaEnCalendarioTest extends TestCase
             $calendar = $this->mountCalendar();
             $event = $this->eventPayload($calendar, $appointment->id);
 
-            // Arrastrar al jueves 10:00.
+            // Arrastrar al jueves 15:00 (tarde libre en la semana sembrada).
             $this->assertTrue($calendar->instance()->onEventDropJs(
-                $this->dropPayload($event, '2026-12-04 10:00:00-04', '2026-12-04 10:30:00-04')
+                $this->dropPayload($event, '2026-12-04 15:00:00-04', '2026-12-04 15:30:00-04')
             ));
             $calendar->assertNotified(__('sigcm.schedule.rescheduled_ok'));
 
-            // Redimensionar el fin a 11:00 el mismo día.
+            // Redimensionar el fin a 16:00 el mismo día.
             $resizedEvent = $this->eventPayload($calendar, $appointment->id);
             $this->assertTrue($calendar->instance()->onEventResizeJs(
-                $this->resizePayload($resizedEvent, '2026-12-04 11:00:00-04')
+                $this->resizePayload($resizedEvent, '2026-12-04 16:00:00-04')
             ));
 
             $moved = $appointment->fresh();
-            $this->assertSame('2026-12-04 10:00:00', $moved?->starts_at?->format('Y-m-d H:i:s'));
-            $this->assertSame('2026-12-04 11:00:00', $moved?->ends_at?->format('Y-m-d H:i:s'));
+            $this->assertSame('2026-12-04 15:00:00', $moved?->starts_at?->format('Y-m-d H:i:s'));
+            $this->assertSame('2026-12-04 16:00:00', $moved?->ends_at?->format('Y-m-d H:i:s'));
 
             $reschedules = AppointmentReschedule::query()
                 ->where('appointment_id', $appointment->id)
@@ -328,7 +328,7 @@ class ReglasDeAgendaEnCalendarioTest extends TestCase
             $this->assertCount(2, $reschedules);
             $this->assertSame(__('sigcm.schedule.reschedule_drag_reason'), $reschedules->first()?->reason);
             $this->assertSame($this->recepcion->id, $reschedules->first()?->changed_by_user_id);
-            $this->assertSame('2026-12-04 11:00:00', $reschedules->last()?->new_end?->format('Y-m-d H:i:s'));
+            $this->assertSame('2026-12-04 16:00:00', $reschedules->last()?->new_end?->format('Y-m-d H:i:s'));
         });
     }
 

@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Walter\Cobros\Filament\Pages;
 
-use App\Filament\Resources\Charges\ChargeResource;
-use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -395,7 +394,8 @@ class CobrosCredentials extends Page
                 ->label(__('cobros-filament::credentials.actions.back'))
                 ->icon(Heroicon::OutlinedArrowLeft)
                 ->color('gray')
-                ->url(fn (): string => ChargeResource::getUrl('index')),
+                ->visible(fn (): bool => $this->chargesIndexUrl() !== null)
+                ->url(fn (): string => $this->chargesIndexUrl() ?? ''),
             $this->deleteAction(),
         ];
     }
@@ -505,6 +505,13 @@ class CobrosCredentials extends Page
         }
     }
 
+    private function chargesIndexUrl(): ?string
+    {
+        $plugin = Filament::getCurrentPanel()?->getPlugin('filament-cobros');
+
+        return $plugin instanceof CobrosPlugin ? $plugin->getChargesIndexUrl() : null;
+    }
+
     private function updatedByName(?Credential $credential): ?string
     {
         $id = $credential?->getAttribute('updated_by');
@@ -513,9 +520,7 @@ class CobrosCredentials extends Page
             return null;
         }
 
-        $user = User::query()->find((int) $id);
-
-        return $user?->name ?? $user?->email;
+        return app(CredentialRepository::class)->actorName((int) $id);
     }
 
     /**

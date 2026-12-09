@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Filament\Resources\Charges\ChargeResource;
 use App\Listeners\Cobros\AssignReceiptNumber;
 use App\Listeners\Cobros\AttachPaymentToCashSession;
 use App\Models\Charge;
+use App\Support\Cobros\SigcmTenantResolver;
 use Filament\Panel;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Walter\Cobros\CobrosServiceProvider as CoreCobrosServiceProvider;
 use Walter\Cobros\Events\PaymentCompleted;
 use Walter\Cobros\Filament\CobrosPlugin;
+use Walter\Cobros\Filament\Contracts\TenantResolver;
 use Walter\Cobros\Models\Payment;
 
 /**
@@ -30,6 +33,7 @@ final class CobrosAppServiceProvider extends ServiceProvider
         // estado `pending_verification` sin tocar el paquete.
         CoreCobrosServiceProvider::useChargeModel(Charge::class);
         CoreCobrosServiceProvider::usePaymentModel(Payment::class);
+        $this->app->singleton(TenantResolver::class, SigcmTenantResolver::class);
 
         // Las pantallas de cobros (paquete `walter-202/filament-cobros`) se
         // añaden al panel sin tocar `AdminPanelProvider`. Debe registrarse en
@@ -38,7 +42,9 @@ final class CobrosAppServiceProvider extends ServiceProvider
         if ((bool) config('cobros-filament.enabled', true)) {
             Panel::configureUsing(function (Panel $panel): void {
                 if ($panel->getId() === (string) config('cobros-filament.panel', 'admin')) {
-                    $panel->plugin(CobrosPlugin::make());
+                    $panel->plugin(
+                        CobrosPlugin::make()->chargesIndexUrl(static fn (): string => ChargeResource::getUrl('index')),
+                    );
                 }
             });
         }
