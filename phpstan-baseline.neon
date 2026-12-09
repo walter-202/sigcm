@@ -181,12 +181,6 @@ parameters:
 			path: app/Filament/Resources/MedicalConsultations/RelationManagers/ClinicalOrdersRelationManager.php
 
 		-
-			message: '#^Parameter \#1 \$report of method App\\Services\\SigcmDatabaseService\:\:revisarInformeDiagnostico\(\) expects App\\Models\\DiagnosticReport, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Filament/Resources/MedicalConsultations/RelationManagers/ClinicalOrdersRelationManager.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\Doctor\:\:\$full_name\.$#'
 			identifier: property.notFound
 			count: 1
@@ -305,12 +299,6 @@ parameters:
 			identifier: property.notFound
 			count: 1
 			path: app/Filament/Resources/MedicalConsultations/Schemas/MedicalConsultationInfolist.php
-
-		-
-			message: '#^Parameter \#1 \$patient of method App\\Services\\SigcmDatabaseService\:\:getContextualAuditEventsForPatient\(\) expects App\\Models\\Patient, Illuminate\\Database\\Eloquent\\Model given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Filament/Resources/Patients/Pages/ViewPatient.php
 
 		-
 			message: '#^Access to an undefined property App\\Models\\Appointment\:\:\$status\.$#'
@@ -589,18 +577,6 @@ parameters:
 			path: app/Policies/UserPolicy.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\DiagnosticReport\:\:\$interpretation\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/SigcmDatabaseService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\DiagnosticReport\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/SigcmDatabaseService.php
-
-		-
 			message: '#^Access to an undefined property App\\Models\\MedicalConsultation\:\:\$chief_complaint\.$#'
 			identifier: property.notFound
 			count: 1
@@ -609,23 +585,5 @@ parameters:
 		-
 			message: '#^Access to an undefined property App\\Models\\MedicalConsultation\:\:\$status\.$#'
 			identifier: property.notFound
-			count: 1
-			path: app/Services/SigcmDatabaseService.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Prescription\:\:\$status\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Services/SigcmDatabaseService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Services/SigcmDatabaseService.php
-
-		-
-			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:careEpisodes\(\)\.$#'
-			identifier: method.notFound
 			count: 1
 			path: app/Services/SigcmDatabaseService.php

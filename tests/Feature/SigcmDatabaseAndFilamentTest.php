@@ -2,9 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Appointments\ReprogramarCita;
+use App\Actions\Clinical\SustituirReceta;
+use App\Data\Appointments\ReprogramarCitaData;
+use App\Models\Appointment;
 use App\Models\MedicalConsultation;
 use App\Models\User;
 use App\Services\SigcmDatabaseService;
+use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -143,7 +148,7 @@ class SigcmDatabaseAndFilamentTest extends TestCase
         try {
             $service->probarInmutabilidadConsultaFirmada($signedId);
         } catch (Throwable $exception) {
-            $caughtMessage = $service->formatDatabaseException($exception);
+            $caughtMessage = app(PostgresErrorTranslator::class)->message($exception);
         }
 
         $this->assertStringContainsString('Error de integridad clínica', $caughtMessage);
@@ -151,41 +156,40 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
     public function test_trigger_impide_solapamiento_de_citas_del_mismo_medico(): void
     {
-        $service = app(SigcmDatabaseService::class);
         $connection = DB::connection('pgsql');
         $connection->beginTransaction();
 
         try {
-            $baseAppointment = $connection->table('appointments')
-                ->whereIn('status', ['pending', 'confirmed', 'checked_in'])
-                ->orderBy('id')
-                ->first();
+            $baseAppointment = Appointment::factory()->create([
+                'patient_id' => 1,
+                'doctor_id' => 1,
+                'starts_at' => '2026-12-24 10:00:00-04',
+                'ends_at' => '2026-12-24 11:00:00-04',
+                'status' => 'confirmed',
+            ]);
 
-            $this->assertNotNull($baseAppointment);
-
-            $secondId = (int) $connection->table('appointments')->insertGetId([
+            $secondAppointment = Appointment::factory()->create([
                 'patient_id' => 2,
-                'doctor_id' => $baseAppointment->doctor_id,
-                'created_by_user_id' => 1,
-                'starts_at' => '2026-12-01 14:00:00-04',
-                'ends_at' => '2026-12-01 15:00:00-04',
+                'doctor_id' => 1,
+                'starts_at' => '2026-12-24 14:00:00-04',
+                'ends_at' => '2026-12-24 15:00:00-04',
                 'status' => 'confirmed',
                 'reason' => 'Cita sin solapamiento para test',
-                'created_at' => now(),
-                'updated_at' => now(),
             ]);
 
             $caughtMessage = '';
             try {
-                $service->reprogramarCitaSegura(
-                    appointmentId: $secondId,
-                    changedByUserId: 1,
-                    newStart: (string) $baseAppointment->starts_at,
-                    newEnd: (string) $baseAppointment->ends_at,
-                    reason: 'Prueba de solapamiento esperado'
+                app(ReprogramarCita::class)->handle(
+                    appointment: $secondAppointment,
+                    actorUserId: 1,
+                    data: new ReprogramarCitaData(
+                        newStart: '2026-12-24 10:00:00',
+                        newEnd: '2026-12-24 11:00:00',
+                        reason: 'Prueba de solapamiento esperado',
+                    ),
                 );
             } catch (Throwable $exception) {
-                $caughtMessage = $service->formatDatabaseException($exception);
+                $caughtMessage = $exception->getMessage();
             }
 
             // El traductor de errores (#54) devuelve el mensaje de dominio en español.
@@ -442,7 +446,6 @@ class SigcmDatabaseAndFilamentTest extends TestCase
     public function test_sp_sustituir_receta_segura_reemplaza_receta_emitida_y_registra_auditoria(): void
     {
         $connection = DB::connection('pgsql');
-        $service = app(SigcmDatabaseService::class);
         $connection->beginTransaction();
 
         try {
@@ -452,7 +455,7 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
             $this->assertNotNull($issuedPrescription);
 
-            $newPrescriptionId = $service->sustituirRecetaSegura(
+            $newPrescriptionId = app(SustituirReceta::class)->handle(
                 oldPrescriptionId: (int) $issuedPrescription->id,
                 actorUserId: 1,
                 notes: 'Ajuste terapéutico por tolerancia'

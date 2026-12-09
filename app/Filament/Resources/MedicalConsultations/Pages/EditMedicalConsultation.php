@@ -3,7 +3,7 @@
 namespace App\Filament\Resources\MedicalConsultations\Pages;
 
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
-use App\Services\SigcmDatabaseService;
+use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
@@ -46,7 +46,7 @@ class EditMedicalConsultation extends EditRecord
         } catch (QueryException $exception) {
             Notification::make()
                 ->title(__('sigcm.ui.notifications.integrity_error_consultation'))
-                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                ->body(app(PostgresErrorTranslator::class)->message($exception))
                 ->danger()
                 ->persistent()
                 ->send();

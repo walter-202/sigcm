@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Enums\NavigationGroup;
 use App\Models\AuditEvent;
 use App\Services\SigcmDatabaseService;
+use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -81,7 +82,7 @@ class BitacoraAuditoriaPage extends Page
                     } catch (Throwable $exception) {
                         Notification::make()
                             ->title(__('sigcm.audit.immutability_ok_title'))
-                            ->body($service->formatDatabaseException($exception))
+                            ->body(app(PostgresErrorTranslator::class)->message($exception))
                             ->success()
                             ->persistent()
                             ->send();

@@ -9,6 +9,7 @@ use App\Models\Appointment;
 use App\Models\MedicalConsultation;
 use App\Policies\MedicalConsultationPolicy;
 use App\Services\SigcmDatabaseService;
+use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -105,7 +106,7 @@ class CreateMedicalConsultation extends CreateRecord
                     } catch (Throwable $exception) {
                         Notification::make()
                             ->title(__('sigcm.ui.notifications.consultation_sign_failed'))
-                            ->body($service->formatDatabaseException($exception))
+                            ->body(app(PostgresErrorTranslator::class)->message($exception))
                             ->danger()
                             ->persistent()
                             ->send();
@@ -204,7 +205,7 @@ class CreateMedicalConsultation extends CreateRecord
         } catch (QueryException $exception) {
             Notification::make()
                 ->title(__('sigcm.ui.notifications.integrity_error_consultation'))
-                ->body(app(SigcmDatabaseService::class)->formatDatabaseException($exception))
+                ->body(app(PostgresErrorTranslator::class)->message($exception))
                 ->danger()
                 ->persistent()
                 ->send();

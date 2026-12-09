@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\MedicalConsultations\RelationManagers;
 
+use App\Actions\Clinical\EmitirReceta;
+use App\Actions\Clinical\SustituirReceta;
 use App\Models\Prescription;
-use App\Services\SigcmDatabaseService;
+use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
@@ -188,14 +190,14 @@ class PrescriptionsRelationManager extends RelationManager
                     ->color('success')
                     ->requiresConfirmation()
                     ->visible(fn (Prescription $record): bool => $record->status === 'draft')
-                    ->action(function (Prescription $record, SigcmDatabaseService $service): void {
+                    ->action(function (Prescription $record): void {
                         try {
-                            $service->emitirReceta($record, Auth::id());
+                            app(EmitirReceta::class)->handle($record, Auth::id());
                             Notification::make()->title(__('sigcm.ui.notifications.prescription_issued'))->success()->send();
                         } catch (Throwable $exception) {
                             Notification::make()
                                 ->title(__('sigcm.ui.notifications.prescription_issue_failed'))
-                                ->body($service->formatDatabaseException($exception))
+                                ->body(app(PostgresErrorTranslator::class)->message($exception))
                                 ->danger()
                                 ->send();
                         }
@@ -211,9 +213,9 @@ class PrescriptionsRelationManager extends RelationManager
                             ->required()
                             ->rows(2),
                     ])
-                    ->action(function (Prescription $record, array $data, SigcmDatabaseService $service): void {
+                    ->action(function (Prescription $record, array $data): void {
                         try {
-                            $newId = $service->sustituirRecetaSegura(
+                            $newId = app(SustituirReceta::class)->handle(
                                 oldPrescriptionId: (int) $record->id,
                                 actorUserId: Auth::id(),
                                 notes: (string) $data['notes'],
@@ -226,7 +228,7 @@ class PrescriptionsRelationManager extends RelationManager
                         } catch (Throwable $exception) {
                             Notification::make()
                                 ->title(__('sigcm.ui.notifications.prescription_replace_failed'))
-                                ->body($service->formatDatabaseException($exception))
+                                ->body(app(PostgresErrorTranslator::class)->message($exception))
                                 ->danger()
                                 ->send();
                         }

@@ -26,6 +26,12 @@ arch('las actions de aplicación usan strict_types, son final y no dependen de l
     ->toBeFinal()
     ->not->toUse(['App\Filament', 'Filament', 'Livewire']);
 
+arch('las queries de lectura usan strict_types, son final y no dependen de la capa UI')
+    ->expect('App\Queries')
+    ->toUseStrictTypes()
+    ->toBeFinal()
+    ->not->toUse(['App\Filament', 'Filament', 'Livewire']);
+
 arch('los DTOs de aplicación son readonly, final, estrictos y agnósticos de HTTP/UI')
     ->expect('App\Data')
     ->toUseStrictTypes()

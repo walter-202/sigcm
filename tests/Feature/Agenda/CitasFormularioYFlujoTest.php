@@ -3,6 +3,7 @@
 namespace Tests\Feature\Agenda;
 
 use App\Actions\Appointments\CancelarCita;
+use App\Actions\Appointments\ConfirmarCita;
 use App\Actions\Appointments\CorregirEstadoCita;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\Pages\CreateAppointment;
@@ -14,7 +15,6 @@ use App\Models\AuditEvent;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -340,12 +340,10 @@ class CitasFormularioYFlujoTest extends TestCase
     public function test_servicio_rechaza_revivir_una_cita_terminal(): void
     {
         $this->inRollback(function (): void {
-            $service = app(SigcmDatabaseService::class);
-
             $noShow = $this->makeAppointment(['status' => AppointmentStatus::NoShow]);
 
             $this->expectException(InvalidArgumentException::class);
-            $service->confirmarCita($noShow, $this->recepcion->id);
+            app(ConfirmarCita::class)->handle($noShow, $this->recepcion->id);
         });
     }
 

@@ -11,7 +11,7 @@ use App\Models\AuditEvent;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
+use App\Queries\AuditoriaContextualQuery;
 use App\Support\Audit\ClinicalCrossSiteAccess;
 use App\Support\Cobros\ChargeShortcutAction;
 use BackedEnum;
@@ -166,9 +166,15 @@ class ViewPatient extends ViewRecord
                 ->modalHeading(__('sigcm.audit.contextual_heading'))
                 ->modalWidth('5xl')
                 ->modalSubmitAction(false)
-                ->modalContent(fn (): View => view('filament.components.contextual-audit-modal', [
-                    'events' => app(SigcmDatabaseService::class)->getContextualAuditEventsForPatient($this->getRecord()),
-                ])),
+                ->modalContent(function (): View {
+                    $record = $this->getRecord();
+
+                    return view('filament.components.contextual-audit-modal', [
+                        'events' => $record instanceof Patient
+                            ? app(AuditoriaContextualQuery::class)->forPatient($record)
+                            : [],
+                    ]);
+                }),
         ];
     }
 }

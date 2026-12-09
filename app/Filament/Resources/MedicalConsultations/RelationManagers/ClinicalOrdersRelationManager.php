@@ -3,8 +3,9 @@
 namespace App\Filament\Resources\MedicalConsultations\RelationManagers;
 
 use App\Actions\Clinical\RegistrarResultadoOrden;
+use App\Actions\Clinical\RevisarInformeDiagnostico;
 use App\Models\ClinicalOrder;
-use App\Services\SigcmDatabaseService;
+use App\Models\DiagnosticReport;
 use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -245,9 +246,14 @@ class ClinicalOrdersRelationManager extends RelationManager
                             ->label(__('sigcm.fields.interpretation'))
                             ->rows(2),
                     ])
-                    ->action(function (ClinicalOrder $record, array $data, SigcmDatabaseService $service): void {
+                    ->action(function (ClinicalOrder $record, array $data): void {
                         $latest = $record->diagnosticReports->sortByDesc('id')->firstOrFail();
-                        $service->revisarInformeDiagnostico($latest, (int) Auth::id(), $data['interpretation'] ?? null);
+
+                        if (! $latest instanceof DiagnosticReport) {
+                            return;
+                        }
+
+                        app(RevisarInformeDiagnostico::class)->handle($latest, (int) Auth::id(), $data['interpretation'] ?? null);
                         Notification::make()->title(__('sigcm.ui.notifications.report_reviewed'))->success()->send();
                     }),
             ]);

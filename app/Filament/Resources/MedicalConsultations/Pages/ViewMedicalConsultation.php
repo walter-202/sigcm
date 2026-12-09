@@ -7,7 +7,7 @@ use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\AuditEvent;
 use App\Models\MedicalConsultation;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
+use App\Queries\AuditoriaContextualQuery;
 use App\Support\Audit\ClinicalCrossSiteAccess;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -69,7 +69,7 @@ class ViewMedicalConsultation extends ViewRecord
                 ->modalWidth('5xl')
                 ->modalSubmitAction(false)
                 ->modalContent(fn (MedicalConsultation $record): View => view('filament.components.contextual-audit-modal', [
-                    'events' => app(SigcmDatabaseService::class)->getContextualAuditEventsForConsultation($record),
+                    'events' => app(AuditoriaContextualQuery::class)->forConsultation($record),
                 ])),
             EditAction::make(),
         ];

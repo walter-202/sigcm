@@ -2,6 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Appointments\CancelarCita;
+use App\Actions\Appointments\ConfirmarCita;
+use App\Actions\Appointments\MarcarNoAsistio;
+use App\Actions\Appointments\RegistrarLlegada;
+use App\Actions\Clinical\EmitirReceta;
+use App\Actions\Clinical\RevisarInformeDiagnostico;
 use App\Enums\AppointmentStatus;
 use App\Enums\ConsultationStatus;
 use App\Enums\EpisodeStatus;
@@ -16,7 +22,6 @@ use App\Models\Patient;
 use App\Models\PatientCondition;
 use App\Models\Prescription;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Tests\TestCase;
@@ -100,7 +105,6 @@ class SigcmP0IntegrityAndAuditTest extends TestCase
     public function test_transiciones_de_cita_emision_de_receta_y_revision_de_informe(): void
     {
         $admin = User::query()->where('email', 'admin@sigcm.local')->firstOrFail();
-        $service = app(SigcmDatabaseService::class);
         $connection = DB::connection('pgsql');
         $connection->beginTransaction();
 
@@ -111,13 +115,13 @@ class SigcmP0IntegrityAndAuditTest extends TestCase
                 'ends_at' => '2026-12-20 08:30:00-04',
             ]);
 
-            $confirmed = $service->confirmarCita($pendingAppointment, $admin->id);
+            $confirmed = app(ConfirmarCita::class)->handle($pendingAppointment, $admin->id);
             $this->assertSame(AppointmentStatus::Confirmed, $confirmed->status);
 
-            $checkedIn = $service->registrarLlegadaCita($confirmed, $admin->id);
+            $checkedIn = app(RegistrarLlegada::class)->handle($confirmed, $admin->id);
             $this->assertSame(AppointmentStatus::CheckedIn, $checkedIn->status);
 
-            $cancelled = $service->cancelarCita($checkedIn, $admin->id);
+            $cancelled = app(CancelarCita::class)->handle($checkedIn, $admin->id, 'Prueba de cancelación');
             $this->assertSame(AppointmentStatus::Cancelled, $cancelled->status);
 
             $noShowBase = Appointment::factory()->create([
@@ -125,7 +129,7 @@ class SigcmP0IntegrityAndAuditTest extends TestCase
                 'starts_at' => '2026-12-20 09:00:00-04',
                 'ends_at' => '2026-12-20 09:30:00-04',
             ]);
-            $noShow = $service->marcarNoAsistioCita($noShowBase, $admin->id);
+            $noShow = app(MarcarNoAsistio::class)->handle($noShowBase, $admin->id);
             $this->assertSame(AppointmentStatus::NoShow, $noShow->status);
 
             $completed = Appointment::factory()->create([
@@ -137,7 +141,7 @@ class SigcmP0IntegrityAndAuditTest extends TestCase
             $rejectedCompletedCancel = false;
 
             try {
-                $service->cancelarCita($completed, $admin->id);
+                app(CancelarCita::class)->handle($completed, $admin->id, 'Intento sobre cerrada');
             } catch (InvalidArgumentException) {
                 $rejectedCompletedCancel = true;
             }
@@ -145,12 +149,12 @@ class SigcmP0IntegrityAndAuditTest extends TestCase
             $this->assertTrue($rejectedCompletedCancel);
 
             $draftPrescription = Prescription::factory()->create(['status' => 'draft']);
-            $issued = $service->emitirReceta($draftPrescription, $admin->id);
+            $issued = app(EmitirReceta::class)->handle($draftPrescription, $admin->id);
             $this->assertSame('issued', $issued->status);
             $this->assertNotNull($issued->issued_at);
 
             $receivedReport = DiagnosticReport::factory()->create(['status' => 'received']);
-            $reviewed = $service->revisarInformeDiagnostico($receivedReport, $admin->id, 'Resultados dentro de rango esperado.');
+            $reviewed = app(RevisarInformeDiagnostico::class)->handle($receivedReport, $admin->id, 'Resultados dentro de rango esperado.');
             $this->assertSame('reviewed', $reviewed->status);
             $this->assertSame($admin->id, $reviewed->reviewed_by_user_id);
             $this->assertNotNull($reviewed->reviewed_at);

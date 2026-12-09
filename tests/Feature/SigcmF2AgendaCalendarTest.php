@@ -2,13 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Appointments\ReprogramarCita;
+use App\Data\Appointments\ReprogramarCitaData;
 use App\Enums\AppointmentStatus;
 use App\Filament\Pages\AgendaMedicaPage;
 use App\Filament\Widgets\AgendaCalendarWidget;
 use App\Models\Appointment;
 use App\Models\AppointmentReschedule;
 use App\Models\User;
-use App\Services\SigcmDatabaseService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -103,12 +104,14 @@ class SigcmF2AgendaCalendarTest extends TestCase
             ]);
 
             $reprogrammed = Appointment::query()->where('reason', 'Cita creada desde calendario')->firstOrFail();
-            app(SigcmDatabaseService::class)->reprogramarCitaSegura(
-                appointmentId: (int) $reprogrammed->id,
-                changedByUserId: $recepcion->id,
-                newStart: '2026-12-22 12:00:00-04',
-                newEnd: '2026-12-22 12:30:00-04',
-                reason: 'Cambio de horario en calendario',
+            app(ReprogramarCita::class)->handle(
+                appointment: $reprogrammed,
+                actorUserId: $recepcion->id,
+                data: new ReprogramarCitaData(
+                    newStart: '2026-12-22 14:00:00',
+                    newEnd: '2026-12-22 14:30:00',
+                    reason: 'Cambio de horario en calendario',
+                ),
             );
 
             $this->assertSame(

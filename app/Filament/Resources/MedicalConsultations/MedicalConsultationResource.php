@@ -24,6 +24,7 @@ use App\Models\MedicalConsultation;
 use App\Models\Service;
 use App\Policies\MedicalConsultationPolicy;
 use App\Services\SigcmDatabaseService;
+use App\Support\Database\PostgresErrorTranslator;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -284,7 +285,7 @@ class MedicalConsultationResource extends Resource
                 } catch (Throwable $exception) {
                     Notification::make()
                         ->title('No se pudo firmar la consulta')
-                        ->body($service->formatDatabaseException($exception))
+                        ->body(app(PostgresErrorTranslator::class)->message($exception))
                         ->danger()
                         ->persistent()
                         ->send();

@@ -6,7 +6,6 @@ use App\Exceptions\Domain\CitaSolapada;
 use App\Exceptions\Domain\CitaSolapadaPaciente;
 use App\Exceptions\Domain\IntegridadDeDatos;
 use App\Exceptions\Domain\TransicionNoPermitida;
-use App\Services\SigcmDatabaseService;
 use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -142,16 +141,6 @@ it('extrae el detalle sin el prefijo de los procedimientos', function (): void {
     ));
 
     expect($message)->toBe('El nuevo horario debe ser distinto al horario anterior.');
-});
-
-it('el envoltorio @deprecated del servicio delega en el traductor', function (): void {
-    $service = app(SigcmDatabaseService::class);
-
-    $message = $service->formatDatabaseException(new RuntimeException(
-        'SQLSTATE[23P01]: Exclusion violation: 7 ERROR: conflicting key value violates exclusion constraint "ex_doctor_active_appointment_overlap"'
-    ));
-
-    expect($message)->toContain('cita activa en ese horario');
 });
 
 it('traduce un solape real de PostgreSQL de extremo a extremo', function (): void {
