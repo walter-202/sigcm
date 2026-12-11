@@ -2,7 +2,6 @@
 # con level: max sobre esos dos paths (sin baseline).
 includes:
     - vendor/larastan/larastan/extension.neon
-    - phpstan-baseline.neon
 
 parameters:
     level: 5

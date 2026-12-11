@@ -79,7 +79,7 @@ class DocumentsRelationManager extends RelationManager
                         ->orderByDesc('occurred_at')
                         ->get(['id', 'chief_complaint', 'occurred_at'])
                         ->mapWithKeys(fn (MedicalConsultation $consultation): array => [
-                            $consultation->id => "#{$consultation->id} · {$consultation->occurred_at?->format('d/m/Y')} — {$consultation->chief_complaint}",
+                            $consultation->id => "#{$consultation->id} · {$consultation->occurred_at->format('d/m/Y')} — {$consultation->chief_complaint}",
                         ])
                         ->all())
                     ->searchable()

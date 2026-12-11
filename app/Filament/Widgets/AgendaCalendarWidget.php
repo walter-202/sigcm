@@ -198,8 +198,8 @@ class AgendaCalendarWidget extends CalendarWidget
             ->forRange($info->start, $info->end, $this->doctorId, $this->statusFilter)
             ->map(function (Appointment $appointment): CalendarEvent {
                 [$bgColor, $textColor] = $appointment->status->calendarColors();
-                $patientName = $appointment->patient?->full_name ?? "Paciente #{$appointment->patient_id}";
-                $doctorLast = $appointment->doctor?->last_names ?? 'Médico';
+                $patientName = $appointment->patient->full_name ?? "Paciente #{$appointment->patient_id}";
+                $doctorLast = $appointment->doctor->last_names ?? 'Médico';
 
                 return CalendarEvent::make($appointment)
                     ->title("{$patientName} · {$doctorLast} · {$appointment->status->getLabel()}")

@@ -73,11 +73,7 @@ class AppointmentInfolist
                                     return 'Sin consulta';
                                 }
 
-                                $statusLabel = $record->medicalConsultation->status instanceof ConsultationStatus
-                                    ? $record->medicalConsultation->status->getLabel()
-                                    : (string) $record->medicalConsultation->status;
-
-                                return "Consulta #{$state} · {$statusLabel}";
+                                return "Consulta #{$state} · {$record->medicalConsultation->status->getLabel()}";
                             })
                             ->color(function ($state, Appointment $record): string {
                                 if (! $state || $record->medicalConsultation === null) {

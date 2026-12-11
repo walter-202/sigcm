@@ -67,7 +67,7 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                         ->orderByDesc('occurred_at')
                         ->get()
                         ->mapWithKeys(fn (MedicalConsultation $consultation): array => [
-                            $consultation->id => "CON-#{$consultation->id} · {$consultation->occurred_at?->format('d/m/Y')} · {$consultation->doctor?->full_name}",
+                            $consultation->id => "CON-#{$consultation->id} · {$consultation->occurred_at->format('d/m/Y')} · {$consultation->doctor?->full_name}",
                         ])
                         ->all())
                     ->searchable()
@@ -186,7 +186,7 @@ class ClinicalFollowUpPlansRelationManager extends RelationManager
                         DateTimePicker::make('ends_at')
                             ->label(__('sigcm.fields.ends_at'))
                             ->seconds(false)
-                            ->default(fn (FollowUpPlan $record) => $record->due_at?->copy()->addMinutes(30))
+                            ->default(fn (FollowUpPlan $record) => $record->due_at->copy()->addMinutes(30))
                             ->after('starts_at')
                             ->required(),
                     ])

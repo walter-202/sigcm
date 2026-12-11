@@ -7,7 +7,19 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $patient_id
+ * @property int|null $consultation_id
+ * @property int|null $uploaded_by_user_id
+ * @property string $document_type
+ * @property string $storage_path
+ * @property string|null $mime_type
+ * @property Carbon|null $uploaded_at
+ * @property Carbon|null $created_at
+ */
 #[Fillable([
     'patient_id',
     'consultation_id',
@@ -36,16 +48,25 @@ class ClinicalDocument extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Patient, $this>
+     */
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class, 'patient_id');
     }
 
+    /**
+     * @return BelongsTo<MedicalConsultation, $this>
+     */
     public function consultation(): BelongsTo
     {
         return $this->belongsTo(MedicalConsultation::class, 'consultation_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function uploadedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by_user_id');

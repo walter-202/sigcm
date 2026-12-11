@@ -10,7 +10,17 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $clinical_record_id
+ * @property int $opening_consultation_id
+ * @property string $title
+ * @property EpisodeStatus $status
+ * @property Carbon $opened_at
+ * @property Carbon|null $closed_at
+ */
 #[Fillable([
     'clinical_record_id',
     'opening_consultation_id',
@@ -36,16 +46,25 @@ class CareEpisode extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<ClinicalRecord, $this>
+     */
     public function clinicalRecord(): BelongsTo
     {
         return $this->belongsTo(ClinicalRecord::class, 'clinical_record_id');
     }
 
+    /**
+     * @return BelongsTo<MedicalConsultation, $this>
+     */
     public function openingConsultation(): BelongsTo
     {
         return $this->belongsTo(MedicalConsultation::class, 'opening_consultation_id');
     }
 
+    /**
+     * @return BelongsToMany<MedicalConsultation, $this>
+     */
     public function consultations(): BelongsToMany
     {
         return $this->belongsToMany(
@@ -56,11 +75,17 @@ class CareEpisode extends Model
         )->withPivot(['relation_type', 'created_at']);
     }
 
+    /**
+     * @return HasMany<FollowUpPlan, $this>
+     */
     public function followUpPlans(): HasMany
     {
         return $this->hasMany(FollowUpPlan::class, 'episode_id');
     }
 
+    /**
+     * @return BelongsToMany<PatientCondition, $this>
+     */
     public function conditions(): BelongsToMany
     {
         return $this->belongsToMany(
@@ -71,6 +96,9 @@ class CareEpisode extends Model
         )->withPivot(['created_at']);
     }
 
+    /**
+     * @return HasMany<CarePlan, $this>
+     */
     public function carePlans(): HasMany
     {
         return $this->hasMany(CarePlan::class, 'episode_id');

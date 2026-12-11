@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ClinicalRecords\RelationManagers;
 use App\Actions\Clinical\CrearPlanDeCuidado;
 use App\Enums\EpisodeStatus;
 use App\Models\CareEpisode;
+use App\Models\ClinicalRecord;
 use App\Models\MedicalConsultation;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -172,14 +173,22 @@ class CareEpisodesRelationManager extends RelationManager
                     ->schema([
                         Select::make('created_from_consultation_id')
                             ->label(__('sigcm.fields.opened_from_consultation'))
-                            ->options(fn (CareEpisode $record): array => MedicalConsultation::query()
-                                ->where('patient_id', $this->getOwnerRecord()->patient_id)
-                                ->orderByDesc('occurred_at')
-                                ->get(['id', 'chief_complaint'])
-                                ->mapWithKeys(fn (MedicalConsultation $consultation): array => [
-                                    $consultation->id => "#{$consultation->id} · {$consultation->chief_complaint}",
-                                ])
-                                ->all())
+                            ->options(function (): array {
+                                $owner = $this->getOwnerRecord();
+
+                                if (! $owner instanceof ClinicalRecord) {
+                                    return [];
+                                }
+
+                                return MedicalConsultation::query()
+                                    ->where('patient_id', $owner->patient_id)
+                                    ->orderByDesc('occurred_at')
+                                    ->get(['id', 'chief_complaint'])
+                                    ->mapWithKeys(fn (MedicalConsultation $consultation): array => [
+                                        $consultation->id => "#{$consultation->id} · {$consultation->chief_complaint}",
+                                    ])
+                                    ->all();
+                            })
                             ->default(fn (CareEpisode $record): int => (int) $record->opening_consultation_id)
                             ->required(),
                         Textarea::make('objective')

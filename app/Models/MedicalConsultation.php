@@ -11,7 +11,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $patient_id
+ * @property int $doctor_id
+ * @property int|null $appointment_id
+ * @property Carbon $occurred_at
+ * @property ConsultationStatus $status
+ * @property string $chief_complaint
+ * @property string|null $subjective
+ * @property string|null $objective
+ * @property string|null $assessment
+ * @property string|null $plan
+ * @property Carbon|null $signed_at
+ * @property-read ?object $pivot
+ */
 #[Fillable([
     'patient_id',
     'doctor_id',
@@ -42,26 +58,41 @@ class MedicalConsultation extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Patient, $this>
+     */
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class, 'patient_id');
     }
 
+    /**
+     * @return BelongsTo<Doctor, $this>
+     */
     public function doctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class, 'doctor_id');
     }
 
+    /**
+     * @return BelongsTo<Appointment, $this>
+     */
     public function appointment(): BelongsTo
     {
         return $this->belongsTo(Appointment::class, 'appointment_id');
     }
 
+    /**
+     * @return HasOne<ClinicalRecord, $this>
+     */
     public function openedClinicalRecord(): HasOne
     {
         return $this->hasOne(ClinicalRecord::class, 'opened_from_consultation_id');
     }
 
+    /**
+     * @return BelongsToMany<CareEpisode, $this>
+     */
     public function careEpisodes(): BelongsToMany
     {
         return $this->belongsToMany(
@@ -72,51 +103,81 @@ class MedicalConsultation extends Model
         )->withPivot(['relation_type', 'created_at']);
     }
 
+    /**
+     * @return HasMany<CareEpisode, $this>
+     */
     public function openedEpisodes(): HasMany
     {
         return $this->hasMany(CareEpisode::class, 'opening_consultation_id');
     }
 
+    /**
+     * @return HasMany<FollowUpPlan, $this>
+     */
     public function originatedFollowUpPlans(): HasMany
     {
         return $this->hasMany(FollowUpPlan::class, 'originating_consultation_id');
     }
 
+    /**
+     * @return HasMany<ConsultationAmendment, $this>
+     */
     public function amendments(): HasMany
     {
         return $this->hasMany(ConsultationAmendment::class, 'consultation_id');
     }
 
+    /**
+     * @return HasMany<ConsultationDiagnosis, $this>
+     */
     public function diagnoses(): HasMany
     {
         return $this->hasMany(ConsultationDiagnosis::class, 'consultation_id');
     }
 
+    /**
+     * @return HasMany<ClinicalObservation, $this>
+     */
     public function observations(): HasMany
     {
         return $this->hasMany(ClinicalObservation::class, 'consultation_id');
     }
 
+    /**
+     * @return HasMany<Prescription, $this>
+     */
     public function prescriptions(): HasMany
     {
         return $this->hasMany(Prescription::class, 'consultation_id');
     }
 
+    /**
+     * @return HasMany<ClinicalOrder, $this>
+     */
     public function clinicalOrders(): HasMany
     {
         return $this->hasMany(ClinicalOrder::class, 'consultation_id');
     }
 
+    /**
+     * @return HasMany<Referral, $this>
+     */
     public function referrals(): HasMany
     {
         return $this->hasMany(Referral::class, 'consultation_id');
     }
 
+    /**
+     * @return HasMany<ClinicalDocument, $this>
+     */
     public function documents(): HasMany
     {
         return $this->hasMany(ClinicalDocument::class, 'consultation_id');
     }
 
+    /**
+     * @return HasMany<CarePlan, $this>
+     */
     public function carePlans(): HasMany
     {
         return $this->hasMany(CarePlan::class, 'created_from_consultation_id');

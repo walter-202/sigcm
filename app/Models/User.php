@@ -14,8 +14,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Spatie\Permission\Traits\HasRoles;
 
+/**
+ * @property int $id
+ * @property string $name
+ * @property string $email
+ * @property bool $is_active
+ * @property Carbon|null $email_verified_at
+ */
 #[Fillable(['name', 'email', 'password', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser
@@ -33,27 +41,41 @@ class User extends Authenticatable implements FilamentUser
 
     /**
      * Sedes en las que opera este usuario (#36).
+     *
+     * @return BelongsToMany<Site, $this>
      */
     public function sites(): BelongsToMany
     {
         return $this->belongsToMany(Site::class, 'site_user')->withTimestamps();
     }
 
+    /**
+     * @return HasOne<Doctor, $this>
+     */
     public function doctor(): HasOne
     {
         return $this->hasOne(Doctor::class, 'user_id');
     }
 
+    /**
+     * @return HasMany<Appointment, $this>
+     */
     public function createdAppointments(): HasMany
     {
         return $this->hasMany(Appointment::class, 'created_by_user_id');
     }
 
+    /**
+     * @return HasMany<ConsultationAmendment, $this>
+     */
     public function consultationAmendments(): HasMany
     {
         return $this->hasMany(ConsultationAmendment::class, 'author_user_id');
     }
 
+    /**
+     * @return HasMany<AuditEvent, $this>
+     */
     public function auditEvents(): HasMany
     {
         return $this->hasMany(AuditEvent::class, 'actor_user_id');

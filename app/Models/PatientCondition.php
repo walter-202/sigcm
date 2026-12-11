@@ -9,7 +9,20 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $patient_id
+ * @property string $code_system
+ * @property string|null $code
+ * @property string $display
+ * @property string $clinical_status
+ * @property string|null $verification_status
+ * @property Carbon|null $onset_date
+ * @property Carbon|null $resolved_date
+ * @property Carbon|null $created_at
+ */
 #[Fillable([
     'patient_id',
     'code_system',
@@ -40,16 +53,25 @@ class PatientCondition extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Patient, $this>
+     */
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class, 'patient_id');
     }
 
+    /**
+     * @return HasMany<ConsultationDiagnosis, $this>
+     */
     public function consultationDiagnoses(): HasMany
     {
         return $this->hasMany(ConsultationDiagnosis::class, 'patient_condition_id');
     }
 
+    /**
+     * @return BelongsToMany<CareEpisode, $this>
+     */
     public function careEpisodes(): BelongsToMany
     {
         return $this->belongsToMany(

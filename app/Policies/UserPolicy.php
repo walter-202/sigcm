@@ -23,18 +23,18 @@ class UserPolicy
 
     public function viewAny(AuthUser $authUser): bool
     {
-        return $authUser->can('ViewAny:User') || $authUser->hasRole('super_admin');
+        return $authUser->can('ViewAny:User') || $this->isSuperAdmin($authUser);
     }
 
     public function view(AuthUser $authUser, User $user): bool
     {
-        return ($authUser->can('ViewAny:User') || $authUser->hasRole('super_admin'))
+        return ($authUser->can('ViewAny:User') || $this->isSuperAdmin($authUser))
             && $this->canReachAccount($authUser, $user);
     }
 
     public function create(AuthUser $authUser): bool
     {
-        return $authUser->can('Create:User') || $authUser->hasRole('super_admin');
+        return $authUser->can('Create:User') || $this->isSuperAdmin($authUser);
     }
 
     /**
@@ -43,7 +43,7 @@ class UserPolicy
      */
     public function update(AuthUser $authUser, User $user): bool
     {
-        if (! ($authUser->can('Update:User') || $authUser->hasRole('super_admin'))) {
+        if (! ($authUser->can('Update:User') || $this->isSuperAdmin($authUser))) {
             return false;
         }
 
@@ -70,10 +70,15 @@ class UserPolicy
             return false;
         }
 
-        if ($authUser->hasRole('super_admin')) {
+        if ($this->isSuperAdmin($authUser)) {
             return true;
         }
 
         return UserAssignmentGuard::canManageAccount($authUser, $user);
+    }
+
+    private function isSuperAdmin(AuthUser $authUser): bool
+    {
+        return $authUser instanceof User && $authUser->hasRole('super_admin');
     }
 }

@@ -51,11 +51,11 @@ class PatientInfolist
                                     ->color(fn (Patient $record): string => $resumen->latestConsultation($record)?->status === ConsultationStatus::Signed ? 'success' : 'gray'),
                                 TextEntry::make('last_consultation_reason')
                                     ->label(__('sigcm.fields.reason'))
-                                    ->state(fn (Patient $record): string => $resumen->latestConsultation($record)?->chief_complaint ?? '-')
+                                    ->state(fn (Patient $record): string => $resumen->latestConsultation($record)->chief_complaint ?? '-')
                                     ->columnSpanFull(),
                                 TextEntry::make('last_consultation_doctor')
                                     ->label(__('sigcm.fields.doctor'))
-                                    ->state(fn (Patient $record): string => $resumen->latestConsultation($record)?->doctor?->full_name ?? '-'),
+                                    ->state(fn (Patient $record): string => $resumen->latestConsultation($record)?->doctor->full_name ?? '-'),
                                 TextEntry::make('last_consultation_link')
                                     ->label(__('sigcm.fields.consultation'))
                                     ->state(fn (Patient $record): string => ($consultation = $resumen->latestConsultation($record)) ? "Ver consulta #{$consultation->id}" : '-')
@@ -84,11 +84,11 @@ class PatientInfolist
                                     ->color(fn (Patient $record): string => $resumen->nextAppointment($record)?->status?->getColor() ?? 'gray'),
                                 TextEntry::make('next_appointment_reason')
                                     ->label(__('sigcm.fields.reason'))
-                                    ->state(fn (Patient $record): string => $resumen->nextAppointment($record)?->reason ?? '-')
+                                    ->state(fn (Patient $record): string => $resumen->nextAppointment($record)->reason ?? '-')
                                     ->columnSpanFull(),
                                 TextEntry::make('next_appointment_doctor')
                                     ->label(__('sigcm.fields.doctor'))
-                                    ->state(fn (Patient $record): string => $resumen->nextAppointment($record)?->doctor?->full_name ?? '-'),
+                                    ->state(fn (Patient $record): string => $resumen->nextAppointment($record)?->doctor->full_name ?? '-'),
                                 TextEntry::make('next_appointment_link')
                                     ->label(__('sigcm.fields.detail'))
                                     ->state(fn (Patient $record): string => ($appointment = $resumen->nextAppointment($record)) ? "Ver CITA-#{$appointment->id}" : '-')

@@ -7,6 +7,7 @@ use App\Enums\FollowUpStatus;
 use App\Models\CareEpisode;
 use App\Models\Doctor;
 use App\Models\FollowUpPlan;
+use App\Models\MedicalConsultation;
 use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -52,6 +53,10 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
                     ->label(__('sigcm.fields.care_episode'))
                     ->options(function (): array {
                         $consultation = $this->getOwnerRecord();
+
+                        if (! $consultation instanceof MedicalConsultation) {
+                            return [];
+                        }
 
                         return CareEpisode::query()
                             ->whereHas('clinicalRecord', fn (Builder $query): Builder => $query->where('patient_id', $consultation->patient_id))
@@ -123,7 +128,11 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
                                 ->get()
                                 ->mapWithKeys(fn (Doctor $doctor): array => [$doctor->id => $doctor->full_name])
                                 ->all())
-                            ->default(fn (): int => (int) $this->getOwnerRecord()->doctor_id)
+                            ->default(function (): ?int {
+                                $consultation = $this->getOwnerRecord();
+
+                                return $consultation instanceof MedicalConsultation ? $consultation->doctor_id : null;
+                            })
                             ->required(),
                         DateTimePicker::make('starts_at')
                             ->label(__('sigcm.fields.starts_at'))
@@ -140,10 +149,14 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
                     ->action(function (FollowUpPlan $record, array $data): void {
                         $consultation = $this->getOwnerRecord();
 
+                        if (! $consultation instanceof MedicalConsultation) {
+                            return;
+                        }
+
                         try {
                             app(ProgramarCitaDeControl::class)->handle(
                                 $record,
-                                patientId: (int) $consultation->patient_id,
+                                patientId: $consultation->patient_id,
                                 doctorId: (int) $data['doctor_id'],
                                 actorUserId: Auth::id(),
                                 startsAt: (string) $data['starts_at'],

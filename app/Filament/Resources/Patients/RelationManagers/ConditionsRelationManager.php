@@ -102,7 +102,7 @@ class ConditionsRelationManager extends RelationManager
                 TextColumn::make('code')
                     ->label(__('sigcm.fields.code'))
                     ->badge()
-                    ->formatStateUsing(fn (?string $state, Model $record): string => $state ? "{$record->code_system}: {$state}" : 'Sin código'),
+                    ->formatStateUsing(fn (?string $state, PatientCondition $record): string => $state ? "{$record->code_system}: {$state}" : 'Sin código'),
                 TextColumn::make('display')
                     ->label(__('sigcm.fields.display'))
                     ->searchable(),

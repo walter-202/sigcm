@@ -142,47 +142,73 @@ class Patient extends Model
 
     /**
      * Usuario que registró el consentimiento.
+     *
+     * @return BelongsTo<User, $this>
      */
     public function privacyConsentBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'privacy_consent_by_user_id');
     }
 
+    /**
+     * @return HasMany<Appointment, $this>
+     */
     public function appointments(): HasMany
     {
         return $this->hasMany(Appointment::class, 'patient_id');
     }
 
+    /**
+     * @return HasMany<MedicalConsultation, $this>
+     */
     public function medicalConsultations(): HasMany
     {
         return $this->hasMany(MedicalConsultation::class, 'patient_id');
     }
 
+    /**
+     * @return HasOne<ClinicalRecord, $this>
+     */
     public function clinicalRecord(): HasOne
     {
         return $this->hasOne(ClinicalRecord::class, 'patient_id');
     }
 
+    /**
+     * @return HasMany<PatientCondition, $this>
+     */
     public function conditions(): HasMany
     {
         return $this->hasMany(PatientCondition::class, 'patient_id');
     }
 
+    /**
+     * @return HasMany<PatientAllergy, $this>
+     */
     public function allergies(): HasMany
     {
         return $this->hasMany(PatientAllergy::class, 'patient_id');
     }
 
+    /**
+     * @return HasMany<PatientMedication, $this>
+     */
     public function medications(): HasMany
     {
         return $this->hasMany(PatientMedication::class, 'patient_id');
     }
 
+    /**
+     * @return HasMany<ClinicalDocument, $this>
+     */
     public function documents(): HasMany
     {
         return $this->hasMany(ClinicalDocument::class, 'patient_id');
     }
 
+    /**
+     * @return HasManyThrough<FollowUpPlan, MedicalConsultation, $this>
+     */
     public function followUpPlans(): HasManyThrough
     {
         return $this->hasManyThrough(
@@ -193,6 +219,9 @@ class Patient extends Model
         );
     }
 
+    /**
+     * @return HasManyThrough<Prescription, MedicalConsultation, $this>
+     */
     public function prescriptions(): HasManyThrough
     {
         return $this->hasManyThrough(
@@ -203,6 +232,9 @@ class Patient extends Model
         );
     }
 
+    /**
+     * @return HasManyThrough<ClinicalOrder, MedicalConsultation, $this>
+     */
     public function clinicalOrders(): HasManyThrough
     {
         return $this->hasManyThrough(
@@ -213,6 +245,9 @@ class Patient extends Model
         );
     }
 
+    /**
+     * @return HasManyThrough<Referral, MedicalConsultation, $this>
+     */
     public function referrals(): HasManyThrough
     {
         return $this->hasManyThrough(

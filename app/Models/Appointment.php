@@ -16,10 +16,24 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use InvalidArgumentException;
 use Walter\Cobros\CobrosServiceProvider;
 
+/**
+ * @property int $id
+ * @property int $patient_id
+ * @property int $doctor_id
+ * @property int|null $service_id
+ * @property int $site_id
+ * @property int|null $created_by_user_id
+ * @property Carbon $starts_at
+ * @property Carbon $ends_at
+ * @property AppointmentStatus $status
+ * @property string|null $reason
+ * @property string|null $cancellation_reason
+ */
 #[Fillable([
     'patient_id',
     'doctor_id',
@@ -169,36 +183,57 @@ class Appointment extends Model
         return $reason === null ? null : (string) $reason;
     }
 
+    /**
+     * @return BelongsTo<Patient, $this>
+     */
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class, 'patient_id');
     }
 
+    /**
+     * @return BelongsTo<Doctor, $this>
+     */
     public function doctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class, 'doctor_id');
     }
 
+    /**
+     * @return BelongsTo<Site, $this>
+     */
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class, 'site_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function createdByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
     }
 
+    /**
+     * @return HasMany<AppointmentReschedule, $this>
+     */
     public function reschedules(): HasMany
     {
         return $this->hasMany(AppointmentReschedule::class, 'appointment_id');
     }
 
+    /**
+     * @return HasOne<MedicalConsultation, $this>
+     */
     public function medicalConsultation(): HasOne
     {
         return $this->hasOne(MedicalConsultation::class, 'appointment_id');
     }
 
+    /**
+     * @return HasMany<FollowUpPlan, $this>
+     */
     public function followUpPlans(): HasMany
     {
         return $this->hasMany(FollowUpPlan::class, 'appointment_id');

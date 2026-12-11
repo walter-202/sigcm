@@ -8,8 +8,16 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
+ * @property int $id
+ * @property int $originating_consultation_id
+ * @property int|null $episode_id
+ * @property int|null $appointment_id
+ * @property int|null $resulting_consultation_id
+ * @property Carbon $due_at
+ * @property string|null $goal
  * @property FollowUpStatus $status
  */
 #[Fillable([
@@ -37,21 +45,33 @@ class FollowUpPlan extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<MedicalConsultation, $this>
+     */
     public function originatingConsultation(): BelongsTo
     {
         return $this->belongsTo(MedicalConsultation::class, 'originating_consultation_id');
     }
 
+    /**
+     * @return BelongsTo<CareEpisode, $this>
+     */
     public function episode(): BelongsTo
     {
         return $this->belongsTo(CareEpisode::class, 'episode_id');
     }
 
+    /**
+     * @return BelongsTo<Appointment, $this>
+     */
     public function appointment(): BelongsTo
     {
         return $this->belongsTo(Appointment::class, 'appointment_id');
     }
 
+    /**
+     * @return BelongsTo<MedicalConsultation, $this>
+     */
     public function resultingConsultation(): BelongsTo
     {
         return $this->belongsTo(MedicalConsultation::class, 'resulting_consultation_id');

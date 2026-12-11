@@ -71,7 +71,7 @@ class MedicalConsultationForm
                                         AppointmentStatus::NoShow->value,
                                     ])
                             )
-                            ->getOptionLabelFromRecordUsing(fn (Appointment $record): string => "CITA-#{$record->id} · {$record->patient?->full_name} ({$record->starts_at?->format('d/m/Y H:i')})")
+                            ->getOptionLabelFromRecordUsing(fn (Appointment $record): string => "CITA-#{$record->id} · {$record->patient?->full_name} ({$record->starts_at->format('d/m/Y H:i')})")
                             ->searchable()
                             ->preload()
                             ->default($prefillAppointmentId)
