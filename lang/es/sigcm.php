@@ -115,6 +115,7 @@ return [
     ],
 
     'consultation' => [
+        'registered_on_behalf' => 'Registrado por :actor a nombre de :doctor',
         'sections' => [
             'context' => 'Contexto de la atención',
             'header' => 'Encabezado de la atención',
@@ -131,6 +132,18 @@ return [
             'save_draft' => 'Guardar borrador',
             'draft_saved_ok' => 'Borrador clínico guardado correctamente.',
             'sign' => 'Firmar consulta',
+            'sign_heading' => 'Confirmar firma definitiva de la consulta',
+            'sign_immutability_notice' => 'Una vez firmada no se puede modificar; solo se puede enmendar.',
+            'sign_password_label' => 'Contraseña actual para confirmar firma',
+            'sign_password_helper' => 'Confirma tu identidad con tu contraseña. Dentro de la ventana de gracia configurada no se volverá a solicitar.',
+            'sign_summary' => [
+                'primary_diagnosis' => 'Diagnóstico principal',
+                'prescriptions' => 'Recetas',
+                'orders' => 'Órdenes clínicas',
+                'missing_chief_complaint' => 'Sin motivo de consulta registrado.',
+                'missing_primary_diagnosis' => 'Falta registrar al menos un diagnóstico principal.',
+                'none_registered' => 'Ninguna registrada',
+            ],
             'sign_now' => 'Registrar y firmar ahora',
             'sign_now_confirm' => 'Confirmar registro y firma',
             'sign_now_warning' => 'La firma es irreversible. Una vez firmada, la consulta no podrá editarse; cualquier corrección deberá registrarse mediante una enmienda.',
@@ -139,6 +152,8 @@ return [
         'errors' => [
             'doctor_required' => 'Debe indicar el médico tratante de la consulta.',
             'appointment_not_own' => 'Solo puedes atender las citas de tu propia agenda.',
+            'primary_diagnosis_required' => 'Debe registrar al menos un diagnóstico principal antes de firmar la consulta.',
+            'invalid_sign_password' => 'La contraseña ingresada no es válida para autorizar la firma clínica.',
         ],
     ],
 
@@ -538,6 +553,7 @@ return [
         'account_active' => 'Acceso habilitado',
         'mfa_enabled' => 'Doble factor (MFA)',
         'mfa_reset_reason' => 'Motivo del reinicio de MFA',
+        'registered_on_behalf' => 'Autoría y firma delegada',
     ],
 
     /*

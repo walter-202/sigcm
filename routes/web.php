@@ -26,7 +26,8 @@ Route::middleware('auth')->group(function (): void {
 
         $consultation->loadMissing([
             'patient.clinicalRecord',
-            'doctor',
+            'doctor.user',
+            'registeredBy',
             'observations',
             'diagnoses',
             'prescriptions.items',

@@ -7,7 +7,19 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $consultation_id
+ * @property int|null $patient_condition_id
+ * @property string|null $code_system
+ * @property string|null $code
+ * @property string $diagnosis_text
+ * @property string $certainty
+ * @property bool $is_primary
+ * @property Carbon|null $created_at
+ */
 #[Fillable([
     'consultation_id',
     'patient_condition_id',

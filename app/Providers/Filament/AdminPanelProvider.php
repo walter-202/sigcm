@@ -9,6 +9,7 @@ use App\Filament\Widgets\SigcmStatsOverviewWidget;
 use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
 use App\Http\Middleware\SetPostgresAuditActor;
 use App\Support\Exports\AuditExportRecorder;
+use App\Support\Security\SignatureReauthGuard;
 use App\Support\Settings\SettingsAuditRecorder;
 use App\Support\Settings\SettingsReader;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
@@ -24,6 +25,7 @@ use Filament\PanelProvider;
 use Filament\View\PanelsRenderHook;
 use Filament\Widgets\AccountWidget;
 use Guava\Calendar\CalendarPlugin;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -54,6 +56,9 @@ class AdminPanelProvider extends PanelProvider
         // Cada cambio de ajustes deja su evento en la bitácora (#35). Se engancha
         // aquí, y no en un provider nuevo, para no tocar bootstrap/providers.php.
         Event::listen(SavingSettings::class, [SettingsAuditRecorder::class, 'record']);
+        Event::listen(Login::class, static function (): void {
+            SignatureReauthGuard::markConfirmed();
+        });
     }
 
     /**

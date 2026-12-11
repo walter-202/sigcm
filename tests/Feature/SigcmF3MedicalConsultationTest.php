@@ -14,6 +14,7 @@ use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
+use App\Support\Security\SignatureReauthGuard;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -102,6 +103,8 @@ class SigcmF3MedicalConsultationTest extends TestCase
             $this->assertSame(ConsultationStatus::Draft, $consultation->status);
             $this->assertSame(2, ClinicalObservation::query()->where('consultation_id', $consultation->id)->count());
             $this->assertSame(1, ConsultationDiagnosis::query()->where('consultation_id', $consultation->id)->count());
+
+            SignatureReauthGuard::markConfirmed();
 
             Livewire::test(ViewMedicalConsultation::class, ['record' => $consultation->getRouteKey()])
                 ->callAction('firmarConsulta', data: [

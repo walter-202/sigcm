@@ -36,6 +36,8 @@ class MedicalConsultationPolicy
      */
     public const SIGN_ON_BEHALF_PERMISSION = 'SignOnBehalf:MedicalConsultation';
 
+    public const REGISTER_ON_BEHALF_PERMISSION = 'RegisterOnBehalf:MedicalConsultation';
+
     public function viewAny(AuthUser $authUser): bool
     {
         return $authUser->can('ViewAny:MedicalConsultation');
@@ -170,7 +172,10 @@ class MedicalConsultationPolicy
         }
 
         return $authUser->hasRole('super_admin')
-            && $authUser->checkPermissionTo(self::SIGN_ON_BEHALF_PERMISSION);
+            && (
+                $authUser->checkPermissionTo(self::SIGN_ON_BEHALF_PERMISSION)
+                || $authUser->checkPermissionTo(self::REGISTER_ON_BEHALF_PERMISSION)
+            );
     }
 
     private function canActForDoctor(AuthUser $authUser, MedicalConsultation $medicalConsultation): bool

@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $patient_id
  * @property int $doctor_id
  * @property int|null $appointment_id
+ * @property int|null $registered_by_user_id
  * @property Carbon $occurred_at
  * @property ConsultationStatus $status
  * @property string $chief_complaint
@@ -32,6 +33,7 @@ use Illuminate\Support\Carbon;
     'patient_id',
     'doctor_id',
     'appointment_id',
+    'registered_by_user_id',
     'occurred_at',
     'status',
     'chief_complaint',
@@ -80,6 +82,41 @@ class MedicalConsultation extends Model
     public function appointment(): BelongsTo
     {
         return $this->belongsTo(Appointment::class, 'appointment_id');
+    }
+
+    /**
+     * Usuario que registró o firmó la consulta (para detectar firma delegada).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function registeredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'registered_by_user_id');
+    }
+
+    /**
+     * Indica si la consulta fue registrada/firmada por un usuario distinto al médico tratante.
+     */
+    public function isRegisteredOnBehalf(): bool
+    {
+        return $this->registered_by_user_id !== null
+            && $this->doctor !== null
+            && (int) $this->registered_by_user_id !== (int) ($this->doctor->user_id ?? 0);
+    }
+
+    /**
+     * Leyenda legible «Registrado por X a nombre de Y» cuando hubo firma delegada.
+     */
+    public function registeredOnBehalfLabel(): ?string
+    {
+        if (! $this->isRegisteredOnBehalf() || $this->registeredBy === null || $this->doctor === null) {
+            return null;
+        }
+
+        return (string) __('sigcm.consultation.registered_on_behalf', [
+            'actor' => $this->registeredBy->name,
+            'doctor' => $this->doctor->full_name,
+        ]);
     }
 
     /**

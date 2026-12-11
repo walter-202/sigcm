@@ -30,6 +30,7 @@ use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\PatientCondition;
 use App\Models\User;
+use App\Support\Security\SignatureReauthGuard;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -205,6 +206,8 @@ class SigcmBacklogValidationTest extends TestCase
 
             $this->assertSame($consultationCount, MedicalConsultation::query()->count());
 
+            SignatureReauthGuard::markConfirmed();
+
             Livewire::test(CreateMedicalConsultation::class)
                 ->fillForm([
                     'patient_id' => 1,
@@ -215,6 +218,15 @@ class SigcmBacklogValidationTest extends TestCase
                     'objective' => 'Exploración clínica estable.',
                     'assessment' => 'Evolución satisfactoria.',
                     'plan' => 'Control programado en 30 días.',
+                    'diagnoses' => [
+                        'dx-1' => [
+                            'code_system' => 'CIE-10',
+                            'code' => 'Z00',
+                            'diagnosis_text' => 'Control médico general',
+                            'certainty' => 'confirmed',
+                            'is_primary' => true,
+                        ],
+                    ],
                 ])
                 ->mountAction('registrarYFirmarAhora')
                 ->assertActionMounted('registrarYFirmarAhora')

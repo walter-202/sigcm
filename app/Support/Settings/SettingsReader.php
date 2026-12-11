@@ -130,6 +130,28 @@ final class SettingsReader
     }
 
     /**
+     * Indica si se solicita contraseña al firmar una consulta (#25).
+     */
+    public function requirePasswordOnSign(): bool
+    {
+        return $this->guard(
+            fn (): bool => (bool) $this->security()->require_password_on_sign,
+            true,
+        );
+    }
+
+    /**
+     * Ventana de gracia (en minutos) tras autenticarse antes de volver a exigir contraseña al firmar.
+     */
+    public function signaturePasswordGraceMinutes(): int
+    {
+        return $this->guard(
+            fn (): int => max(0, (int) $this->security()->signature_password_grace_minutes),
+            15,
+        );
+    }
+
+    /**
      * Tipos de documento aceptados en el alta de pacientes.
      *
      * @return list<string>

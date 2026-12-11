@@ -20,6 +20,7 @@ use App\Filament\Resources\MedicalConsultations\Pages\ViewMedicalConsultation;
 use App\Filament\Resources\Patients\Pages\ViewPatient;
 use App\Models\Appointment;
 use App\Models\Charge;
+use App\Models\ConsultationDiagnosis;
 use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
@@ -27,6 +28,7 @@ use App\Models\Service;
 use App\Models\ServicePrice;
 use App\Models\Site;
 use App\Models\User;
+use App\Support\Security\SignatureReauthGuard;
 use App\Support\Sites\CurrentSite;
 use Filament\Facades\Filament;
 use Illuminate\Support\Carbon;
@@ -486,10 +488,21 @@ class OperacionP0Test extends TestCase
             'chief_complaint' => 'Control',
         ]);
 
+        ConsultationDiagnosis::query()->create([
+            'consultation_id' => $consultation->getKey(),
+            'code_system' => 'CIE-10',
+            'code' => 'Z00',
+            'diagnosis_text' => 'Control médico general',
+            'certainty' => 'confirmed',
+            'is_primary' => true,
+            'created_at' => now(),
+        ]);
+
         $medico = User::query()->where('email', 'medico@sigcm.local')->firstOrFail();
         $medico->syncRoles(['medico']);
         $medico->sites()->sync([$this->site->getKey()]);
         $this->actingAs($medico);
+        SignatureReauthGuard::markConfirmed();
         session([CurrentSite::SESSION_KEY => (int) $this->site->getKey()]);
 
         Livewire::test(ViewMedicalConsultation::class, [
@@ -523,6 +536,16 @@ class OperacionP0Test extends TestCase
             'chief_complaint' => 'Dolor de cabeza',
         ]);
 
+        ConsultationDiagnosis::query()->create([
+            'consultation_id' => $consultation->getKey(),
+            'code_system' => 'CIE-10',
+            'code' => 'R51',
+            'diagnosis_text' => 'Cefalea tensional',
+            'certainty' => 'confirmed',
+            'is_primary' => true,
+            'created_at' => now(),
+        ]);
+
         $medico = User::query()->where('email', 'medico@sigcm.local')->firstOrFail();
         $medico->syncRoles(['medico']);
         $medico->sites()->sync([$this->site->getKey()]);
@@ -530,6 +553,7 @@ class OperacionP0Test extends TestCase
         // la acción ofrezca el servicio (F10).
         $medico->givePermissionTo('Create:Charge');
         $this->actingAs($medico);
+        SignatureReauthGuard::markConfirmed();
         session([CurrentSite::SESSION_KEY => (int) $this->site->getKey()]);
 
         $this->assertTrue(MedicalConsultationResource::canOfferCharge($consultation));

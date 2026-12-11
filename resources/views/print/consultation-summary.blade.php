@@ -54,6 +54,9 @@
             {{ $consultation->patient?->document_type && $consultation->patient?->document_number ? "{$consultation->patient->document_type}-{$consultation->patient->document_number}" : __('sigcm.print.no_document') }}
         </div>
         <div><strong>{{ __('sigcm.print.attending_doctor') }}:</strong> {{ $consultation->doctor?->full_name }} ({{ $consultation->doctor?->professional_license }})</div>
+        @if ($consultation->isRegisteredOnBehalf())
+            <div style="grid-column: span 2;"><strong>{{ __('sigcm.fields.registered_on_behalf') }}:</strong> {{ $consultation->registeredOnBehalfLabel() }}</div>
+        @endif
     </div>
 
     <div class="section">

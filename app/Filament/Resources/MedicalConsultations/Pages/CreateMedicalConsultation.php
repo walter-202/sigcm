@@ -7,14 +7,20 @@ use App\Enums\ConsultationStatus;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Filament\Resources\MedicalConsultations\Schemas\MedicalConsultationForm;
 use App\Models\Appointment;
+use App\Models\Doctor;
 use App\Models\MedicalConsultation;
+use App\Models\Patient;
+use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
 use App\Support\Database\PostgresErrorTranslator;
+use App\Support\Security\SignatureReauthGuard;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
@@ -68,23 +74,45 @@ class CreateMedicalConsultation extends CreateRecord
                 ->label(__('sigcm.consultation.actions.sign_now'))
                 ->icon(Heroicon::OutlinedShieldCheck)
                 ->color('success')
-                ->modalDescription(__('sigcm.consultation.actions.sign_now_warning'))
+                ->modalDescription(__('sigcm.consultation.actions.sign_immutability_notice'))
                 ->modalSubmitActionLabel(__('sigcm.consultation.actions.sign_now_confirm'))
                 ->schema([
+                    Placeholder::make('sign_summary')
+                        ->hiddenLabel()
+                        ->content(fn (): View => $this->buildSignSummaryView()),
                     TextInput::make('episode_title')
                         ->label(__('sigcm.fields.episode_title'))
                         ->default(__('sigcm.ui.defaults.episode_title'))
                         ->required()
                         ->maxLength(180),
+                    TextInput::make('current_password')
+                        ->label(__('sigcm.consultation.actions.sign_password_label'))
+                        ->helperText(__('sigcm.consultation.actions.sign_password_helper'))
+                        ->password()
+                        ->revealable()
+                        ->required()
+                        ->rule('current_password')
+                        ->visible(fn (): bool => SignatureReauthGuard::requiresPassword()),
                 ])
                 ->beforeFormFilled(function (): void {
                     $this->form->validate();
                 })
                 ->action(function (array $data, RegistrarYFirmarConsulta $registrarYFirmar): void {
+                    $actor = Auth::user();
                     $formState = $this->form->getState();
+                    $rawState = $this->form->getRawState();
                     $formState['doctor_id'] = $this->resolveAttendingDoctorId($formState);
+                    $formState['diagnoses'] = is_array($rawState['diagnoses'] ?? null) ? $rawState['diagnoses'] : [];
+                    $formState['observations'] = is_array($rawState['observations'] ?? null) ? $rawState['observations'] : [];
 
                     try {
+                        if ($actor instanceof User) {
+                            SignatureReauthGuard::assertPasswordIfRequired(
+                                $actor,
+                                is_string($data['current_password'] ?? null) ? $data['current_password'] : null,
+                            );
+                        }
+
                         $registrarYFirmar->handle([
                             ...$formState,
                             'episode_title' => $data['episode_title'] ?? __('sigcm.ui.defaults.episode_title'),
@@ -124,8 +152,49 @@ class CreateMedicalConsultation extends CreateRecord
         $data['status'] = ConsultationStatus::Draft->value;
         $data['signed_at'] = null;
         $data['doctor_id'] = $this->resolveAttendingDoctorId($data);
+        $data['registered_by_user_id'] = Auth::id();
 
         return $data;
+    }
+
+    private function buildSignSummaryView(): View
+    {
+        $rawState = $this->form->getRawState();
+        $patientId = filled($rawState['patient_id'] ?? null) ? (int) $rawState['patient_id'] : null;
+        $doctorId = filled($rawState['doctor_id'] ?? null) ? (int) $rawState['doctor_id'] : MedicalConsultationForm::currentDoctorId();
+
+        $patient = $patientId !== null ? Patient::query()->find($patientId) : null;
+        $doctor = $doctorId !== null ? Doctor::query()->with('user')->find($doctorId) : null;
+        $actor = Auth::user();
+
+        $diagnoses = is_array($rawState['diagnoses'] ?? null) ? $rawState['diagnoses'] : [];
+        $primaryDiagnoses = [];
+
+        foreach ($diagnoses as $dx) {
+            if (! is_array($dx) || ! (bool) ($dx['is_primary'] ?? false) || blank($dx['diagnosis_text'] ?? null)) {
+                continue;
+            }
+
+            $code = filled($dx['code'] ?? null) ? (string) ($dx['code_system'] ?? 'CIE-10')." {$dx['code']}: " : '';
+            $primaryDiagnoses[] = "{$code}{$dx['diagnosis_text']}";
+        }
+
+        $onBehalfLabel = ($actor instanceof User && $doctor !== null && (int) $actor->getKey() !== (int) ($doctor->user_id ?? 0))
+            ? (string) __('sigcm.consultation.registered_on_behalf', [
+                'actor' => $actor->name,
+                'doctor' => $doctor->full_name,
+            ])
+            : null;
+
+        return view('filament.components.consultation-sign-summary', [
+            'patientName' => $patient->full_name ?? '',
+            'doctorName' => $doctor->full_name ?? '',
+            'chiefComplaint' => is_string($rawState['chief_complaint'] ?? null) ? $rawState['chief_complaint'] : null,
+            'primaryDiagnoses' => $primaryDiagnoses,
+            'prescriptionsSummary' => [],
+            'ordersSummary' => [],
+            'onBehalfLabel' => $onBehalfLabel,
+        ]);
     }
 
     /**

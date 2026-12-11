@@ -9,11 +9,13 @@ use App\Actions\Clinical\RegistrarYFirmarConsulta;
 use App\Enums\ConsultationStatus;
 use App\Filament\Resources\MedicalConsultations\Pages\CreateMedicalConsultation;
 use App\Filament\Resources\MedicalConsultations\Pages\ViewMedicalConsultation;
+use App\Models\ConsultationDiagnosis;
 use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
+use App\Support\Security\SignatureReauthGuard;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Livewire\Livewire;
@@ -111,9 +113,20 @@ class ConsultaFirmaMedicoTest extends TestCase
                 'chief_complaint' => 'Borrador propio del médico',
             ]);
 
+            ConsultationDiagnosis::query()->create([
+                'consultation_id' => $draft->id,
+                'code_system' => 'CIE-10',
+                'code' => 'I10',
+                'diagnosis_text' => 'Hipertensión arterial esencial',
+                'certainty' => 'confirmed',
+                'is_primary' => true,
+                'created_at' => now(),
+            ]);
+
             $this->assertTrue(MedicalConsultationPolicy::allowsSign($medico, $draft));
 
             $this->actingAs($medico);
+            SignatureReauthGuard::markConfirmed();
 
             Livewire::test(ViewMedicalConsultation::class, ['record' => $draft->getRouteKey()])
                 ->callAction('firmarConsulta', data: [
@@ -199,6 +212,16 @@ class ConsultaFirmaMedicoTest extends TestCase
                 'doctor_id' => $doctor->id,
                 'status' => ConsultationStatus::Draft,
                 'chief_complaint' => 'Borrador para firma delegada',
+            ]);
+
+            ConsultationDiagnosis::query()->create([
+                'consultation_id' => $draft->id,
+                'code_system' => 'CIE-10',
+                'code' => 'I10',
+                'diagnosis_text' => 'Hipertensión arterial esencial',
+                'certainty' => 'confirmed',
+                'is_primary' => true,
+                'created_at' => now(),
             ]);
 
             $this->assertTrue(MedicalConsultationPolicy::hasSignOnBehalfPermission($admin));

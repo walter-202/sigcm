@@ -18,12 +18,18 @@ use App\Filament\Resources\MedicalConsultations\RelationManagers\ReferralsRelati
 use App\Filament\Resources\MedicalConsultations\Schemas\MedicalConsultationForm;
 use App\Filament\Resources\MedicalConsultations\Schemas\MedicalConsultationInfolist;
 use App\Filament\Resources\MedicalConsultations\Tables\MedicalConsultationsTable;
+use App\Models\ClinicalOrder;
+use App\Models\ConsultationDiagnosis;
 use App\Models\MedicalConsultation;
+use App\Models\Prescription;
+use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
 use App\Queries\ConsultaFirmaOpcionesQuery;
 use App\Support\Database\PostgresErrorTranslator;
+use App\Support\Security\SignatureReauthGuard;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -31,6 +37,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -132,6 +139,7 @@ class MedicalConsultationResource extends Resource
         return parent::getEloquentQuery()->with([
             'patient',
             'doctor',
+            'registeredBy',
             'appointment',
             'observations',
             'diagnoses',
@@ -211,9 +219,12 @@ class MedicalConsultationResource extends Resource
             ->visible(fn (MedicalConsultation $record): bool => $record->status === ConsultationStatus::Draft
                 && self::userCanSign($record))
             ->authorize(fn (MedicalConsultation $record): bool => self::userCanSign($record))
-            ->modalHeading('Confirmar firma definitiva de la consulta')
-            ->modalDescription('Al firmar la nota clínica pasará a estado inmutable, se asegurará la historia clínica del paciente y se vinculará al episodio correspondiente.')
+            ->modalHeading(__('sigcm.consultation.actions.sign_heading'))
+            ->modalDescription(__('sigcm.consultation.actions.sign_immutability_notice'))
             ->schema([
+                Placeholder::make('sign_summary')
+                    ->hiddenLabel()
+                    ->content(fn (MedicalConsultation $record): View => self::signSummaryView($record)),
                 // P0-C: si la consulta no vino de una cita y no tiene cobro, se
                 // ofrece generarlo con un servicio y el precio de la sede activa.
                 Select::make('service_id')
@@ -237,9 +248,26 @@ class MedicalConsultationResource extends Resource
                     ->default('Episodio clínico ambulatorio')
                     ->required()
                     ->maxLength(180),
+                TextInput::make('current_password')
+                    ->label(__('sigcm.consultation.actions.sign_password_label'))
+                    ->helperText(__('sigcm.consultation.actions.sign_password_helper'))
+                    ->password()
+                    ->revealable()
+                    ->required()
+                    ->rule('current_password')
+                    ->visible(fn (): bool => SignatureReauthGuard::requiresPassword()),
             ])
             ->action(function (MedicalConsultation $record, array $data, FirmarConsulta $firmarConsulta): void {
                 try {
+                    $actor = Auth::user();
+
+                    if ($actor instanceof User) {
+                        SignatureReauthGuard::assertPasswordIfRequired(
+                            $actor,
+                            is_string($data['current_password'] ?? null) ? $data['current_password'] : null,
+                        );
+                    }
+
                     $episodeId = filled($data['care_episode_id'] ?? null)
                         ? (int) $data['care_episode_id']
                         : null;
@@ -267,5 +295,56 @@ class MedicalConsultationResource extends Resource
                         ->send();
                 }
             });
+    }
+
+    private static function signSummaryView(MedicalConsultation $record): View
+    {
+        $record->loadMissing(['patient', 'doctor.user', 'diagnoses', 'prescriptions.items', 'clinicalOrders']);
+
+        $primaryDiagnoses = $record->diagnoses
+            ->where('is_primary', true)
+            ->map(function (ConsultationDiagnosis $dx): string {
+                $code = filled($dx->code) ? "{$dx->code_system} {$dx->code}: " : '';
+
+                return "{$code}{$dx->diagnosis_text}";
+            })
+            ->values()
+            ->all();
+
+        $prescriptionsSummary = $record->prescriptions
+            ->map(function (Prescription $prescription): string {
+                $meds = $prescription->items
+                    ->pluck('medication_name')
+                    ->filter()
+                    ->take(3)
+                    ->implode(', ');
+
+                return filled($meds) ? $meds : "#{$prescription->id}";
+            })
+            ->values()
+            ->all();
+
+        $ordersSummary = $record->clinicalOrders
+            ->map(fn (ClinicalOrder $order): string => filled($order->title) ? (string) $order->title : "#{$order->id}")
+            ->values()
+            ->all();
+
+        $actor = Auth::user();
+        $onBehalfLabel = ($actor instanceof User && $record->doctor !== null && (int) $actor->getKey() !== (int) ($record->doctor->user_id ?? 0))
+            ? (string) __('sigcm.consultation.registered_on_behalf', [
+                'actor' => $actor->name,
+                'doctor' => $record->doctor->full_name,
+            ])
+            : null;
+
+        return view('filament.components.consultation-sign-summary', [
+            'patientName' => $record->patient->full_name ?? '',
+            'doctorName' => $record->doctor->full_name ?? '',
+            'chiefComplaint' => $record->chief_complaint,
+            'primaryDiagnoses' => $primaryDiagnoses,
+            'prescriptionsSummary' => $prescriptionsSummary,
+            'ordersSummary' => $ordersSummary,
+            'onBehalfLabel' => $onBehalfLabel,
+        ]);
     }
 }

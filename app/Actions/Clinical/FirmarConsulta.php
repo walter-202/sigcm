@@ -30,6 +30,10 @@ final class FirmarConsulta
             throw new InvalidArgumentException('El motivo de consulta es obligatorio antes de firmar.');
         }
 
+        if (! $consultation->diagnoses()->where('is_primary', true)->exists()) {
+            throw new InvalidArgumentException((string) __('sigcm.consultation.errors.primary_diagnosis_required'));
+        }
+
         $this->assertActorCanSign($consultation, $actorUserId);
 
         DB::connection()->statement(

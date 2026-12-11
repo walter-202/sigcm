@@ -48,6 +48,13 @@ class MedicalConsultationInfolist
                             ->label(__('sigcm.fields.signed_at'))
                             ->dateTime()
                             ->placeholder(__('sigcm.ui.infolist.placeholders.pending_signature')),
+                        TextEntry::make('registered_on_behalf')
+                            ->label(__('sigcm.fields.registered_on_behalf'))
+                            ->state(fn (MedicalConsultation $record): ?string => $record->registeredOnBehalfLabel())
+                            ->badge()
+                            ->color('warning')
+                            ->visible(fn (MedicalConsultation $record): bool => $record->isRegisteredOnBehalf())
+                            ->columnSpanFull(),
                     ])
                     ->columnSpanFull(),
 

@@ -10,6 +10,7 @@ use App\Filament\Resources\ClinicalRecords\ClinicalRecordResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\AuditEvent;
 use App\Models\ClinicalRecord;
+use App\Models\ConsultationDiagnosis;
 use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
@@ -111,6 +112,16 @@ class SigcmFilamentResourcesTest extends TestCase
                 'patient_id' => $patient->id,
                 'doctor_id' => $doctor->id,
                 'chief_complaint' => 'Cefalea tensional de tres días de evolución',
+            ]);
+
+            ConsultationDiagnosis::query()->create([
+                'consultation_id' => $draft->id,
+                'code_system' => 'CIE-10',
+                'code' => 'G44',
+                'diagnosis_text' => 'Cefalea tensional',
+                'certainty' => 'confirmed',
+                'is_primary' => true,
+                'created_at' => now(),
             ]);
 
             // #5: firmar a nombre de otro médico exige el permiso delegado explícito.

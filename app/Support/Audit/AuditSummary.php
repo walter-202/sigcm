@@ -24,7 +24,17 @@ final class AuditSummary
     private const string SECRET_MASK = '••••';
 
     /** @var list<string> */
-    private const array OMITTED_KEYS = ['db_user', 'fields', 'previous', 'new', 'previous_status', 'new_status'];
+    private const array OMITTED_KEYS = [
+        'db_user',
+        'fields',
+        'previous',
+        'new',
+        'previous_status',
+        'new_status',
+        'registered_by_user_id',
+        'registered_by_name',
+        'on_behalf_of_doctor',
+    ];
 
     /** @var list<string> */
     private const array SENSITIVE_KEYS = [
@@ -111,6 +121,16 @@ final class AuditSummary
                 self::statusValue($newStatus),
                 $previousStatus !== null,
             );
+        }
+
+        $registeredByName = $payload['registered_by_name'] ?? null;
+        $onBehalfOfDoctor = $payload['on_behalf_of_doctor'] ?? null;
+
+        if (is_string($registeredByName) && $registeredByName !== '' && is_string($onBehalfOfDoctor) && $onBehalfOfDoctor !== '') {
+            $lines[] = (string) __('sigcm.consultation.registered_on_behalf', [
+                'actor' => $registeredByName,
+                'doctor' => $onBehalfOfDoctor,
+            ]);
         }
 
         foreach ($payload as $key => $value) {
