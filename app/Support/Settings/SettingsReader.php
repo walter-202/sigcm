@@ -114,6 +114,22 @@ final class SettingsReader
     }
 
     /**
+     * Roles para los cuales el doble factor (MFA) es obligatorio al entrar al panel.
+     *
+     * @return list<string>
+     */
+    public function mfaRequiredRoles(): array
+    {
+        return $this->guard(
+            fn (): array => array_values(array_filter(
+                array_map(strval(...), $this->security()->mfa_required_roles),
+                fn (string $role): bool => $role !== '',
+            )),
+            SecuritySettings::defaultMfaRoles(),
+        );
+    }
+
+    /**
      * Tipos de documento aceptados en el alta de pacientes.
      *
      * @return list<string>

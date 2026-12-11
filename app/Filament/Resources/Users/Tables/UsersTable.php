@@ -2,12 +2,15 @@
 
 namespace App\Filament\Resources\Users\Tables;
 
+use App\Actions\Users\RestablecerMfaUsuario;
 use App\Enums\RoleLabel;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\User;
+use App\Support\Users\UserAssignmentGuard;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
@@ -51,6 +54,10 @@ class UsersTable
                     ->label(__('sigcm.fields.account_active'))
                     ->boolean()
                     ->sortable(),
+                IconColumn::make('mfa_enabled')
+                    ->label(__('sigcm.fields.mfa_enabled'))
+                    ->state(fn (User $record): bool => $record->hasAppAuthenticationEnabled())
+                    ->boolean(),
                 TextColumn::make('created_at')
                     ->label(__('sigcm.fields.created_at'))
                     ->dateTime()
@@ -113,6 +120,41 @@ class UsersTable
 
                         Notification::make()
                             ->title(__('sigcm.users.actions.password_reset_ok'))
+                            ->success()
+                            ->send();
+                    }),
+                Action::make('restablecerMfa')
+                    ->label(__('sigcm.users.actions.reset_mfa'))
+                    ->icon(Heroicon::OutlinedShieldExclamation)
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading(__('sigcm.users.actions.reset_mfa_heading'))
+                    ->modalDescription(__('sigcm.users.actions.reset_mfa_description'))
+                    ->visible(fn (User $record): bool => UserAssignmentGuard::isSuperAdmin(Auth::user())
+                        && $record->id !== Auth::id()
+                        && $record->hasAppAuthenticationEnabled())
+                    ->authorize(fn (User $record): bool => UserAssignmentGuard::isSuperAdmin(Auth::user())
+                        && $record->id !== Auth::id()
+                        && $record->hasAppAuthenticationEnabled())
+                    ->schema([
+                        Textarea::make('reason')
+                            ->label(__('sigcm.fields.mfa_reset_reason'))
+                            ->required()
+                            ->minLength(5)
+                            ->maxLength(500)
+                            ->rows(3),
+                    ])
+                    ->action(function (User $record, array $data): void {
+                        $actor = Auth::user();
+
+                        if (! $actor instanceof User) {
+                            return;
+                        }
+
+                        app(RestablecerMfaUsuario::class)($record, $actor, (string) $data['reason']);
+
+                        Notification::make()
+                            ->title(__('sigcm.users.actions.reset_mfa_ok'))
                             ->success()
                             ->send();
                     }),

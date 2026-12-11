@@ -26,6 +26,10 @@ class UserInfolist
                         IconEntry::make('is_active')
                             ->label(__('sigcm.fields.account_active'))
                             ->boolean(),
+                        IconEntry::make('mfa_enabled')
+                            ->label(__('sigcm.fields.mfa_enabled'))
+                            ->state(fn (User $record): bool => $record->hasAppAuthenticationEnabled())
+                            ->boolean(),
                         TextEntry::make('name')
                             ->label(__('sigcm.fields.name')),
                         TextEntry::make('email')

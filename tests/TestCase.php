@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
 use Illuminate\Database\ConfigurationUrlParser;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -9,6 +10,15 @@ use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Las pruebas funcionales de otros módulos autentican cuentas semilla sin MFA;
+        // la suite de seguridad reactiva este middleware explícitamente con withMiddleware().
+        $this->withoutMiddleware(EnsureRoleMultiFactorAuthenticationIsEnabled::class);
+    }
+
     /**
      * Conexiones PostgreSQL que usa la suite (rol principal y rol asistente DCL).
      *

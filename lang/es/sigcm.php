@@ -536,6 +536,8 @@ return [
         'privacy_consent_by_user_id' => 'Consentimiento registrado por',
         'age' => 'Edad',
         'account_active' => 'Acceso habilitado',
+        'mfa_enabled' => 'Doble factor (MFA)',
+        'mfa_reset_reason' => 'Motivo del reinicio de MFA',
     ],
 
     /*
@@ -561,6 +563,11 @@ return [
             ],
             'fields' => [
                 'system_actor' => 'Actor del sistema',
+                'app_authentication_secret' => 'Secreto MFA',
+                'app_authentication_recovery_codes' => 'Códigos de recuperación MFA',
+                'mfa_enabled' => 'Doble factor (MFA)',
+                'action' => 'Acción',
+                'reason' => 'Motivo',
             ],
         ],
         'infolist' => [
@@ -673,9 +680,13 @@ return [
             'activate' => 'Activar acceso',
             'deactivate' => 'Desactivar acceso',
             'reset_password' => 'Restablecer contraseña',
+            'reset_mfa' => 'Reiniciar MFA',
+            'reset_mfa_heading' => 'Reiniciar doble factor (MFA)',
+            'reset_mfa_description' => 'Se eliminarán el secreto de la app autenticadora y los códigos de recuperación del usuario. Al volver a ingresar deberá configurarlo nuevamente.',
             'activated_ok' => 'Cuenta de usuario activada.',
             'deactivated_ok' => 'Cuenta de usuario desactivada.',
             'password_reset_ok' => 'Contraseña actualizada correctamente.',
+            'reset_mfa_ok' => 'Doble factor (MFA) reiniciado correctamente.',
         ],
         'errors' => [
             'not_allowed' => 'No tienes permiso para administrar usuarios.',
@@ -686,6 +697,9 @@ return [
             'site_required' => 'Elige al menos una sede: una cuenta sin sede no puede operar.',
             'site_not_allowed' => 'Solo puedes asignar las sedes que administras.',
             'deactivate_not_allowed' => 'No puedes desactivar cuentas: lo hace la administración general.',
+            'mfa_reset_not_allowed' => 'Solo la administración general puede reiniciar el doble factor (MFA) de otro usuario.',
+            'mfa_reset_reason_required' => 'Debes indicar el motivo del reinicio de MFA.',
+            'mfa_not_enabled' => 'El usuario no tiene el doble factor (MFA) activo.',
         ],
         'helpers' => [
             'active_panel' => 'Cuando está desactivado, el usuario no puede iniciar sesión en el panel clínico.',

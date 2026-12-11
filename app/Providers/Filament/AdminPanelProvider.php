@@ -6,12 +6,14 @@ use App\Enums\NavigationGroup;
 use App\Filament\Widgets\AppointmentsByStatusChartWidget;
 use App\Filament\Widgets\ClinicalActivityByDoctorChartWidget;
 use App\Filament\Widgets\SigcmStatsOverviewWidget;
+use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
 use App\Http\Middleware\SetPostgresAuditActor;
 use App\Support\Exports\AuditExportRecorder;
 use App\Support\Settings\SettingsAuditRecorder;
 use App\Support\Settings\SettingsReader;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Filament\Actions\Exports\Models\Export;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -77,6 +79,14 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->brandName(fn (): string => app(SettingsReader::class)->brandName())
             ->login()
+            ->profile(isSimple: false)
+            ->multiFactorAuthentication(
+                [
+                    AppAuthentication::make()->recoverable(),
+                ],
+                isRequired: true,
+            )
+            ->multiFactorAuthenticationRequiredMiddlewareName(EnsureRoleMultiFactorAuthenticationIsEnabled::class)
             ->colors(fn (): array => [
                 'primary' => app(SettingsReader::class)->primaryColorPalette(),
             ])

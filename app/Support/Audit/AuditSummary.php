@@ -27,7 +27,14 @@ final class AuditSummary
     private const array OMITTED_KEYS = ['db_user', 'fields', 'previous', 'new', 'previous_status', 'new_status'];
 
     /** @var list<string> */
-    private const array SENSITIVE_KEYS = ['password', 'remember_token', 'password_confirmation', 'token'];
+    private const array SENSITIVE_KEYS = [
+        'password',
+        'remember_token',
+        'password_confirmation',
+        'token',
+        'app_authentication_secret',
+        'app_authentication_recovery_codes',
+    ];
 
     /** @var list<string> */
     private const array STATUS_KEYS = ['status', 'previous_status', 'new_status'];
