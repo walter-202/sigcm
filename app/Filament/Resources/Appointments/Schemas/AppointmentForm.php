@@ -6,7 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
-use App\Models\Service;
+use App\Queries\ServicioAgendaQuery;
 use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Appointments\AppointmentStatusPolicy;
 use App\Support\Sites\CurrentSite;
@@ -18,7 +18,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Carbon;
 
 class AppointmentForm
 {
@@ -111,38 +110,11 @@ class AppointmentForm
                             ->live()
                             // Opcional: las citas históricas o de agenda rápida
                             // no siempre tienen servicio; sin él no hay cobro.
-                            ->helperText(function (Get $get): ?string {
-                                $serviceId = $get('service_id');
-                                // La tarifa es la de la sede de la cita: si el
-                                // formulario pide elegirla, manda esa elección.
-                                $siteId = $get('site_id') ?? app(CurrentSite::class)->resolveId();
-
-                                if ($serviceId === null) {
-                                    return null;
-                                }
-
-                                $price = Service::query()->find($serviceId)?->priceFor($siteId);
-
-                                return $price === null
-                                    ? __('servicios.messages.no_price')
-                                    : __('servicios.messages.price_for_site', ['price' => $price->formatted()]);
-                            })
                             ->afterStateUpdated(function (mixed $state, Get $get, callable $set): void {
-                                // La duración del servicio define la hora de fin
-                                // sugerida (#37 → #38).
-                                $start = $get('starts_at');
-                                $service = Service::query()->find($state);
+                                $suggested = app(ServicioAgendaQuery::class)->suggestedEnd($state, $get('starts_at'));
 
-                                if (blank($start) || ! $service instanceof Service) {
-                                    return;
-                                }
-
-                                try {
-                                    $set('ends_at', Carbon::parse((string) $start)
-                                        ->addMinutes($service->effectiveDuration())
-                                        ->format('Y-m-d H:i:s'));
-                                } catch (\Throwable) {
-                                    // Una fecha aún incompleta no debe romper el formulario.
+                                if ($suggested !== null) {
+                                    $set('ends_at', $suggested);
                                 }
                             })
                             // P0-C (opción B): el servicio sí se puede agregar o
@@ -150,7 +122,7 @@ class AppointmentForm
                             // guardar, el cobro se crea o recalcula.
                             ->helperText(fn (mixed $record, Get $get): ?string => self::isExisting($record)
                                 ? __('servicios.messages.service_change_syncs_charge')
-                                : null),
+                                : app(ServicioAgendaQuery::class)->priceHint($get('service_id'), $get('site_id'))),
                         DateTimePicker::make('starts_at')
                             ->label(__('sigcm.fields.starts_at'))
                             ->seconds(false)
@@ -166,12 +138,13 @@ class AppointmentForm
                             ->helperText(fn (mixed $record): string => self::isExisting($record)
                                 ? __('sigcm.schedule.form.schedule_readonly')
                                 : self::scheduleHelperText())
-                            ->rule(fn (Get $get, mixed $record): Closure => self::isExisting($record)
-                                ? static function (string $attribute, mixed $value, Closure $fail): void {}
-                                : self::createPolicy()->startValidationRule(
+                            ->rule(fn (Get $get, mixed $record): Closure => self::onlyOnCreateRule(
+                                $record,
+                                self::createPolicy()->startValidationRule(
                                     endResolver: fn (): mixed => $get('ends_at'),
                                     patientResolver: fn (): mixed => $get('patient_id'),
-                                ))
+                                ),
+                            ))
                             ->disabled(fn (mixed $record): bool => self::isExisting($record))
                             ->required(),
                         DateTimePicker::make('ends_at')
@@ -179,9 +152,10 @@ class AppointmentForm
                             ->seconds(false)
                             ->minutesStep(fn (): int => AppointmentSchedulePolicy::for()->slotMinutes())
                             ->after('starts_at')
-                            ->rule(fn (mixed $record): Closure => self::isExisting($record)
-                                ? static function (string $attribute, mixed $value, Closure $fail): void {}
-                                : AppointmentSchedulePolicy::for()->endValidationRule())
+                            ->rule(fn (mixed $record): Closure => self::onlyOnCreateRule(
+                                $record,
+                                AppointmentSchedulePolicy::for()->endValidationRule(),
+                            ))
                             ->disabled(fn (mixed $record): bool => self::isExisting($record))
                             ->required(),
                         Select::make('status')
@@ -190,15 +164,16 @@ class AppointmentForm
                             ->default(AppointmentStatus::Pending->value)
                             ->disabled(fn (mixed $record): bool => self::isExisting($record))
                             ->dehydrated(fn (mixed $record): bool => ! self::isExisting($record))
-                            ->rule(fn (mixed $record): Closure => self::isExisting($record)
-                                ? static function (string $attribute, mixed $value, Closure $fail): void {}
-                                : function (string $attribute, mixed $value, Closure $fail): void {
+                            ->rule(fn (mixed $record): Closure => self::onlyOnCreateRule(
+                                $record,
+                                static function (string $attribute, mixed $value, Closure $fail): void {
                                     $allowed = array_keys(AppointmentStatusPolicy::creatableOptions());
 
                                     if (! in_array((string) $value, $allowed, true)) {
                                         $fail(__('validation.in', ['attribute' => __('sigcm.fields.status')]));
                                     }
-                                })
+                                },
+                            ))
                             ->validationAttribute(__('sigcm.fields.status'))
                             ->helperText(fn (mixed $record): string => self::isExisting($record)
                                 ? __('sigcm.schedule.form.status_readonly')
@@ -217,7 +192,8 @@ class AppointmentForm
                         Textarea::make('cancellation_reason')
                             ->label(__('sigcm.fields.cancellation_reason'))
                             ->rows(2)
-                            ->visible(fn (mixed $record): bool => self::toAppointment($record)?->currentStatus() === AppointmentStatus::Cancelled)
+                            ->visible(fn (mixed $record): bool => $record instanceof Appointment
+                                && $record->currentStatus() === AppointmentStatus::Cancelled)
                             ->disabled()
                             ->dehydrated(false)
                             ->columnSpanFull(),
@@ -248,14 +224,16 @@ class AppointmentForm
         return AppointmentStatusPolicy::creatableOptions();
     }
 
-    private static function isExisting(mixed $record): bool
+    private static function onlyOnCreateRule(mixed $record, Closure $rule): Closure
     {
-        return self::toAppointment($record) !== null;
+        return self::isExisting($record)
+            ? static function (string $attribute, mixed $value, Closure $fail): void {}
+        : $rule;
     }
 
-    private static function toAppointment(mixed $record): ?Appointment
+    private static function isExisting(mixed $record): bool
     {
-        return $record instanceof Appointment ? $record : null;
+        return $record instanceof Appointment;
     }
 
     private static function scheduleHelperText(): string

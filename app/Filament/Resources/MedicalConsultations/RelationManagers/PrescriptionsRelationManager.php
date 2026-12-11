@@ -183,24 +183,18 @@ class PrescriptionsRelationManager extends RelationManager
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make()
-                    ->visible(fn (Prescription $record): bool => $record->status === 'draft'),
+                    ->visible(fn (Prescription $record): bool => self::isDraft($record)),
                 Action::make('emitir')
                     ->label(__('sigcm.clinical.issue_prescription'))
                     ->icon(Heroicon::OutlinedCheckCircle)
                     ->color('success')
                     ->requiresConfirmation()
-                    ->visible(fn (Prescription $record): bool => $record->status === 'draft')
+                    ->visible(fn (Prescription $record): bool => self::isDraft($record))
                     ->action(function (Prescription $record): void {
-                        try {
+                        $this->runClinicalAction(function () use ($record): void {
                             app(EmitirReceta::class)->handle($record, Auth::id());
                             Notification::make()->title(__('sigcm.ui.notifications.prescription_issued'))->success()->send();
-                        } catch (Throwable $exception) {
-                            Notification::make()
-                                ->title(__('sigcm.ui.notifications.prescription_issue_failed'))
-                                ->body(app(PostgresErrorTranslator::class)->message($exception))
-                                ->danger()
-                                ->send();
-                        }
+                        }, __('sigcm.ui.notifications.prescription_issue_failed'));
                     }),
                 Action::make('sustituir')
                     ->label(__('sigcm.clinical.replace_prescription'))
@@ -214,9 +208,9 @@ class PrescriptionsRelationManager extends RelationManager
                             ->rows(2),
                     ])
                     ->action(function (Prescription $record, array $data): void {
-                        try {
+                        $this->runClinicalAction(function () use ($record, $data): void {
                             $newId = app(SustituirReceta::class)->handle(
-                                oldPrescriptionId: (int) $record->id,
+                                oldPrescriptionId: $record->id,
                                 actorUserId: Auth::id(),
                                 notes: (string) $data['notes'],
                             );
@@ -225,13 +219,7 @@ class PrescriptionsRelationManager extends RelationManager
                                 ->title(__('sigcm.ui.notifications.prescription_replaced', ['id' => $newId]))
                                 ->success()
                                 ->send();
-                        } catch (Throwable $exception) {
-                            Notification::make()
-                                ->title(__('sigcm.ui.notifications.prescription_replace_failed'))
-                                ->body(app(PostgresErrorTranslator::class)->message($exception))
-                                ->danger()
-                                ->send();
-                        }
+                        }, __('sigcm.ui.notifications.prescription_replace_failed'));
                     }),
                 Action::make('imprimir')
                     ->label(__('sigcm.clinical.print_prescription'))
@@ -239,5 +227,26 @@ class PrescriptionsRelationManager extends RelationManager
                     ->url(fn (Prescription $record): string => route('sigcm.print.prescription', $record))
                     ->openUrlInNewTab(),
             ]);
+    }
+
+    private static function isDraft(Prescription $record): bool
+    {
+        return $record->status === 'draft';
+    }
+
+    /**
+     * @param  callable(): void  $callback
+     */
+    private function runClinicalAction(callable $callback, string $errorTitle): void
+    {
+        try {
+            $callback();
+        } catch (Throwable $exception) {
+            Notification::make()
+                ->title($errorTitle)
+                ->body(app(PostgresErrorTranslator::class)->message($exception))
+                ->danger()
+                ->send();
+        }
     }
 }

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\MedicalConsultations\RelationManagers;
 use App\Actions\Clinical\RegistrarResultadoOrden;
 use App\Actions\Clinical\RevisarInformeDiagnostico;
 use App\Models\ClinicalOrder;
+use App\Models\DiagnosticReport;
 use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
@@ -150,10 +151,10 @@ class ClinicalOrdersRelationManager extends RelationManager
                 TextColumn::make('latest_report_status')
                     ->label(__('sigcm.fields.report_status'))
                     ->badge()
-                    ->state(fn (ClinicalOrder $record): string => ($report = $record->diagnosticReports->sortByDesc('id')->first())
+                    ->state(fn (ClinicalOrder $record): string => ($report = $this->latestReport($record))
                         ? __("enums.report_status.{$report->status}")
                         : 'Sin informe')
-                    ->color(fn (ClinicalOrder $record): string => match ($record->diagnosticReports->sortByDesc('id')->first()?->status) {
+                    ->color(fn (ClinicalOrder $record): string => match ($this->latestReport($record)?->status) {
                         'reviewed', 'amended' => 'success',
                         'received' => 'info',
                         default => 'gray',
@@ -215,42 +216,61 @@ class ClinicalOrdersRelationManager extends RelationManager
                             ]),
                     ])
                     ->action(function (ClinicalOrder $record, array $data): void {
-                        try {
-                            app(RegistrarResultadoOrden::class)->handle(
+                        $this->runOrderAction(
+                            fn (): DiagnosticReport => app(RegistrarResultadoOrden::class)->handle(
                                 $record,
                                 interpretation: (string) $data['interpretation'],
                                 items: is_array($data['items'] ?? null) ? $data['items'] : [],
-                            );
-
-                            Notification::make()->title(__('sigcm.ui.notifications.report_registered'))->success()->send();
-                        } catch (Throwable $exception) {
-                            Notification::make()
-                                ->title(__('sigcm.ui.notifications.report_register_failed'))
-                                ->body(app(PostgresErrorTranslator::class)->message($exception))
-                                ->danger()
-                                ->send();
-                        }
+                            ),
+                            __('sigcm.ui.notifications.report_registered'),
+                            __('sigcm.ui.notifications.report_register_failed'),
+                        );
                     }),
                 Action::make('marcarRevisado')
                     ->label(__('sigcm.clinical.review_report'))
                     ->icon(Heroicon::OutlinedCheckBadge)
                     ->color('success')
-                    ->visible(function (ClinicalOrder $record): bool {
-                        $latest = $record->diagnosticReports->sortByDesc('id')->first();
-
-                        return $latest !== null && $latest->status === 'received';
-                    })
+                    ->visible(fn (ClinicalOrder $record): bool => $this->latestReport($record)?->status === 'received')
                     ->schema([
                         Textarea::make('interpretation')
                             ->label(__('sigcm.fields.interpretation'))
                             ->rows(2),
                     ])
                     ->action(function (ClinicalOrder $record, array $data): void {
-                        $latest = $record->diagnosticReports->sortByDesc('id')->firstOrFail();
+                        $latest = $this->latestReport($record);
 
-                        app(RevisarInformeDiagnostico::class)->handle($latest, (int) Auth::id(), $data['interpretation'] ?? null);
-                        Notification::make()->title(__('sigcm.ui.notifications.report_reviewed'))->success()->send();
+                        if (! $latest instanceof DiagnosticReport) {
+                            return;
+                        }
+
+                        $this->runOrderAction(
+                            fn (): DiagnosticReport => app(RevisarInformeDiagnostico::class)->handle($latest, (int) Auth::id(), $data['interpretation'] ?? null),
+                            __('sigcm.ui.notifications.report_reviewed'),
+                            __('sigcm.ui.notifications.report_register_failed'),
+                        );
                     }),
             ]);
+    }
+
+    private function latestReport(ClinicalOrder $record): ?DiagnosticReport
+    {
+        return $record->diagnosticReports->sortByDesc('id')->first();
+    }
+
+    /**
+     * @param  callable(): mixed  $callback
+     */
+    private function runOrderAction(callable $callback, string $successTitle, string $errorTitle): void
+    {
+        try {
+            $callback();
+            Notification::make()->title($successTitle)->success()->send();
+        } catch (Throwable $exception) {
+            Notification::make()
+                ->title($errorTitle)
+                ->body(app(PostgresErrorTranslator::class)->message($exception))
+                ->danger()
+                ->send();
+        }
     }
 }
