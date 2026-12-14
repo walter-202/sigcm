@@ -10,7 +10,6 @@ use App\Filament\Resources\CashSessions\Pages\ViewCashSession;
 use App\Filament\Resources\CashSessions\Schemas\CashSessionInfolist;
 use App\Filament\Resources\CashSessions\Tables\CashSessionsTable;
 use App\Models\CashSession;
-use App\Support\Sites\CurrentSite;
 use BackedEnum;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
@@ -89,12 +88,6 @@ class CashSessionResource extends Resource
 
         if (! $user->can('ViewAny:CobrosReport')) {
             $query->where('user_id', $user->getAuthIdentifier());
-        }
-
-        $siteId = app(CurrentSite::class)->id();
-
-        if ($siteId !== null) {
-            $query->where('site_id', $siteId);
         }
 
         return $query;

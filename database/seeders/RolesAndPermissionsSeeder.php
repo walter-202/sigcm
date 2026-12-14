@@ -148,8 +148,8 @@ class RolesAndPermissionsSeeder extends Seeder
         // Su sede: consulta y edición de los datos de esa sede, sin crear ni
         // borrar sedes.
         'ViewAny:Site', 'View:Site', 'Update:Site',
-        // Catálogo de servicios y precios de su sede.
-        'ViewAny:Service', 'View:Service', 'Create:Service', 'Update:Service', 'Delete:Service',
+        // Catálogo de servicios: consulta para `admin_sede` y administración de precios de su sede.
+        'ViewAny:Service', 'View:Service',
         'ViewAny:ServicePrice', 'View:ServicePrice', 'Create:ServicePrice', 'Update:ServicePrice', 'Delete:ServicePrice',
         // Cobros, pagos y caja. **Verifica** las transferencias de su sede, que
         // es la razón de ser del rol.

@@ -9,6 +9,7 @@ use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
+use App\Support\Appointments\AppointmentScope;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -44,7 +45,7 @@ class AppointmentsRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('starts_at')
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query
+            ->modifyQueryUsing(fn (Builder $query): Builder => AppointmentScope::apply($query)
                 ->with(['doctor', 'medicalConsultation'])
                 ->withCount('reschedules'))
             ->columns([
@@ -108,7 +109,9 @@ class AppointmentsRelationManager extends RelationManager
                     ->label(__('sigcm.actions.confirm'))
                     ->icon(Heroicon::OutlinedCheckCircle)
                     ->color('info')
-                    ->visible(fn (Appointment $record): bool => $record->status === AppointmentStatus::Pending)
+                    ->visible(fn (Appointment $record): bool => $record->status === AppointmentStatus::Pending
+                        && (Auth::user()?->can('update', $record) ?? false))
+                    ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
                     ->action(function (Appointment $record): void {
                         try {
                             app(ConfirmarCita::class)->handle($record, Auth::id());
@@ -124,7 +127,8 @@ class AppointmentsRelationManager extends RelationManager
                     ->visible(fn (Appointment $record): bool => in_array($record->status, [
                         AppointmentStatus::Pending,
                         AppointmentStatus::Confirmed,
-                    ], true))
+                    ], true) && (Auth::user()?->can('update', $record) ?? false))
+                    ->authorize(fn (Appointment $record): bool => Auth::user()?->can('update', $record) ?? false)
                     ->action(function (Appointment $record): void {
                         try {
                             app(RegistrarLlegada::class)->handle($record, Auth::id());

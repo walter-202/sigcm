@@ -26,9 +26,34 @@ class SiteSwitcher extends Component
 
     public function updatedSiteId(mixed $value): void
     {
-        $this->siteId = blank($value) ? null : (int) $value;
+        $user = auth()->user();
+        $requested = blank($value) ? null : (int) $value;
+        $currentSite = app(CurrentSite::class);
 
-        app(CurrentSite::class)->set($this->siteId);
+        if ($requested === null) {
+            if ($user === null || ! $user->hasRole('super_admin')) {
+                $this->siteId = $currentSite->resolveId($user);
+
+                return;
+            }
+
+            $this->siteId = null;
+            $currentSite->set(null);
+            $this->redirect(request()->header('Referer') ?? '/admin');
+
+            return;
+        }
+
+        $allowedIds = $currentSite->availableFor($user)->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all();
+
+        if (! in_array($requested, $allowedIds, true)) {
+            $this->siteId = $currentSite->resolveId($user);
+
+            return;
+        }
+
+        $this->siteId = $requested;
+        $currentSite->set($requested);
 
         $this->redirect(request()->header('Referer') ?? '/admin');
     }

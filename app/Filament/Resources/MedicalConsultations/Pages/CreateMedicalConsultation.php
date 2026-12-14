@@ -12,7 +12,7 @@ use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
-use App\Policies\MedicalConsultationPolicy;
+use App\Support\Clinical\ConsultationDoctorGuard;
 use App\Support\Clinical\VitalSignEvaluator;
 use App\Support\Database\PostgresErrorTranslator;
 use App\Support\Security\SignatureReauthGuard;
@@ -26,7 +26,6 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class CreateMedicalConsultation extends CreateRecord
@@ -78,6 +77,8 @@ class CreateMedicalConsultation extends CreateRecord
                 ->label(__('sigcm.consultation.actions.sign_now'))
                 ->icon(Heroicon::OutlinedShieldCheck)
                 ->color('success')
+                ->visible(fn (): bool => Auth::user()?->can('create', MedicalConsultation::class) ?? false)
+                ->authorize(fn (): bool => Auth::user()?->can('create', MedicalConsultation::class) ?? false)
                 ->modalDescription(__('sigcm.consultation.actions.sign_immutability_notice'))
                 ->modalSubmitActionLabel(__('sigcm.consultation.actions.sign_now_confirm'))
                 ->schema([
@@ -207,70 +208,11 @@ class CreateMedicalConsultation extends CreateRecord
     }
 
     /**
-     * Fija el médico de la consulta en el servidor: el perfil del usuario
-     * conectado manda sobre cualquier `doctor_id` enviado por Livewire.
-     *
-     * Además valida que la cita de origen sea del médico que atiende: un médico
-     * no puede abrir la consulta de una cita ajena ni cambiando el
-     * `appointment_id` a mano.
-     *
      * @param  array<string, mixed>  $data
      */
     private function resolveAttendingDoctorId(array $data): int
     {
-        $currentDoctorId = MedicalConsultationForm::currentDoctorId();
-
-        $appointmentId = filled($data['appointment_id'] ?? null) ? (int) $data['appointment_id'] : null;
-        $appointment = $appointmentId !== null ? Appointment::query()->find($appointmentId) : null;
-
-        if ($appointment instanceof Appointment) {
-            $this->assertAppointmentIsOwn($appointment, $currentDoctorId);
-        }
-
-        if ($currentDoctorId !== null) {
-            return $currentDoctorId;
-        }
-
-        $requested = (int) ($data['doctor_id'] ?? 0);
-
-        if ($requested > 0) {
-            return $requested;
-        }
-
-        $appointmentDoctorId = $appointment?->getAttribute('doctor_id');
-
-        if (filled($appointmentDoctorId)) {
-            return (int) $appointmentDoctorId;
-        }
-
-        throw ValidationException::withMessages([
-            'data.doctor_id' => __('sigcm.consultation.errors.doctor_required'),
-        ]);
-    }
-
-    /**
-     * Un médico solo abre la consulta de una cita suya. Quien firma a nombre de
-     * otro médico (super_admin con el permiso delegado) queda fuera de la regla.
-     *
-     * @throws ValidationException
-     */
-    private function assertAppointmentIsOwn(Appointment $appointment, ?int $currentDoctorId): void
-    {
-        if ($currentDoctorId === null) {
-            return;
-        }
-
-        if (MedicalConsultationPolicy::hasSignOnBehalfPermission(Auth::user())) {
-            return;
-        }
-
-        if ((int) $appointment->getAttribute('doctor_id') === $currentDoctorId) {
-            return;
-        }
-
-        throw ValidationException::withMessages([
-            'data.appointment_id' => __('sigcm.consultation.errors.appointment_not_own'),
-        ]);
+        return ConsultationDoctorGuard::resolveAttendingDoctorId($data);
     }
 
     protected function afterCreate(): void

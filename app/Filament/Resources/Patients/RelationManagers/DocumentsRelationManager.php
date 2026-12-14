@@ -129,6 +129,7 @@ class DocumentsRelationManager extends RelationManager
             ->headerActions([
                 CreateAction::make()
                     ->label(__('sigcm.actions.attach_document'))
+                    ->authorize(fn (): bool => Auth::user()?->can('create', ClinicalDocument::class) ?? false)
                     ->mutateDataUsing(function (array $data): array {
                         $path = (string) ($data['storage_path'] ?? '');
                         $mime = $path !== '' && Storage::disk('local')->exists($path)
@@ -148,7 +149,9 @@ class DocumentsRelationManager extends RelationManager
                 Action::make('descargar')
                     ->label(__('sigcm.actions.download'))
                     ->icon(Heroicon::OutlinedArrowDownTray)
-                    ->visible(fn (ClinicalDocument $record): bool => Storage::disk('local')->exists($record->storage_path))
+                    ->visible(fn (ClinicalDocument $record): bool => (Auth::user()?->can('view', $record) ?? false)
+                        && Storage::disk('local')->exists($record->storage_path))
+                    ->authorize(fn (ClinicalDocument $record): bool => Auth::user()?->can('view', $record) ?? false)
                     ->action(fn (ClinicalDocument $record) => Storage::disk('local')->download($record->storage_path)),
             ]);
     }

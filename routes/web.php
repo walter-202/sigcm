@@ -1,10 +1,13 @@
 <?php
 
+use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
+use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\MedicalConsultation;
 use App\Models\Payment;
 use App\Models\Prescription;
 use App\Models\Site;
 use App\Models\User;
+use App\Support\Audit\ClinicalCrossSiteAccess;
 use App\Support\Cobros\ReceiptNumber;
 use App\Support\Formatting\PrintableFormat;
 use Illuminate\Http\RedirectResponse;
@@ -20,14 +23,20 @@ Route::get('/', function (): RedirectResponse {
     return redirect('/admin');
 });
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware([
+    'auth',
+    EnsureUserIsActive::class,
+    EnsureRoleMultiFactorAuthenticationIsEnabled::class,
+])->group(function (): void {
     Route::get('/consultas/{consultation}/imprimir', function (MedicalConsultation $consultation): View {
-        abort_unless(Auth::user()?->can('view', $consultation) ?? false, 403);
+        $actor = Auth::user();
+        abort_unless($actor?->can('view', $consultation) ?? false, 403);
 
         $consultation->loadMissing([
             'patient.clinicalRecord',
             'doctor.user',
             'registeredBy',
+            'appointment',
             'observations',
             'diagnoses',
             'prescriptions.items',
@@ -36,19 +45,29 @@ Route::middleware('auth')->group(function (): void {
             'amendments.author',
         ]);
 
+        if ($actor instanceof User) {
+            ClinicalCrossSiteAccess::recordIfCrossSite($actor, $consultation);
+        }
+
         return view('print.consultation-summary', [
             'consultation' => $consultation,
         ]);
     })->name('sigcm.print.consultation');
 
     Route::get('/recetas/{prescription}/imprimir', function (Prescription $prescription): View {
-        abort_unless(Auth::user()?->can('view', $prescription) ?? false, 403);
+        $actor = Auth::user();
+        abort_unless($actor?->can('view', $prescription) ?? false, 403);
 
         $prescription->loadMissing([
             'consultation.patient.clinicalRecord',
             'consultation.doctor',
+            'consultation.appointment',
             'items',
         ]);
+
+        if ($actor instanceof User && $prescription->consultation instanceof MedicalConsultation) {
+            ClinicalCrossSiteAccess::recordIfCrossSite($actor, $prescription->consultation);
+        }
 
         return view('print.prescription', [
             'prescription' => $prescription,
@@ -56,7 +75,11 @@ Route::middleware('auth')->group(function (): void {
     })->name('sigcm.print.prescription');
 });
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware([
+    'auth',
+    EnsureUserIsActive::class,
+    EnsureRoleMultiFactorAuthenticationIsEnabled::class,
+])->group(function (): void {
     /**
      * Comprobante de un pago (#39). Va por una ruta autenticada y con permiso
      * porque el comprobante vive en el disco privado y contiene datos del

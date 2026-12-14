@@ -64,19 +64,37 @@ class CreateAppointment extends CreateRecord
     {
         $user = Auth::user();
 
-        if ($user === null || app(CurrentSite::class)->id() !== null) {
+        if ($user === null) {
             return;
         }
 
-        if (app(CurrentSite::class)->availableFor($user)->count() <= 1) {
+        $currentSite = app(CurrentSite::class);
+        $allowedSiteIds = $currentSite->availableFor($user)
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        if (filled($data['site_id'] ?? null)) {
+            if (! in_array((int) $data['site_id'], $allowedSiteIds, true)) {
+                throw ValidationException::withMessages([
+                    'data.site_id' => __('sedes.errors.site_not_allowed'),
+                ]);
+            }
+
             return;
         }
 
-        if (blank($data['site_id'] ?? null)) {
-            throw ValidationException::withMessages([
-                'data.site_id' => __('sedes.errors.site_required'),
-            ]);
+        if ($currentSite->id() !== null) {
+            return;
         }
+
+        if (count($allowedSiteIds) <= 1) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'data.site_id' => __('sedes.errors.site_required'),
+        ]);
     }
 
     /**

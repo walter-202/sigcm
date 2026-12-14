@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Patients\RelationManagers;
 
 use App\Enums\ConsultationStatus;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
+use App\Filament\Resources\Patients\RelationManagers\Concerns\AuditsClinicalRelationReads;
 use App\Models\MedicalConsultation;
 use Filament\Actions\Action;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class MedicalConsultationsRelationManager extends RelationManager
 {
+    use AuditsClinicalRelationReads;
+
     protected static string $relationship = 'medicalConsultations';
 
     protected static bool $isLazy = false;

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\MedicalConsultations\Pages;
 use App\Actions\Clinical\SincronizarImcConsulta;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\MedicalConsultation;
+use App\Support\Clinical\ConsultationDoctorGuard;
 use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -38,6 +39,17 @@ class EditMedicalConsultation extends EditRecord
             ViewAction::make(),
             DeleteAction::make(),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function mutateFormDataBeforeSave(array $data): array
+    {
+        $data['doctor_id'] = ConsultationDoctorGuard::resolveAttendingDoctorId($data);
+
+        return $data;
     }
 
     protected function afterSave(): void

@@ -8,6 +8,7 @@ use App\Filament\Resources\Charges\ChargeResource;
 use App\Listeners\Cobros\AssignReceiptNumber;
 use App\Listeners\Cobros\AttachPaymentToCashSession;
 use App\Models\Charge;
+use App\Models\Payment;
 use App\Support\Cobros\SigcmTenantResolver;
 use Filament\Panel;
 use Illuminate\Support\Facades\Event;
@@ -16,7 +17,6 @@ use Walter\Cobros\CobrosServiceProvider as CoreCobrosServiceProvider;
 use Walter\Cobros\Events\PaymentCompleted;
 use Walter\Cobros\Filament\CobrosPlugin;
 use Walter\Cobros\Filament\Contracts\TenantResolver;
-use Walter\Cobros\Models\Payment;
 
 /**
  * Cableado de cobros en SIGCM (#37–#40).

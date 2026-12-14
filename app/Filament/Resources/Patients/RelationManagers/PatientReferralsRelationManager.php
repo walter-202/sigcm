@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Patients\RelationManagers;
 
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
+use App\Filament\Resources\Patients\RelationManagers\Concerns\AuditsClinicalRelationReads;
 use App\Models\Referral;
 use Filament\Actions\Action;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class PatientReferralsRelationManager extends RelationManager
 {
+    use AuditsClinicalRelationReads;
+
     protected static string $relationship = 'referrals';
 
     protected static bool $isLazy = false;

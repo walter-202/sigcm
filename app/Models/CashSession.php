@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Scopes\CobrosSiteScope;
+use App\Models\Scopes\SiteScope;
 use Database\Factories\CashSessionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +35,7 @@ use Walter\Cobros\Models\Payment;
  * @property Carbon|null $closed_at
  * @property int $opening_cents
  */
+#[ScopedBy([SiteScope::class])]
 #[Fillable([
     'user_id',
     'site_id',
@@ -131,6 +134,7 @@ class CashSession extends Model
     public static function openFor(int $userId, int $siteId): ?self
     {
         return static::query()
+            ->withoutGlobalScope(SiteScope::class)
             ->open()
             ->where('user_id', $userId)
             ->where('site_id', $siteId)

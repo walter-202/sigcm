@@ -12,6 +12,7 @@ use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Queries\PacienteDuplicadoQuery;
 use App\Queries\PacienteResumenQuery;
+use App\Support\Appointments\AppointmentScope;
 use App\Support\Clinical\VitalSignEvaluator;
 use App\Support\Sites\ClinicTimezone;
 use Closure;
@@ -162,7 +163,7 @@ class MedicalConsultationForm
                         ->relationship(
                             name: 'appointment',
                             titleAttribute: 'id',
-                            modifyQueryUsing: fn (Builder $query, ?MedicalConsultation $record): Builder => $query
+                            modifyQueryUsing: fn (Builder $query, ?MedicalConsultation $record): Builder => AppointmentScope::apply($query)
                                 ->with(['patient', 'doctor'])
                                 ->where(function (Builder $sub) use ($record): void {
                                     $sub->whereDoesntHave('medicalConsultation');

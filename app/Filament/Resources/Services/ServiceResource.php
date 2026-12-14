@@ -18,7 +18,6 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 /**
@@ -62,20 +61,6 @@ class ServiceResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return ServiceForm::configure($schema);
-    }
-
-    /**
-     * El nombre, la duración y el estado del servicio son del catálogo global:
-     * un administrador de sede no los cambia.
-     */
-    public static function canCreate(): bool
-    {
-        return auth()->user()?->hasRole('super_admin') ?? false;
-    }
-
-    public static function canEdit(Model $record): bool
-    {
-        return auth()->user()?->hasRole('super_admin') ?? false;
     }
 
     public static function table(Table $table): Table

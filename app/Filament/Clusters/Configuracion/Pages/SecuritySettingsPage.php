@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Clusters\Configuracion\Pages;
 
 use App\Filament\Clusters\Configuracion\ConfiguracionCluster;
+use App\Providers\Filament\AdminPanelProvider;
 use App\Settings\SecuritySettings;
 use BackedEnum;
 use Filament\Forms\Components\Select;
@@ -15,6 +16,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
+use Spatie\Permission\Models\Role;
 use UnitEnum;
 
 /**
@@ -64,11 +66,11 @@ class SecuritySettingsPage extends SettingsPage
                         Select::make('mfa_required_roles')
                             ->label(__('ajustes.security.mfa_required_roles'))
                             ->multiple()
-                            ->options(fn (): array => [
-                                'super_admin' => __('ajustes.roles.super_admin'),
-                                'medico' => __('ajustes.roles.medico'),
-                                'recepcion' => __('ajustes.roles.recepcion'),
-                            ])
+                            ->options(fn (): array => Role::query()
+                                ->orderBy('name')
+                                ->pluck('name')
+                                ->mapWithKeys(static fn (string $name): array => [$name => AdminPanelProvider::roleLabel($name)])
+                                ->all())
                             ->required(),
                         Toggle::make('require_password_on_sign')
                             ->label(__('ajustes.security.require_password_on_sign')),

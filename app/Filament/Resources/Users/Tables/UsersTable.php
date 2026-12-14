@@ -84,9 +84,15 @@ class UsersTable
                         : Heroicon::OutlinedLockOpen)
                     ->color(fn (User $record): string => $record->is_active ? 'warning' : 'success')
                     ->requiresConfirmation()
-                    ->visible(fn (User $record): bool => $record->id !== Auth::id() && (Auth::user()?->can('update', $record) ?? false))
+                    ->visible(fn (User $record): bool => self::canToggleAccess($record))
+                    ->authorize(fn (User $record): bool => self::canToggleAccess($record))
                     ->action(function (User $record): void {
                         $nextState = ! $record->is_active;
+
+                        if (! UserAssignmentGuard::isSuperAdmin(Auth::user())) {
+                            UserAssignmentGuard::assertCanSetActive($nextState);
+                        }
+
                         $record->update(['is_active' => $nextState]);
 
                         Notification::make()
@@ -101,6 +107,7 @@ class UsersTable
                     ->icon(Heroicon::OutlinedKey)
                     ->color('gray')
                     ->visible(fn (User $record): bool => UserResource::canEdit($record))
+                    ->authorize(fn (User $record): bool => UserResource::canEdit($record))
                     ->schema([
                         TextInput::make('password')
                             ->label(__('sigcm.fields.new_password'))
@@ -159,5 +166,21 @@ class UsersTable
                             ->send();
                     }),
             ]);
+    }
+
+    private static function canToggleAccess(User $record): bool
+    {
+        $actor = Auth::user();
+
+        if (! $actor instanceof User || $record->id === $actor->getKey()) {
+            return false;
+        }
+
+        if (! $actor->can('update', $record)) {
+            return false;
+        }
+
+        // Desactivar una cuenta está reservado a `super_admin` (UserAssignmentGuard).
+        return ! $record->is_active || UserAssignmentGuard::isSuperAdmin($actor);
     }
 }

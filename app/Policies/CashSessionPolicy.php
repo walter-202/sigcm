@@ -29,12 +29,16 @@ class CashSessionPolicy
             return false;
         }
 
-        if ($this->canSeeAll($authUser)) {
+        if ($this->isSuperAdmin($authUser)) {
             return true;
         }
 
-        return (int) $session->user_id === (int) $authUser->getAuthIdentifier()
-            && $this->belongsToUserSite($authUser, (int) $session->site_id);
+        if (! $this->belongsToUserSite($authUser, (int) $session->site_id)) {
+            return false;
+        }
+
+        return $authUser->can('ViewAny:CobrosReport')
+            || (int) $session->user_id === (int) $authUser->getAuthIdentifier();
     }
 
     public function create(AuthUser $authUser): bool
@@ -48,9 +52,16 @@ class CashSessionPolicy
             return false;
         }
 
-        return $this->canSeeAll($authUser)
-            || ((int) $session->user_id === (int) $authUser->getAuthIdentifier()
-                && $this->belongsToUserSite($authUser, (int) $session->site_id));
+        if ($this->isSuperAdmin($authUser)) {
+            return true;
+        }
+
+        if (! $this->belongsToUserSite($authUser, (int) $session->site_id)) {
+            return false;
+        }
+
+        return $authUser->can('ViewAny:CobrosReport')
+            || (int) $session->user_id === (int) $authUser->getAuthIdentifier();
     }
 
     public function delete(AuthUser $authUser, CashSession $session): bool
@@ -71,10 +82,9 @@ class CashSessionPolicy
         return $authUser->can('ViewAny:CobrosReport');
     }
 
-    private function canSeeAll(AuthUser $authUser): bool
+    private function isSuperAdmin(AuthUser $authUser): bool
     {
-        return method_exists($authUser, 'hasRole') && $authUser->hasRole('super_admin')
-            || $authUser->can('ViewAny:CobrosReport');
+        return method_exists($authUser, 'hasRole') && $authUser->hasRole('super_admin');
     }
 
     private function belongsToUserSite(AuthUser $authUser, int $siteId): bool
