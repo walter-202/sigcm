@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\MedicalConsultations\Pages;
 
+use App\Actions\Clinical\SincronizarImcConsulta;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
+use App\Models\MedicalConsultation;
 use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -15,6 +17,8 @@ use Illuminate\Database\QueryException;
 class EditMedicalConsultation extends EditRecord
 {
     protected static string $resource = MedicalConsultationResource::class;
+
+    protected ?bool $hasUnsavedDataChangesAlert = true;
 
     protected function getSaveFormAction(): Action
     {
@@ -34,6 +38,13 @@ class EditMedicalConsultation extends EditRecord
             ViewAction::make(),
             DeleteAction::make(),
         ];
+    }
+
+    protected function afterSave(): void
+    {
+        if ($this->record instanceof MedicalConsultation) {
+            app(SincronizarImcConsulta::class)->handle($this->record);
+        }
     }
 
     /**

@@ -4,12 +4,15 @@ namespace App\Filament\Resources\MedicalConsultations\Schemas;
 
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\Patients\PatientResource;
+use App\Models\ClinicalObservation;
 use App\Models\MedicalConsultation;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
 
 class MedicalConsultationInfolist
 {
@@ -85,19 +88,46 @@ class MedicalConsultationInfolist
 
                 Section::make(__('sigcm.consultation.sections.vitals'))
                     ->schema([
+                        Callout::make(__('sigcm.consultation.vitals.alerts.out_of_normal_heading'))
+                            ->warning()
+                            ->icon(Heroicon::OutlinedExclamationTriangle)
+                            ->visible(fn (MedicalConsultation $record): bool => $record->observations->contains(
+                                static fn (ClinicalObservation $obs): bool => $obs->assessment()->isAbnormal(),
+                            ))
+                            ->description(function (MedicalConsultation $record): string {
+                                $items = $record->observations
+                                    ->map(static fn (ClinicalObservation $obs) => $obs->assessment())
+                                    ->filter(static fn ($assessment): bool => $assessment->isAbnormal() && $assessment->alertMessage !== null)
+                                    ->pluck('alertMessage')
+                                    ->all();
+
+                                return (string) __('sigcm.consultation.vitals.alerts.out_of_normal_body', [
+                                    'items' => implode(' · ', $items),
+                                ]);
+                            }),
+
                         RepeatableEntry::make('observations')
                             ->label(__('sigcm.fields.vitals_entries'))
                             ->columns(4)
                             ->schema([
                                 TextEntry::make('code')
                                     ->label(__('sigcm.fields.parameter'))
-                                    ->badge(),
+                                    ->state(fn (ClinicalObservation $record): string => $record->codeLabel()),
                                 TextEntry::make('value_display')
                                     ->label(__('sigcm.fields.value'))
-                                    ->state(fn ($record): string => $record->value_text ?? (string) $record->value_number),
-                                TextEntry::make('unit_code')
-                                    ->label(__('sigcm.fields.unit'))
-                                    ->placeholder('-'),
+                                    ->state(fn (ClinicalObservation $record): string => trim("{$record->formattedValue()} {$record->unit_code}")),
+                                TextEntry::make('vital_status')
+                                    ->label(__('sigcm.fields.status'))
+                                    ->badge()
+                                    ->color(fn (ClinicalObservation $record): string => $record->assessment()->color)
+                                    ->state(fn (ClinicalObservation $record): string => $record->assessment()->badgeText)
+                                    ->helperText(function (ClinicalObservation $record): ?string {
+                                        $range = $record->assessment()->referenceRange;
+
+                                        return $range !== null
+                                            ? (string) __('sigcm.consultation.vitals.reference_range', ['range' => $range])
+                                            : null;
+                                    }),
                                 TextEntry::make('observed_at')
                                     ->label(__('sigcm.fields.observed_at'))
                                     ->dateTime(),

@@ -9,6 +9,7 @@ use App\Models\MedicalConsultation;
 use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
 use App\Support\Audit\AuditActorSession;
+use App\Support\Clinical\VitalSignEvaluator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -19,6 +20,8 @@ final class RegistrarYFirmarConsulta
 {
     public function __construct(
         private readonly FirmarConsulta $firmarConsulta,
+        private readonly SincronizarImcConsulta $sincronizarImc,
+        private readonly VitalSignEvaluator $vitalEvaluator,
     ) {}
 
     /**
@@ -126,15 +129,23 @@ final class RegistrarYFirmarConsulta
             ]);
 
             foreach ($observations as $obs) {
+                $normalizedObs = $this->vitalEvaluator->normalizeObservationPayload($obs);
+
+                if (($normalizedObs['code'] ?? '') === 'bmi') {
+                    continue;
+                }
+
                 $consultation->observations()->create([
-                    'code' => (string) $obs['code'],
-                    'value_number' => filled($obs['value_number'] ?? null) ? $obs['value_number'] : null,
-                    'value_text' => filled($obs['value_text'] ?? null) ? (string) $obs['value_text'] : null,
-                    'unit_code' => filled($obs['unit_code'] ?? null) ? (string) $obs['unit_code'] : null,
-                    'observed_at' => filled($obs['observed_at'] ?? null) ? $obs['observed_at'] : now(),
+                    'code' => (string) $normalizedObs['code'],
+                    'value_number' => filled($normalizedObs['value_number'] ?? null) ? $normalizedObs['value_number'] : null,
+                    'value_text' => filled($normalizedObs['value_text'] ?? null) ? (string) $normalizedObs['value_text'] : null,
+                    'unit_code' => filled($normalizedObs['unit_code'] ?? null) ? (string) $normalizedObs['unit_code'] : null,
+                    'observed_at' => filled($normalizedObs['observed_at'] ?? null) ? $normalizedObs['observed_at'] : now(),
                     'created_at' => now(),
                 ]);
             }
+
+            $this->sincronizarImc->handle($consultation);
 
             foreach ($diagnoses as $dx) {
                 $consultation->diagnoses()->create([

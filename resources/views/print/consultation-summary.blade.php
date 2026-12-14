@@ -17,6 +17,12 @@
         table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
         th, td { border: 1px solid #d1d5db; padding: 6px 8px; text-align: left; }
         th { background: #f3f4f6; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 600; }
+        .badge-success { background: #dcfce7; color: #166534; }
+        .badge-warning { background: #fef3c7; color: #92400e; }
+        .badge-danger { background: #fee2e2; color: #991b1b; }
+        .badge-gray { background: #f3f4f6; color: #374151; }
+        .ref { display: block; color: #6b7280; font-size: 11px; margin-top: 2px; }
         .signature { margin-top: 36px; border-top: 1px solid #9ca3af; width: 280px; padding-top: 6px; font-size: 13px; }
         @media print {
             .toolbar { display: none; }
@@ -80,13 +86,20 @@
         <div class="section">
             <h2>{{ __('sigcm.consultation.sections.vitals') }}</h2>
             <table>
-                <thead><tr><th>{{ __('sigcm.fields.parameter') }}</th><th>{{ __('sigcm.fields.value') }}</th><th>{{ __('sigcm.fields.unit') }}</th><th>{{ __('sigcm.fields.date_time') }}</th></tr></thead>
+                <thead><tr><th>{{ __('sigcm.fields.parameter') }}</th><th>{{ __('sigcm.fields.value') }}</th><th>{{ __('sigcm.fields.unit') }}</th><th>{{ __('sigcm.fields.status') }}</th><th>{{ __('sigcm.fields.date_time') }}</th></tr></thead>
                 <tbody>
                     @foreach ($consultation->observations as $obs)
+                        @php($assessment = $obs->assessment())
                         <tr>
-                            <td>{{ $obs->code }}</td>
-                            <td>{{ $obs->value_text ?? $obs->value_number }}</td>
+                            <td>{{ $obs->codeLabel() }}</td>
+                            <td>{{ $obs->formattedValue() }}</td>
                             <td>{{ $obs->unit_code ?: '-' }}</td>
+                            <td>
+                                <span class="badge badge-{{ $assessment->color }}">{{ $assessment->badgeText }}</span>
+                                @if ($assessment->referenceRange)
+                                    <span class="ref">{{ __('sigcm.consultation.vitals.reference_range', ['range' => $assessment->referenceRange]) }}</span>
+                                @endif
+                            </td>
                             <td>{{ \App\Support\Formatting\PrintableFormat::dateTime($obs->observed_at) }}</td>
                         </tr>
                     @endforeach

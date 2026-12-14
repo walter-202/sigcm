@@ -141,7 +141,7 @@ class MedicalConsultationResource extends Resource
             'doctor',
             'registeredBy',
             'appointment',
-            'observations',
+            'observations.observationCode',
             'diagnoses',
         ]);
     }

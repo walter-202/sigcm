@@ -375,10 +375,12 @@ class SigcmBacklogValidationTest extends TestCase
 
             $this->actingAs($medico);
 
-            // VerPaciente renderiza el grid de 3 columnas con CSS propio y sin nombres DEMO
+            // VerPaciente renderiza el resumen nativo Filament 5 y sin nombres DEMO
             $this->get("/admin/patients/{$patient->id}")
                 ->assertOk()
-                ->assertSee('sigcm-summary-grid')
+                ->assertSee(__('sigcm.patients.cards.patient_data'))
+                ->assertSee(__('sigcm.patients.cards.contact_and_consent'))
+                ->assertSee(__('sigcm.patients.cards.clinical_alerts'))
                 ->assertSee($patient->full_name)
                 ->assertDontSee('Paciente DEMO');
 

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\MedicalConsultations\Pages;
 
 use App\Actions\Clinical\RegistrarYFirmarConsulta;
+use App\Actions\Clinical\SincronizarImcConsulta;
 use App\Enums\ConsultationStatus;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Filament\Resources\MedicalConsultations\Schemas\MedicalConsultationForm;
@@ -12,6 +13,7 @@ use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
+use App\Support\Clinical\VitalSignEvaluator;
 use App\Support\Database\PostgresErrorTranslator;
 use App\Support\Security\SignatureReauthGuard;
 use Filament\Actions\Action;
@@ -30,6 +32,8 @@ use Throwable;
 class CreateMedicalConsultation extends CreateRecord
 {
     protected static string $resource = MedicalConsultationResource::class;
+
+    protected ?bool $hasUnsavedDataChangesAlert = true;
 
     /**
      * Una cita de otro médico no se abre ni se precarga: el formulario llegaba
@@ -103,7 +107,12 @@ class CreateMedicalConsultation extends CreateRecord
                     $rawState = $this->form->getRawState();
                     $formState['doctor_id'] = $this->resolveAttendingDoctorId($formState);
                     $formState['diagnoses'] = is_array($rawState['diagnoses'] ?? null) ? $rawState['diagnoses'] : [];
-                    $formState['observations'] = is_array($rawState['observations'] ?? null) ? $rawState['observations'] : [];
+                    $evaluator = app(VitalSignEvaluator::class);
+                    $observations = is_array($rawState['observations'] ?? null) ? $rawState['observations'] : [];
+                    $formState['observations'] = array_map(
+                        static fn (mixed $item): array => is_array($item) ? $evaluator->normalizeObservationPayload($item) : [],
+                        $observations,
+                    );
 
                     try {
                         if ($actor instanceof User) {
@@ -262,6 +271,13 @@ class CreateMedicalConsultation extends CreateRecord
         throw ValidationException::withMessages([
             'data.appointment_id' => __('sigcm.consultation.errors.appointment_not_own'),
         ]);
+    }
+
+    protected function afterCreate(): void
+    {
+        if ($this->record instanceof MedicalConsultation) {
+            app(SincronizarImcConsulta::class)->handle($this->record);
+        }
     }
 
     /**

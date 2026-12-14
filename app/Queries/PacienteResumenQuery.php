@@ -28,7 +28,7 @@ final class PacienteResumenQuery
 
         if (! array_key_exists($patientId, $this->latestConsultations)) {
             $consultation = $patient->medicalConsultations()
-                ->with('doctor')
+                ->with(['doctor', 'observations.observationCode'])
                 ->orderByDesc('occurred_at')
                 ->first();
 

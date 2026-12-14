@@ -9,6 +9,7 @@ use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\ClinicalRecords\ClinicalRecordResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\CareEpisode;
+use App\Models\ClinicalObservation;
 use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\PatientCondition;
@@ -66,6 +67,39 @@ class PatientInfolist
                                     ->url(fn (Patient $record): ?string => ($consultation = $resumen->latestConsultation($record))
                                         ? MedicalConsultationResource::getUrl('view', ['record' => $consultation])
                                         : null),
+                                TextEntry::make('last_consultation_vitals')
+                                    ->label(__('sigcm.consultation.sections.vitals'))
+                                    ->badge()
+                                    ->color(function (Patient $record) use ($resumen): string {
+                                        $consultation = $resumen->latestConsultation($record);
+
+                                        if (! $consultation instanceof MedicalConsultation || $consultation->observations->isEmpty()) {
+                                            return 'gray';
+                                        }
+
+                                        $hasAbnormal = $consultation->observations->contains(
+                                            static fn (ClinicalObservation $obs): bool => $obs->assessment()->isAbnormal(),
+                                        );
+
+                                        return $hasAbnormal ? 'warning' : 'success';
+                                    })
+                                    ->state(function (Patient $record) use ($resumen): array|string {
+                                        $consultation = $resumen->latestConsultation($record);
+
+                                        if (! $consultation instanceof MedicalConsultation || $consultation->observations->isEmpty()) {
+                                            return (string) __('sigcm.ui.infolist.placeholders.no_vitals');
+                                        }
+
+                                        return $consultation->observations
+                                            ->map(static function (ClinicalObservation $obs): string {
+                                                $assessment = $obs->assessment();
+                                                $flag = $assessment->isAbnormal() ? " · {$assessment->badgeText}" : '';
+
+                                                return "{$obs->codeLabel()}: {$obs->formattedValue()} {$obs->unit_code}{$flag}";
+                                            })
+                                            ->all();
+                                    })
+                                    ->columnSpanFull(),
                             ]),
 
                         Section::make(__('sigcm.patients.cards.next_appointment'))
