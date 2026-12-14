@@ -755,4 +755,24 @@ return [
         ],
         'wait_minutes' => ':minutes min',
     ],
+
+    'reception_today' => [
+        'nav' => 'Hoy en recepción',
+        'title' => 'Mostrador de hoy',
+        'subtitle' => 'Recepción de pacientes, verificación de llegadas y control rápido de agenda del día.',
+        'badge_tooltip' => ':in_room en sala · :expired vencidas hoy',
+        'counters' => [
+            'in_room' => 'En sala ahora',
+            'expired_today' => 'Vencidas hoy',
+        ],
+        'no_allergies' => 'Sin alergias',
+        'actions' => [
+            'check_in' => 'Llegó (en sala)',
+            'bulk_confirm' => 'Confirmar seleccionadas',
+            'correct_expired' => 'Corregir vencida',
+        ],
+        'bulk_confirmed_ok' => '{0} No hubo citas pendientes por confirmar.|{1} Se confirmó 1 cita pendiente.|[2,*] Se confirmaron :count citas pendientes.',
+        'empty_heading' => 'No hay citas para hoy',
+        'empty_description' => 'No existen citas registradas en la sede actual para la fecha de hoy. Puedes agendar una nueva cita desde aquí.',
+    ],
 ];

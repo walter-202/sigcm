@@ -60,14 +60,17 @@ class AppointmentsRelationManager extends RelationManager
                     ->sortable(),
                 TextColumn::make('ends_at')
                     ->label(__('sigcm.fields.ends_at'))
-                    ->time(),
+                    ->time()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('doctor.full_name')
                     ->label(__('sigcm.fields.doctor'))
+                    ->wrap()
                     ->searchable(['first_names', 'last_names']),
                 TextColumn::make('reason')
                     ->label(__('sigcm.fields.reason'))
                     ->limit(35)
-                    ->placeholder('-'),
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('status')
                     ->label(__('sigcm.fields.status'))
                     ->badge()
@@ -78,7 +81,8 @@ class AppointmentsRelationManager extends RelationManager
                 TextColumn::make('reschedules_count')
                     ->label(__('sigcm.fields.reschedules_count'))
                     ->badge()
-                    ->color('gray'),
+                    ->color('gray')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('medicalConsultation.id')
                     ->label(__('sigcm.fields.consultation'))
                     ->badge()

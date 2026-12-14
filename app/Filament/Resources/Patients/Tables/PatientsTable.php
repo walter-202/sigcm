@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Patients\Tables;
 use App\Enums\DocumentType;
 use App\Enums\Sex;
 use App\Filament\Exports\PatientExporter;
+use App\Models\Patient;
 use Filament\Actions\EditAction;
 use Filament\Actions\ExportAction;
 use Filament\Actions\ViewAction;
@@ -23,9 +24,11 @@ class PatientsTable
                 TextColumn::make('id')
                     ->label(__('sigcm.fields.id'))
                     ->numeric()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('full_name')
                     ->label(__('sigcm.fields.full_name'))
+                    ->wrap()
                     ->searchable(['first_names', 'last_names'])
                     ->sortable(['last_names', 'first_names']),
                 TextColumn::make('document_type')
@@ -33,16 +36,21 @@ class PatientsTable
                     ->badge()
                     ->color('gray')
                     ->formatStateUsing(fn (?string $state): string => DocumentType::tryFrom((string) $state)?->shortLabel() ?? '-')
-                    ->placeholder('-'),
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('document_number')
                     ->label(__('sigcm.fields.document'))
+                    ->formatStateUsing(fn (?string $state, Patient $record): string => filled($state)
+                        ? (filled($record->document_type) ? "{$record->document_type}-{$state}" : $state)
+                        : '-')
                     ->searchable()
                     ->placeholder('-'),
                 TextColumn::make('birth_date')
                     ->label(__('sigcm.fields.birth_date'))
                     ->date()
                     ->sortable()
-                    ->placeholder('-'),
+                    ->placeholder('-')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('clinicalRecord.id')
                     ->label(__('sigcm.fields.clinical_record'))
                     ->badge()
@@ -59,7 +67,7 @@ class PatientsTable
                     ->color('gray')
                     ->formatStateUsing(fn (?string $state): string => Sex::tryFrom((string) $state)?->getLabel() ?? '-')
                     ->placeholder('-')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 IconColumn::make('is_active')
                     ->label(__('sigcm.fields.active'))
                     ->boolean(),

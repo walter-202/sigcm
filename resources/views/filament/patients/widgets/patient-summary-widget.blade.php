@@ -24,10 +24,10 @@
 
             .sigcm-summary-row {
                 display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: 0.75rem;
-                padding-bottom: 0.375rem;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 0.125rem;
+                padding-bottom: 0.5rem;
                 border-bottom: 1px solid rgba(128, 128, 128, 0.14);
             }
 
@@ -37,8 +37,8 @@
             }
 
             .sigcm-summary-term {
+                font-size: 0.75rem;
                 color: #6b7280;
-                flex-shrink: 0;
             }
 
             :is(.dark) .sigcm-summary-term {
@@ -46,10 +46,11 @@
             }
 
             .sigcm-summary-val {
+                width: 100%;
                 font-weight: 500;
                 color: #111827;
-                text-align: right;
-                overflow-wrap: anywhere;
+                text-align: left;
+                overflow-wrap: break-word;
             }
 
             :is(.dark) .sigcm-summary-val {

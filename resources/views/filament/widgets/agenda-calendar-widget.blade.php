@@ -32,10 +32,14 @@
             </span>
 
             @foreach ($this->getStatusLegend() as $status)
-                <span class="sigcm-agenda-legend-item" role="listitem">
+                <span
+                    class="sigcm-agenda-legend-pill"
+                    role="listitem"
+                    style="background-color: {{ $status['background'] }}; color: {{ $status['text'] }}; border-color: {{ $status['text'] }}33;"
+                >
                     <span
-                        class="sigcm-agenda-legend-swatch"
-                        style="background-color: {{ $status['background'] }}; color: {{ $status['text'] }};"
+                        class="sigcm-agenda-legend-dot"
+                        style="background-color: {{ $status['text'] }};"
                         aria-hidden="true"
                     ></span>
                     {{ $status['label'] }}
@@ -59,7 +63,7 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 0.5rem 1rem;
+        gap: 0.375rem 0.625rem;
         font-size: 0.8125rem;
         color: #374151;
     }
@@ -72,18 +76,23 @@
         font-weight: 600;
     }
 
-    .sigcm-agenda-legend-item {
+    .sigcm-agenda-legend-pill {
         display: inline-flex;
         align-items: center;
         gap: 0.375rem;
+        padding: 0.25rem 0.625rem;
+        border-radius: 9999px;
+        border: 1px solid transparent;
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.2;
     }
 
-    .sigcm-agenda-legend-swatch {
+    .sigcm-agenda-legend-dot {
         display: inline-block;
-        width: 0.875rem;
-        height: 0.875rem;
-        border-radius: 0.25rem;
-        border: 1px solid rgb(0 0 0 / 0.1);
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 9999px;
     }
 
     .sigcm-agenda-calendar [calendar-context-menu] [popover] {

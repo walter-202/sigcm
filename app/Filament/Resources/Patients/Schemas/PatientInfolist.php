@@ -67,6 +67,7 @@ class PatientInfolist
 
                         Section::make(__('sigcm.patients.cards.next_appointment'))
                             ->columns(2)
+                            ->columnSpan(fn (): int => self::canViewClinicalData() ? 1 : 2)
                             ->schema([
                                 TextEntry::make('next_appointment_date')
                                     ->label(__('sigcm.fields.next_appointment_date'))
