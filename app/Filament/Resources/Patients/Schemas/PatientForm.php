@@ -26,6 +26,8 @@ class PatientForm
     {
         return $schema
             ->components([
+                ...PatientDuplicateCallouts::callouts(ignoreCurrentPatient: true),
+
                 Section::make(__('sigcm.patients.form.identification_section'))
                     ->description(__('sigcm.patients.form.identification_desc'))
                     ->columnSpanFull()
@@ -36,12 +38,14 @@ class PatientForm
                                     ->label(__('sigcm.fields.first_names'))
                                     ->placeholder(__('sigcm.patients.form.first_names_placeholder'))
                                     ->required()
+                                    ->live(onBlur: true)
                                     ->maxLength(150)
                                     ->columnSpan(['default' => 12, 'md' => 6]),
                                 TextInput::make('last_names')
                                     ->label(__('sigcm.fields.last_names'))
                                     ->placeholder(__('sigcm.patients.form.last_names_placeholder'))
                                     ->required()
+                                    ->live(onBlur: true)
                                     ->maxLength(150)
                                     ->columnSpan(['default' => 12, 'md' => 6]),
                                 Select::make('document_type')
@@ -55,6 +59,7 @@ class PatientForm
                                     ->placeholder(__('sigcm.patients.form.document_number_placeholder'))
                                     ->helperText(__('sigcm.patients.form.document_helper'))
                                     ->required()
+                                    ->live(onBlur: true)
                                     ->rule(fn (Get $get) => PatientContactRules::documentNumberRule(
                                         fn (): mixed => $get('document_type'),
                                     ))

@@ -19,11 +19,12 @@ use Illuminate\Database\Eloquent\Builder;
 final class EscritorioMedicoQuery
 {
     /**
-     * Identificador del médico solo cuando la cuenta opera con rol `medico` y perfil vinculado.
+     * Identificador del médico cuando la cuenta tiene permiso Shield para el
+     * escritorio del médico y un perfil profesional vinculado.
      */
     public function doctorIdFor(?User $user): ?int
     {
-        if (! $user instanceof User || ! $user->hasRole('medico')) {
+        if (! $user instanceof User || ! $user->can('View:MedicoHoyWidget')) {
             return null;
         }
 

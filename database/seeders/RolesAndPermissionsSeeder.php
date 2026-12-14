@@ -45,6 +45,8 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:User', 'View:User', 'Create:User', 'Update:User',
         'ViewAny:Role', 'View:Role', 'Create:Role', 'Update:Role', 'Delete:Role',
         'View:SigcmStatsOverviewWidget',
+        'View:MedicoHoyWidget',
+        'View:RecepcionHoy',
         'View:BitacoraAuditoriaPage',
         'View:HorarioAtencionPage',
         // Multisede (#36): catálogo de sedes, solo administración.
@@ -85,6 +87,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:Doctor', 'View:Doctor',
         'ViewAny:Prescription', 'View:Prescription', 'Create:Prescription', 'Update:Prescription',
         'View:SigcmStatsOverviewWidget',
+        'View:MedicoHoyWidget',
         // Práctica clínica: acceso completo a los datos del expediente.
         'ViewAny:PatientAllergy', 'View:PatientAllergy', 'Create:PatientAllergy', 'Update:PatientAllergy',
         'ViewAny:PatientCondition', 'View:PatientCondition', 'Create:PatientCondition', 'Update:PatientCondition',
@@ -115,6 +118,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'ViewAny:Appointment', 'View:Appointment', 'Create:Appointment', 'Update:Appointment',
         'ViewAny:Doctor', 'View:Doctor',
         'View:SigcmStatsOverviewWidget',
+        'View:RecepcionHoy',
         'ViewAny:PatientAllergy', 'View:PatientAllergy',
         'ViewAny:AppointmentReschedule', 'View:AppointmentReschedule',
         // Servicios: consulta del catálogo y sus precios.
@@ -159,6 +163,7 @@ class RolesAndPermissionsSeeder extends Seeder
         // Sus usuarios. La política acota además a las sedes del actor.
         'ViewAny:User', 'View:User', 'Create:User', 'Update:User',
         'View:SigcmStatsOverviewWidget',
+        'View:RecepcionHoy',
     ];
 
     public function run(): void

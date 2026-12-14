@@ -20,13 +20,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 final class RecepcionHoyQuery
 {
-    /** @var list<string> */
-    private const array ALLOWED_ROLES = ['recepcion', 'admin_sede', 'super_admin'];
-
     public function canAccess(?User $user): bool
     {
         return $user instanceof User
-            && $user->hasAnyRole(self::ALLOWED_ROLES)
+            && $user->can('View:RecepcionHoy')
             && $user->can('viewAny', Appointment::class);
     }
 

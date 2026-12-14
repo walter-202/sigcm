@@ -12,7 +12,11 @@ use App\Queries\LaboratorioDclQuery;
 use App\Support\Appointments\AppointmentScope;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
@@ -62,6 +66,37 @@ class AgendaMedicaPage extends Page
         return Auth::user()?->can('viewAny', Appointment::class) ?? false;
     }
 
+    public function filtersSchema(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make()
+                    ->compact()
+                    ->schema([
+                        Grid::make(['default' => 1, 'md' => 2])
+                            ->schema([
+                                Select::make('doctorId')
+                                    ->label(__('sigcm.schedule.filter_doctor'))
+                                    ->options(fn (): array => $this->doctorOptions())
+                                    ->placeholder(fn (): ?string => $this->isLimitedToOwnAgenda()
+                                        ? null
+                                        : __('sigcm.schedule.all_doctors'))
+                                    ->selectablePlaceholder(fn (): bool => ! $this->isLimitedToOwnAgenda())
+                                    ->searchable()
+                                    ->native(false)
+                                    ->disabled(fn (): bool => $this->isLimitedToOwnAgenda())
+                                    ->live(),
+                                Select::make('statusFilter')
+                                    ->label(__('sigcm.schedule.filter_status'))
+                                    ->options(AppointmentStatus::class)
+                                    ->placeholder(__('sigcm.schedule.all_statuses'))
+                                    ->native(false)
+                                    ->live(),
+                            ]),
+                    ]),
+            ]);
+    }
+
     public function updatedDoctorId(): void
     {
         $this->dispatch('agenda-filter-updated', doctorId: $this->doctorId, statusFilter: $this->statusFilter);
@@ -96,22 +131,33 @@ class AgendaMedicaPage extends Page
      */
     protected function getViewData(): array
     {
-        $limitedToOwnAgenda = AppointmentScope::limitedToOwnDoctor(Auth::user() ?? new User);
-        $ownDoctorId = AppointmentPolicy::doctorIdFor(Auth::user() ?? new User);
-
-        $doctors = app(LaboratorioDclQuery::class)->doctorOptions();
-
-        // Un médico no ve la lista de sus colegas en la agenda: solo su nombre.
-        if ($limitedToOwnAgenda && $ownDoctorId !== null) {
-            $doctors = array_intersect_key($doctors, [(string) $ownDoctorId => true]);
-        }
-
         return [
-            'doctors' => $doctors,
+            'doctors' => $this->doctorOptions(),
             'statuses' => collect(AppointmentStatus::cases())
                 ->mapWithKeys(fn (AppointmentStatus $status): array => [$status->value => $status->getLabel()])
                 ->all(),
-            'limitedToOwnAgenda' => $limitedToOwnAgenda,
+            'limitedToOwnAgenda' => $this->isLimitedToOwnAgenda(),
         ];
+    }
+
+    private function isLimitedToOwnAgenda(): bool
+    {
+        return AppointmentScope::limitedToOwnDoctor(Auth::user() ?? new User);
+    }
+
+    /**
+     * @return array<int|string, string>
+     */
+    private function doctorOptions(): array
+    {
+        $doctors = app(LaboratorioDclQuery::class)->doctorOptions();
+        $ownDoctorId = AppointmentPolicy::doctorIdFor(Auth::user() ?? new User);
+
+        // Un médico no ve la lista de sus colegas en la agenda: solo su nombre.
+        if ($this->isLimitedToOwnAgenda() && $ownDoctorId !== null) {
+            return array_intersect_key($doctors, [(string) $ownDoctorId => true]);
+        }
+
+        return $doctors;
     }
 }

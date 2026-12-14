@@ -22,8 +22,12 @@ use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -113,6 +117,40 @@ class RecepcionHoy extends Page implements HasTable
                 ->visible(fn (): bool => Auth::user()?->can('create', Appointment::class) ?? false)
                 ->url(fn (): string => AppointmentResource::getUrl('create')),
         ];
+    }
+
+    public function summarySchema(Schema $schema): Schema
+    {
+        $query = app(RecepcionHoyQuery::class);
+
+        return $schema
+            ->components([
+                Grid::make(['default' => 1, 'sm' => 2])
+                    ->schema([
+                        Section::make()
+                            ->compact()
+                            ->schema([
+                                TextEntry::make('in_room_count')
+                                    ->label(__('sigcm.reception_today.counters.in_room'))
+                                    ->icon(Heroicon::OutlinedCheckBadge)
+                                    ->badge()
+                                    ->color('primary')
+                                    ->inlineLabel()
+                                    ->state(fn (): int => $query->checkedInCountToday()),
+                            ]),
+                        Section::make()
+                            ->compact()
+                            ->schema([
+                                TextEntry::make('expired_today_count')
+                                    ->label(__('sigcm.reception_today.counters.expired_today'))
+                                    ->icon(Heroicon::OutlinedExclamationTriangle)
+                                    ->badge()
+                                    ->color(fn (): string => $query->expiredCountToday() > 0 ? 'warning' : 'gray')
+                                    ->inlineLabel()
+                                    ->state(fn (): int => $query->expiredCountToday()),
+                            ]),
+                    ]),
+            ]);
     }
 
     public function table(Table $table): Table

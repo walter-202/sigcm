@@ -2,15 +2,19 @@
 
 namespace App\Filament\Resources\Appointments\Schemas;
 
+use App\Actions\Patients\CrearPacienteRapido;
 use App\Enums\AppointmentStatus;
+use App\Filament\Resources\Patients\Schemas\PatientDuplicateCallouts;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
+use App\Queries\PacienteDuplicadoQuery;
 use App\Queries\ServicioAgendaQuery;
 use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Appointments\AppointmentStatusPolicy;
 use App\Support\Sites\CurrentSite;
 use Closure;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -54,6 +58,7 @@ class AppointmentForm
                     ->schema([
                         Select::make('patient_id')
                             ->label(__('sigcm.fields.patient'))
+                            ->placeholder(__('sigcm.patients.quick_create.search_placeholder'))
                             ->relationship(
                                 name: 'patient',
                                 titleAttribute: 'first_names',
@@ -61,9 +66,17 @@ class AppointmentForm
                                     ->where('is_active', true)
                                     ->orderBy('last_names'),
                             )
-                            ->getOptionLabelFromRecordUsing(fn (Patient $record): string => $record->full_name)
-                            ->searchable(['first_names', 'last_names', 'document_number'])
+                            ->getOptionLabelFromRecordUsing(fn (Patient $record): string => app(PacienteDuplicadoQuery::class)->formatOptionLabel($record))
+                            ->searchable(['first_names', 'last_names', 'document_number', 'phone'])
                             ->preload()
+                            ->createOptionAction(fn (Action $action): Action => $action
+                                ->modalHeading(__('sigcm.patients.quick_create.heading'))
+                                ->modalDescription(__('sigcm.patients.quick_create.description'))
+                                ->modalSubmitActionLabel(__('sigcm.patients.quick_create.submit'))
+                                ->modalWidth('2xl')
+                                ->visible(fn (): bool => auth()->user()?->can('create', Patient::class) ?? false))
+                            ->createOptionForm(PatientDuplicateCallouts::quickCreateSchema())
+                            ->createOptionUsing(fn (array $data): int => (int) app(CrearPacienteRapido::class)->handle($data)->getKey())
                             ->default(fn (): ?int => request()->integer('patient_id') ?: null)
                             ->live()
                             ->required(),

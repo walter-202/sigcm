@@ -32,6 +32,7 @@ class PatientInfolist
                 Grid::make(2)
                     ->schema([
                         Section::make(__('sigcm.patients.cards.last_consultation'))
+                            ->icon(Heroicon::OutlinedClipboardDocumentCheck)
                             ->columns(2)
                             ->visible(fn (): bool => self::canViewClinicalData())
                             ->schema([
@@ -46,7 +47,7 @@ class PatientInfolist
 
                                         return $consultation?->status instanceof ConsultationStatus
                                             ? $consultation->status->getLabel()
-                                            : 'Sin registro';
+                                            : __('sigcm.ui.infolist.placeholders.no_registration');
                                     })
                                     ->color(fn (Patient $record): string => $resumen->latestConsultation($record)?->status === ConsultationStatus::Signed ? 'success' : 'gray'),
                                 TextEntry::make('last_consultation_reason')
@@ -58,7 +59,9 @@ class PatientInfolist
                                     ->state(fn (Patient $record): string => $resumen->latestConsultation($record)?->doctor->full_name ?? '-'),
                                 TextEntry::make('last_consultation_link')
                                     ->label(__('sigcm.fields.consultation'))
-                                    ->state(fn (Patient $record): string => ($consultation = $resumen->latestConsultation($record)) ? "Ver consulta #{$consultation->id}" : '-')
+                                    ->state(fn (Patient $record): string => ($consultation = $resumen->latestConsultation($record))
+                                        ? __('sigcm.ui.infolist.placeholders.view_consultation', ['id' => $consultation->id])
+                                        : '-')
                                     ->color('primary')
                                     ->url(fn (Patient $record): ?string => ($consultation = $resumen->latestConsultation($record))
                                         ? MedicalConsultationResource::getUrl('view', ['record' => $consultation])
@@ -66,6 +69,7 @@ class PatientInfolist
                             ]),
 
                         Section::make(__('sigcm.patients.cards.next_appointment'))
+                            ->icon(Heroicon::OutlinedCalendarDays)
                             ->columns(2)
                             ->columnSpan(fn (): int => self::canViewClinicalData() ? 1 : 2)
                             ->schema([
@@ -80,7 +84,7 @@ class PatientInfolist
 
                                         return $appointment?->status instanceof AppointmentStatus
                                             ? $appointment->status->getLabel()
-                                            : 'Sin cita';
+                                            : __('sigcm.ui.infolist.placeholders.no_appointment');
                                     })
                                     ->color(fn (Patient $record): string => $resumen->nextAppointment($record)?->status?->getColor() ?? 'gray'),
                                 TextEntry::make('next_appointment_reason')
@@ -92,7 +96,9 @@ class PatientInfolist
                                     ->state(fn (Patient $record): string => $resumen->nextAppointment($record)?->doctor->full_name ?? '-'),
                                 TextEntry::make('next_appointment_link')
                                     ->label(__('sigcm.fields.detail'))
-                                    ->state(fn (Patient $record): string => ($appointment = $resumen->nextAppointment($record)) ? "Ver CITA-#{$appointment->id}" : '-')
+                                    ->state(fn (Patient $record): string => ($appointment = $resumen->nextAppointment($record))
+                                        ? __('sigcm.ui.infolist.placeholders.view_appointment', ['id' => $appointment->id])
+                                        : '-')
                                     ->color('primary')
                                     ->url(fn (Patient $record): ?string => ($appointment = $resumen->nextAppointment($record))
                                         ? AppointmentResource::getUrl('view', ['record' => $appointment])
@@ -102,6 +108,7 @@ class PatientInfolist
                     ->columnSpanFull(),
 
                 Section::make(__('sigcm.patients.cards.clinical_record'))
+                    ->icon(Heroicon::OutlinedFolderOpen)
                     ->description(__('sigcm.ui.infolist.placeholders.patient_clinical_summary'))
                     ->visible(fn (): bool => self::canViewClinicalData())
                     ->headerActions([

@@ -193,7 +193,10 @@ return [
         'cards' => [
             'patient_data' => 'Datos del paciente',
             'personal_info' => 'Información personal',
+            'contact_and_consent' => 'Contacto y consentimiento',
             'clinical_alerts' => 'Alertas clínicas',
+            'allergies_alert_heading' => 'Alergias activas registradas',
+            'emergency_contact' => 'Contacto de emergencia',
             'last_consultation' => 'Última consulta',
             'next_appointment' => 'Próxima cita',
             'recent_activity' => 'Consultas y episodios recientes',
@@ -203,6 +206,22 @@ return [
             'inactive' => 'Inactivo',
             'active_allergies' => 'Alergias activas',
             'chronic_conditions' => 'Condiciones crónicas',
+        ],
+        'quick_create' => [
+            'heading' => 'Alta rápida de paciente',
+            'description' => 'Registra los datos esenciales del paciente para agendar su cita sin salir del flujo.',
+            'submit' => 'Registrar paciente',
+            'search_placeholder' => 'Buscar por nombre, CI, pasaporte o celular...',
+        ],
+        'duplicates' => [
+            'document_block_heading' => 'Ya existe un paciente con ese documento',
+            'document_block_body' => 'El documento ingresado ya pertenece a :name (:doc). Abre su ficha existente para evitar duplicar el expediente.',
+            'document_exists' => 'Ya existe un paciente registrado con ese documento (:name).',
+            'possible_heading' => 'Posible paciente duplicado',
+            'possible_body' => 'Detectamos coincidencias con un expediente ya registrado (:details). Verifica si corresponde al mismo paciente antes de guardar:',
+            'match_name_birth' => 'mismo nombre y fecha de nacimiento',
+            'match_phone' => 'mismo teléfono',
+            'view_existing' => 'Abrir ficha de :name',
         ],
         'form' => [
             'identification_section' => 'Identificación del paciente',
@@ -622,6 +641,9 @@ return [
                 'no_consultations' => 'Sin consultas registradas',
                 'no_active_appointments' => 'Sin citas activas',
                 'no_linked_conditions' => 'Sin condiciones asociadas',
+                'no_registration' => 'Sin registro',
+                'view_consultation' => 'Ver consulta #:id',
+                'view_appointment' => 'Ver CITA-#:id',
             ],
             'certainties' => [
                 'confirmed' => 'Confirmado',
