@@ -724,4 +724,35 @@ return [
             'sites' => 'Sedes donde puede operar la cuenta. Sin sede, el usuario no ve agenda ni cobros.',
         ],
     ],
+
+    'medico_dashboard' => [
+        'today' => [
+            'heading' => 'Mis pacientes de hoy',
+            'description' => 'Ordenados por llegada en sala de espera, citas confirmadas y citas pendientes del día.',
+            'empty_heading' => 'Sin citas activas para hoy',
+            'empty_description' => 'Cuando recepción confirme o pase a sala a tus pacientes del día, aparecerán aquí.',
+        ],
+        'drafts' => [
+            'heading' => 'Borradores sin firmar',
+            'description' => 'Notas clínicas abiertas que aún esperan cierre diagnóstico y firma definitiva.',
+            'empty_heading' => 'No tienes borradores pendientes',
+            'empty_description' => 'Todas tus consultas registradas ya fueron firmadas.',
+        ],
+        'expired' => [
+            'heading' => 'Citas vencidas por corregir',
+            'description' => 'Atenciones pasadas que superaron la tolerancia sin cierre y requieren regularización auditada.',
+            'empty_heading' => 'Sin citas vencidas pendientes',
+            'empty_description' => 'Tu agenda se encuentra al día.',
+        ],
+        'columns' => [
+            'time' => 'Hora',
+            'wait' => 'Espera',
+            'primary_diagnosis' => 'Dx principal',
+        ],
+        'actions' => [
+            'review_and_sign' => 'Revisar y firmar',
+            'complete_with_consultation' => 'Completar con consulta',
+        ],
+        'wait_minutes' => ':minutes min',
+    ],
 ];

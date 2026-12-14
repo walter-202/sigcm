@@ -17,7 +17,7 @@ class ClinicalActivityByDoctorChartWidget extends ChartWidget
 
     protected static ?bool $isLazyLoaded = false;
 
-    protected int|string|array $columnSpan = 'full';
+    protected ?string $maxHeight = '280px';
 
     public function getHeading(): string
     {

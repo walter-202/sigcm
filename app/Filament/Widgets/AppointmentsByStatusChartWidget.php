@@ -16,6 +16,8 @@ class AppointmentsByStatusChartWidget extends ChartWidget
 
     protected static ?bool $isLazyLoaded = false;
 
+    protected ?string $maxHeight = '280px';
+
     public function getHeading(): string
     {
         return __('exportaciones.charts.appointments_by_status.heading');

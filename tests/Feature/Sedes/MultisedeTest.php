@@ -13,7 +13,9 @@ use App\Models\Patient;
 use App\Models\Scopes\SiteScope;
 use App\Models\Site;
 use App\Models\User;
+use App\Support\Sites\ClinicTimezone;
 use App\Support\Sites\CurrentSite;
+use Carbon\CarbonImmutable;
 use Database\Seeders\DemoMultisedeSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
@@ -218,8 +220,8 @@ class MultisedeTest extends TestCase
                 new ReservarCitaData(
                     patientId: $patient->id,
                     doctorId: $doctorNorte->id,
-                    startsAt: '2026-12-11 10:00:00',
-                    endsAt: '2026-12-11 10:30:00',
+                    startsAt: $this->nextBusinessDay()->setTime(10, 0)->format('Y-m-d H:i:s'),
+                    endsAt: $this->nextBusinessDay()->setTime(10, 30)->format('Y-m-d H:i:s'),
                     createdByUserId: $recepcionNorte->id,
                 ),
             ))->toThrow(\InvalidArgumentException::class, __('sedes.errors.doctor_not_in_site'));
@@ -238,8 +240,8 @@ class MultisedeTest extends TestCase
                 new ReservarCitaData(
                     patientId: $patient->id,
                     doctorId: $doctorNorte->id,
-                    startsAt: '2026-12-11 11:00:00',
-                    endsAt: '2026-12-11 11:30:00',
+                    startsAt: $this->nextBusinessDay()->setTime(11, 0)->format('Y-m-d H:i:s'),
+                    endsAt: $this->nextBusinessDay()->setTime(11, 30)->format('Y-m-d H:i:s'),
                 ),
             );
 
@@ -259,8 +261,8 @@ class MultisedeTest extends TestCase
                 new ReservarCitaData(
                     patientId: $patient->id,
                     doctorId: $doctor->id,
-                    startsAt: '2026-12-11 09:00:00',
-                    endsAt: '2026-12-11 09:30:00',
+                    startsAt: $this->nextBusinessDay()->setTime(9, 0)->format('Y-m-d H:i:s'),
+                    endsAt: $this->nextBusinessDay()->setTime(9, 30)->format('Y-m-d H:i:s'),
                 ),
             ))->toThrow(\InvalidArgumentException::class, __('sedes.errors.site_required'));
         });
@@ -296,5 +298,16 @@ class MultisedeTest extends TestCase
             $this->actingAs($this->user('recepcion.norte@sigcm.local'));
             $this->get('/admin/sites')->assertForbidden();
         });
+    }
+
+    private function nextBusinessDay(): CarbonImmutable
+    {
+        $day = app(ClinicTimezone::class)->now()->addDays(2)->startOfDay();
+
+        while ($day->isSunday()) {
+            $day = $day->addDay();
+        }
+
+        return $day;
     }
 }

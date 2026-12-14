@@ -4,7 +4,10 @@ namespace App\Providers\Filament;
 
 use App\Enums\NavigationGroup;
 use App\Filament\Widgets\AppointmentsByStatusChartWidget;
+use App\Filament\Widgets\BorradoresPendientesWidget;
+use App\Filament\Widgets\CitasVencidasMedicoWidget;
 use App\Filament\Widgets\ClinicalActivityByDoctorChartWidget;
+use App\Filament\Widgets\MedicoHoyWidget;
 use App\Filament\Widgets\SigcmStatsOverviewWidget;
 use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
 use App\Http\Middleware\SetPostgresAuditActor;
@@ -112,6 +115,9 @@ class AdminPanelProvider extends PanelProvider
             ->widgets([
                 AccountWidget::class,
                 SigcmStatsOverviewWidget::class,
+                MedicoHoyWidget::class,
+                BorradoresPendientesWidget::class,
+                CitasVencidasMedicoWidget::class,
                 AppointmentsByStatusChartWidget::class,
                 ClinicalActivityByDoctorChartWidget::class,
             ])
