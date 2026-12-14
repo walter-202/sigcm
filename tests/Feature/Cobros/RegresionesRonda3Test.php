@@ -123,14 +123,17 @@ class RegresionesRonda3Test extends TestCase
             $recepcion = $this->usuario('recepcion@sigcm.local', 'recepcion', $norte);
             $this->actingAs($recepcion);
 
+            $patient = Patient::factory()->create();
+            $doctor = Doctor::factory()->create();
+
             $service = Service::factory()->create();
             ServicePrice::factory()->for($service)->price('100.00')->create(['site_id' => $sedes['central']->id]);
             ServicePrice::factory()->for($service)->price('180.00')->create(['site_id' => $norte->id]);
 
             Livewire::test(CreateAppointment::class)
                 ->fillForm([
-                    'patient_id' => Patient::query()->orderBy('id')->value('id'),
-                    'doctor_id' => Doctor::query()->orderBy('id')->value('id'),
+                    'patient_id' => $patient->id,
+                    'doctor_id' => $doctor->id,
                     'service_id' => $service->id,
                     'starts_at' => '2026-12-14 09:00:00',
                     'ends_at' => '2026-12-14 09:30:00',

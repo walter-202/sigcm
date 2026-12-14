@@ -122,6 +122,9 @@ class RegresionesRonda4Test extends TestCase
             $this->actingAs($admin);
             app(CurrentSite::class)->set(null);
 
+            $patient = Patient::factory()->create();
+            $doctor = Doctor::factory()->create();
+
             $service = Service::factory()->create();
             ServicePrice::factory()->for($service)->price('100.00')->create(['site_id' => $sedes['central']->id]);
             ServicePrice::factory()->for($service)->price('180.00')->create(['site_id' => $sedes['norte']->id]);
@@ -129,8 +132,8 @@ class RegresionesRonda4Test extends TestCase
             // Sin sede: error de validación, no alta silenciosa en la primera.
             Livewire::test(CreateAppointment::class)
                 ->fillForm([
-                    'patient_id' => Patient::query()->orderBy('id')->value('id'),
-                    'doctor_id' => Doctor::query()->orderBy('id')->value('id'),
+                    'patient_id' => $patient->id,
+                    'doctor_id' => $doctor->id,
                     'service_id' => $service->id,
                     'starts_at' => '2026-12-14 09:00:00',
                     'ends_at' => '2026-12-14 09:30:00',
@@ -145,8 +148,8 @@ class RegresionesRonda4Test extends TestCase
             // Con Norte: la cita y el cobro van a Norte con el precio de Norte.
             Livewire::test(CreateAppointment::class)
                 ->fillForm([
-                    'patient_id' => Patient::query()->orderBy('id')->value('id'),
-                    'doctor_id' => Doctor::query()->orderBy('id')->value('id'),
+                    'patient_id' => $patient->id,
+                    'doctor_id' => $doctor->id,
                     'site_id' => $sedes['norte']->id,
                     'service_id' => $service->id,
                     'starts_at' => '2026-12-14 09:00:00',

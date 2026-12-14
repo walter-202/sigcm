@@ -9,14 +9,17 @@ use App\Listeners\Cobros\AssignReceiptNumber;
 use App\Listeners\Cobros\AttachPaymentToCashSession;
 use App\Models\Charge;
 use App\Models\Payment;
+use App\Policies\WebhookCallPolicy;
 use App\Support\Cobros\SigcmTenantResolver;
 use Filament\Panel;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Walter\Cobros\CobrosServiceProvider as CoreCobrosServiceProvider;
 use Walter\Cobros\Events\PaymentCompleted;
 use Walter\Cobros\Filament\CobrosPlugin;
 use Walter\Cobros\Filament\Contracts\TenantResolver;
+use Walter\Cobros\Models\WebhookCall;
 
 /**
  * Cableado de cobros en SIGCM (#37–#40).
@@ -52,6 +55,8 @@ final class CobrosAppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Gate::policy(WebhookCall::class, WebhookCallPolicy::class);
+
         Event::listen(PaymentCompleted::class, AttachPaymentToCashSession::class);
         // P0-B: el número de recibo se asigna al completarse el pago (QR incluido).
         Event::listen(PaymentCompleted::class, AssignReceiptNumber::class);

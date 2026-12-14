@@ -69,8 +69,8 @@ class CobroDeCitaUiTest extends TestCase
 
     private function datosCita(Service $service): array
     {
-        $patient = Patient::query()->orderBy('id')->firstOrFail();
-        $doctor = Doctor::query()->orderBy('id')->firstOrFail();
+        $patient = Patient::factory()->create();
+        $doctor = Doctor::factory()->create();
 
         return [
             'patient_id' => $patient->id,
