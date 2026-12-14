@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Listeners\Cobros;
 
 use App\Models\CashSession;
+use Illuminate\Support\Facades\DB;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Events\PaymentCompleted;
 use Walter\Cobros\Models\Payment;
@@ -35,13 +36,32 @@ final class AttachPaymentToCashSession
             return;
         }
 
-        $userId = (int) ($payment->getAttribute('created_by_user_id') ?? auth()->id());
-        $siteId = (int) $payment->getAttribute('site_id');
+        DB::transaction(function () use ($payment): void {
+            /** @var Payment|null $lockedPayment */
+            $lockedPayment = $payment->newQuery()
+                ->withoutGlobalScopes()
+                ->whereKey($payment->getKey())
+                ->lockForUpdate()
+                ->first();
 
-        $session = CashSession::openFor($userId, $siteId);
+            if (! $lockedPayment instanceof Payment || $lockedPayment->getAttribute('cash_session_id') !== null) {
+                return;
+            }
 
-        if ($session instanceof CashSession) {
-            $payment->forceFill(['cash_session_id' => $session->getKey()])->save();
-        }
+            $userId = (int) ($lockedPayment->getAttribute('created_by_user_id') ?? auth()->id());
+            $siteId = (int) $lockedPayment->getAttribute('site_id');
+
+            $session = CashSession::query()
+                ->withoutGlobalScopes()
+                ->open()
+                ->where('user_id', $userId)
+                ->where('site_id', $siteId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($session instanceof CashSession) {
+                $lockedPayment->forceFill(['cash_session_id' => $session->getKey()])->save();
+            }
+        });
     }
 }

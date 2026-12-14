@@ -41,6 +41,10 @@ final class CobrosFilamentServiceProvider extends ServiceProvider
                 return;
             }
 
+            if ($panel->hasPlugin('filament-cobros')) {
+                return;
+            }
+
             $panel->plugin(CobrosPlugin::make());
         });
     }

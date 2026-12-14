@@ -6,6 +6,7 @@ namespace App\Support\Cobros;
 
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Models\Payment;
@@ -36,6 +37,10 @@ final class ReceiptNumber
             return;
         }
 
+        if (self::resolveSiteId($payment) === null) {
+            return;
+        }
+
         self::assign($payment);
     }
 
@@ -58,7 +63,11 @@ final class ReceiptNumber
             return $existing;
         }
 
-        $siteId = (int) $payment->getAttribute((string) config('cobros.tenant.column', 'site_id'));
+        $siteId = self::resolveSiteId($payment);
+
+        if ($siteId === null) {
+            throw new InvalidArgumentException('No se puede asignar número de recibo a un pago sin sede.');
+        }
 
         $attempts = 0;
 
@@ -89,6 +98,21 @@ final class ReceiptNumber
                 }
             }
         }
+    }
+
+    /**
+     * Resuelve la sede del pago (o su cobro) validando que no sea nula/cero.
+     */
+    private static function resolveSiteId(Payment $payment): ?int
+    {
+        $tenant = (string) config('cobros.tenant.column', 'site_id');
+        $rawSiteId = $payment->getAttribute($tenant) ?? $payment->charge?->getAttribute($tenant);
+
+        if ($rawSiteId === null || (int) $rawSiteId <= 0) {
+            return null;
+        }
+
+        return (int) $rawSiteId;
     }
 
     /**

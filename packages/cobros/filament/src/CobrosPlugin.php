@@ -9,7 +9,6 @@ use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Filament\Support\Icons\Heroicon;
 use Walter\Cobros\Filament\Pages\CobrosCredentials;
-use Walter\Cobros\Filament\Resources\Credentials\CredentialResource;
 use Walter\Cobros\Filament\Resources\Notices\ReceivedNoticeResource;
 
 /**
@@ -119,15 +118,5 @@ class CobrosPlugin implements Plugin
     public static function noticesIcon(): Heroicon
     {
         return Heroicon::OutlinedInboxArrowDown;
-    }
-
-    /**
-     * Recurso de credenciales (se registra aparte, solo visible para super_admin).
-     *
-     * @return class-string<CredentialResource>
-     */
-    public static function credentialsResource(): string
-    {
-        return CredentialResource::class;
     }
 }

@@ -104,7 +104,8 @@ final class QrFlowTest extends TestCase
         $this->assertSame(PaymentStatus::Completed, $payment->status);
         $this->assertSame(ChargeState::Paid, $charge->status);
         $this->assertTrue($charge->paid_amount->equals(Money::ofDecimal('150.00')));
-        $this->assertNotNull($payment->receipt_number);
+        $this->assertNull($payment->receipt_number);
+        $this->assertNotNull($payment->metadata['bank_receipt_number'] ?? null);
         $this->gateway->assertQueried($payment->external_id);
     }
 

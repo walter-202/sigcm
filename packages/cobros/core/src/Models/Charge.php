@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\ChargeState;
@@ -132,36 +133,58 @@ class Charge extends Model
         array $metadata = [],
         ?Money $received = null,
     ): Payment {
-        $this->assertOpenForPayment();
         $this->assertPositiveAmount($amount);
 
-        /** @var class-string<Payment> $paymentModel */
-        $paymentModel = CobrosServiceProvider::paymentModel();
+        /** @var array{charge: Charge, payment: Payment, exceeds: bool} $recorded */
+        $recorded = DB::transaction(function () use ($amount, $method, $reference, $metadata, $received): array {
+            /** @var Charge $locked */
+            $locked = $this->newQuery()
+                ->withoutGlobalScopes()
+                ->whereKey($this->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $exceeds = $amount->greaterThan($this->balance());
+            $locked->assertOpenForPayment();
 
-        /** @var Payment $payment */
-        $payment = $paymentModel::query()->create([
-            'charge_id' => $this->getKey(),
-            self::cobrosTenantColumn() => $this->getAttribute(self::cobrosTenantColumn()),
-            'status' => $exceeds ? PaymentStatus::RequiresReview : PaymentStatus::Completed,
-            'method' => $method,
-            'currency' => $amount->currency,
-            'amount_cents' => $amount->cents,
-            'received_cents' => $received?->cents,
-            'change_cents' => $received !== null && $received->greaterThan($amount) ? $received->subtract($amount)->cents : null,
-            'reference' => $reference,
-            'metadata' => $metadata === [] ? null : $metadata,
-            'completed_at' => $exceeds ? null : now(),
-            'review_reason' => $exceeds ? __('cobros::messages.review.overpayment') : null,
-        ]);
+            /** @var class-string<Payment> $paymentModel */
+            $paymentModel = CobrosServiceProvider::paymentModel();
 
-        if (! $exceeds) {
-            $this->applyPaidAmount($amount);
-            PaymentCompleted::dispatch($this, $payment);
+            $exceeds = $amount->greaterThan($locked->balance());
+
+            /** @var Payment $payment */
+            $payment = $paymentModel::query()->create([
+                'charge_id' => $locked->getKey(),
+                self::cobrosTenantColumn() => $locked->getAttribute(self::cobrosTenantColumn()),
+                'status' => $exceeds ? PaymentStatus::RequiresReview : PaymentStatus::Completed,
+                'method' => $method,
+                'currency' => $amount->currency,
+                'amount_cents' => $amount->cents,
+                'received_cents' => $received?->cents,
+                'change_cents' => $received !== null && $received->greaterThan($amount) ? $received->subtract($amount)->cents : null,
+                'reference' => $reference,
+                'metadata' => $metadata === [] ? null : $metadata,
+                'completed_at' => $exceeds ? null : now(),
+                'review_reason' => $exceeds ? __('cobros::messages.review.overpayment') : null,
+            ]);
+
+            if (! $exceeds) {
+                $locked->applyPaidAmount($amount);
+            }
+
+            return [
+                'charge' => $locked->refresh(),
+                'payment' => $payment,
+                'exceeds' => $exceeds,
+            ];
+        });
+
+        $this->setRawAttributes($recorded['charge']->getAttributes(), true);
+
+        if (! $recorded['exceeds']) {
+            PaymentCompleted::dispatch($recorded['charge'], $recorded['payment']);
         }
 
-        return $payment;
+        return $recorded['payment'];
     }
 
     /**
@@ -177,21 +200,37 @@ class Charge extends Model
      */
     public function void(string $reason): void
     {
-        if ($this->hasCompletedPayments()) {
-            throw ChargeNotPayable::because(__('cobros::messages.errors.cannot_void_paid'));
+        /** @var array{charge: Charge, voided: bool} $outcome */
+        $outcome = DB::transaction(function () use ($reason): array {
+            /** @var Charge $locked */
+            $locked = $this->newQuery()
+                ->withoutGlobalScopes()
+                ->whereKey($this->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->hasCompletedPayments()) {
+                throw ChargeNotPayable::because(__('cobros::messages.errors.cannot_void_paid'));
+            }
+
+            if ($locked->isVoided()) {
+                return ['charge' => $locked, 'voided' => false];
+            }
+
+            $locked->forceFill([
+                'status' => ChargeState::Voided,
+                'voided_at' => now(),
+                'void_reason' => $reason,
+            ])->save();
+
+            return ['charge' => $locked->refresh(), 'voided' => true];
+        });
+
+        $this->setRawAttributes($outcome['charge']->getAttributes(), true);
+
+        if ($outcome['voided']) {
+            ChargeVoided::dispatch($outcome['charge'], null, $reason);
         }
-
-        if ($this->isVoided()) {
-            return;
-        }
-
-        $this->forceFill([
-            'status' => ChargeState::Voided,
-            'voided_at' => now(),
-            'void_reason' => $reason,
-        ])->save();
-
-        ChargeVoided::dispatch($this, null, $reason);
     }
 
     /**

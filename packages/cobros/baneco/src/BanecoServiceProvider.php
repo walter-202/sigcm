@@ -9,6 +9,7 @@ use Illuminate\Support\ServiceProvider;
 use Walter\Cobros\Baneco\Http\BanecoClient;
 use Walter\Cobros\Baneco\Http\Controllers\NotifyPaymentQrController;
 use Walter\Cobros\CobrosManager;
+use Walter\Cobros\Http\Middleware\ThrottleWebhooks;
 use Walter\Cobros\Http\Middleware\VerifyWebhookIp;
 
 /**
@@ -74,7 +75,7 @@ final class BanecoServiceProvider extends ServiceProvider
         $prefix = trim((string) config('cobros.webhooks.prefix', 'cobros/webhooks'), '/');
         $middleware = (array) config('cobros.webhooks.middleware', ['api']);
 
-        Route::middleware([...$middleware, VerifyWebhookIp::class])
+        Route::middleware([...$middleware, VerifyWebhookIp::class, ThrottleWebhooks::class])
             ->prefix($prefix)
             ->group(function (): void {
                 Route::post(self::NOTIFY_ROUTE, NotifyPaymentQrController::class)

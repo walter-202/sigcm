@@ -8,6 +8,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Route;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use Walter\Cobros\Http\Middleware\ThrottleWebhooks;
 use Walter\Cobros\Http\Middleware\VerifyWebhookIp;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Models\Charge as ChargeModel;
@@ -115,6 +116,7 @@ class CobrosServiceProvider extends PackageServiceProvider
             'middleware' => [
                 ...(array) config('cobros.webhooks.middleware', ['api']),
                 VerifyWebhookIp::class,
+                ThrottleWebhooks::class,
             ],
         ], function (): void {
             $this->loadRoutesFrom(__DIR__.'/../routes/webhooks.php');

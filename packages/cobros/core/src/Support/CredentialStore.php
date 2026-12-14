@@ -67,12 +67,20 @@ final class CredentialStore
 
     private function credential(string $driver, ?int $tenantId, string $environment): ?Credential
     {
-        return Credential::query()
+        $column = (string) config('cobros.tenant.column', 'site_id');
+
+        $query = Credential::query()
             ->withoutGlobalScope('cobros_tenant')
             ->where('driver', $driver)
             ->where('environment', $environment)
-            ->when($tenantId !== null, fn ($query) => $query->where(config('cobros.tenant.column', 'site_id'), $tenantId))
-            ->where('is_active', true)
-            ->first();
+            ->where('is_active', true);
+
+        if ($tenantId === null) {
+            $query->whereNull($column);
+        } else {
+            $query->where($column, $tenantId);
+        }
+
+        return $query->first();
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Cobros;
 
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Enums\PaymentStatus;
@@ -32,38 +33,47 @@ final class AnularCobro
             throw new InvalidArgumentException(__('caja.errors.void_reason_required'));
         }
 
-        if ($charge->isVoided()) {
-            return $charge;
-        }
+        return DB::transaction(function () use ($charge, $reason): Charge {
+            /** @var Charge $locked */
+            $locked = $charge->newQuery()
+                ->withoutGlobalScopes()
+                ->whereKey($charge->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if (! $charge->isOpen()) {
-            throw new InvalidArgumentException(__('caja.errors.only_open_charges_can_be_voided'));
-        }
+            if ($locked->isVoided()) {
+                return $locked;
+            }
 
-        $hasMoney = $charge->payments()
-            ->whereIn('status', [
-                PaymentStatus::Completed->value,
-                PaymentStatus::PendingVerification->value,
-                PaymentStatus::Processing->value,
-                PaymentStatus::RequiresReview->value,
-            ])
-            ->exists();
+            if (! $locked->isOpen()) {
+                throw new InvalidArgumentException(__('caja.errors.only_open_charges_can_be_voided'));
+            }
 
-        if ($hasMoney) {
-            throw new InvalidArgumentException(__('caja.errors.charge_with_payments_cannot_be_voided'));
-        }
+            $hasMoney = $locked->payments()
+                ->whereIn('status', [
+                    PaymentStatus::Completed->value,
+                    PaymentStatus::PendingVerification->value,
+                    PaymentStatus::Processing->value,
+                    PaymentStatus::RequiresReview->value,
+                ])
+                ->exists();
 
-        $charge->forceFill([
-            'status' => ChargeState::Voided->value,
-            'voided_at' => now(),
-            'void_reason' => $reason,
-            'metadata' => [
-                ...((array) $charge->getAttribute('metadata')),
-                'voided_by' => Auth::id(),
-                'voided_reason' => $reason,
-            ],
-        ])->save();
+            if ($hasMoney) {
+                throw new InvalidArgumentException(__('caja.errors.charge_with_payments_cannot_be_voided'));
+            }
 
-        return $charge->refresh();
+            $locked->forceFill([
+                'status' => ChargeState::Voided->value,
+                'voided_at' => now(),
+                'void_reason' => $reason,
+                'metadata' => [
+                    ...((array) $locked->getAttribute('metadata')),
+                    'voided_by' => Auth::id(),
+                    'voided_reason' => $reason,
+                ],
+            ])->save();
+
+            return $locked->refresh();
+        });
     }
 }

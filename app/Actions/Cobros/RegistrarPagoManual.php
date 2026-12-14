@@ -9,6 +9,7 @@ use App\Models\CashSession;
 use App\Support\Cobros\ReceiptNumber;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Walter\Cobros\CobrosServiceProvider;
@@ -46,57 +47,82 @@ final class RegistrarPagoManual
     ): Payment {
         $this->assertMethodRules($method, $reference, $receiptPath);
         $this->assertPositiveAmount($amount);
-        $this->assertChargeAcceptsPayment($charge);
-        $this->assertReferenceIsFree($charge, $method, $reference, $receiptPath);
-
-        if ($method === PaymentMethod::Cash) {
-            $cashSession ??= $this->requireOpenCashSession($charge);
-        }
-
-        /** @var class-string<Payment> $paymentModel */
-        $paymentModel = CobrosServiceProvider::paymentModel();
 
         // Todo pago que no es efectivo espera verificación, con o sin
         // comprobante: nadie puede autoaprobarse una transferencia.
         $needsVerification = $method !== PaymentMethod::Cash;
 
-        try {
-            /** @var Payment $payment */
-            $payment = $paymentModel::query()->create([
-                'charge_id' => $charge->getKey(),
-                'cash_session_id' => $cashSession?->getKey(),
-                'site_id' => $charge->getAttribute('site_id'),
-                'status' => $needsVerification ? PaymentStatus::PendingVerification : PaymentStatus::Completed,
-                'method' => $method,
-                'currency' => $amount->currency,
-                'amount_cents' => $amount->cents,
-                'reference' => $reference,
-                'receipt_path' => $receiptPath,
-                'receipt_disk' => $receiptPath === null ? null : 'local',
-                'registered_by' => Auth::id(),
-                'metadata' => $metadata === [] ? null : $metadata,
-                'completed_at' => $needsVerification ? null : now(),
-            ]);
-        } catch (UniqueConstraintViolationException) {
-            // Carrera entre la comprobación y el insert: el índice único
-            // parcial gana y se traduce al mismo error de negocio.
-            $this->deleteReceipt($receiptPath);
+        /** @var array{charge: Charge, payment: Payment} $created */
+        $created = DB::transaction(function () use (
+            $charge,
+            $amount,
+            $method,
+            $reference,
+            $receiptPath,
+            $cashSession,
+            $metadata,
+            $needsVerification,
+        ): array {
+            /** @var Charge $lockedCharge */
+            $lockedCharge = $charge->newQuery()
+                ->withoutGlobalScopes()
+                ->whereKey($charge->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            throw new InvalidArgumentException(__('caja.errors.duplicate_reference'));
+            $this->assertChargeAcceptsPayment($lockedCharge);
+            $this->assertReferenceIsFree($lockedCharge, $method, $reference, $receiptPath);
+
+            $lockedSession = $method === PaymentMethod::Cash
+                ? $this->requireOpenCashSession($lockedCharge, $cashSession)
+                : null;
+
+            /** @var class-string<Payment> $paymentModel */
+            $paymentModel = CobrosServiceProvider::paymentModel();
+
+            try {
+                /** @var Payment $payment */
+                $payment = $paymentModel::query()->create([
+                    'charge_id' => $lockedCharge->getKey(),
+                    'cash_session_id' => $lockedSession?->getKey(),
+                    'site_id' => $lockedCharge->getAttribute('site_id'),
+                    'status' => $needsVerification ? PaymentStatus::PendingVerification : PaymentStatus::Completed,
+                    'method' => $method,
+                    'currency' => $amount->currency,
+                    'amount_cents' => $amount->cents,
+                    'reference' => $reference,
+                    'receipt_path' => $receiptPath,
+                    'receipt_disk' => $receiptPath === null ? null : 'local',
+                    'registered_by' => Auth::id(),
+                    'metadata' => $metadata === [] ? null : $metadata,
+                    'completed_at' => $needsVerification ? null : now(),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                // Carrera entre la comprobación y el insert: el índice único
+                // parcial gana y se traduce al mismo error de negocio.
+                $this->deleteReceipt($receiptPath);
+
+                throw new InvalidArgumentException(__('caja.errors.duplicate_reference'));
+            }
+
+            if (! $needsVerification) {
+                $this->applyCompletedPayment($lockedCharge, $payment, $amount);
+            }
+
+            return [
+                'charge' => $lockedCharge->refresh(),
+                'payment' => $payment->refresh(),
+            ];
+        });
+
+        if ($needsVerification) {
+            // Un pago pendiente no dispara `PaymentCompleted` (todavía no hay dinero
+            // confirmado), pero quien verifica necesita enterarse: se emite un evento
+            // propio para el aviso de la campana.
+            PaymentPendingVerification::dispatch($created['charge'], $created['payment']);
         }
 
-        if (! $needsVerification) {
-            $this->applyCompletedPayment($charge, $payment, $amount);
-
-            return $payment;
-        }
-
-        // Un pago pendiente no dispara `PaymentCompleted` (todavía no hay dinero
-        // confirmado), pero quien verifica necesita enterarse: se emite un evento
-        // propio para el aviso de la campana.
-        PaymentPendingVerification::dispatch($charge, $payment);
-
-        return $payment;
+        return $created['payment'];
     }
 
     /**
@@ -121,14 +147,34 @@ final class RegistrarPagoManual
     }
 
     /**
-     * Exige caja abierta para el efectivo; si no hay, no registra nada.
+     * Exige y bloquea una caja abierta para el efectivo; si está cerrada o no hay, rechaza.
      */
-    private function requireOpenCashSession(Charge $charge): CashSession
+    private function requireOpenCashSession(Charge $charge, ?CashSession $cashSession = null): CashSession
     {
+        if ($cashSession instanceof CashSession) {
+            $locked = CashSession::query()
+                ->withoutGlobalScopes()
+                ->whereKey($cashSession->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if (! $locked instanceof CashSession || $locked->isClosed()) {
+                throw new InvalidArgumentException(__('caja.errors.session_closed'));
+            }
+
+            return $locked;
+        }
+
         $userId = (int) Auth::id();
         $siteId = (int) $charge->getAttribute('site_id');
 
-        $session = CashSession::openFor($userId, $siteId);
+        $session = CashSession::query()
+            ->withoutGlobalScopes()
+            ->open()
+            ->where('user_id', $userId)
+            ->where('site_id', $siteId)
+            ->lockForUpdate()
+            ->first();
 
         if (! $session instanceof CashSession) {
             throw new InvalidArgumentException(__('caja.errors.cash_session_required'));

@@ -37,12 +37,18 @@ final class WebhookController extends Controller
             ? $gateway->verify($request, $context)
             : WebhookVerification::unsignedNeedsPoll(null, 'Driver sin verificación de firma.');
 
+        $redacted = Redactor::array($request->all());
+
+        if ($this->isDuplicate($driver, $tenantId, $verification, $redacted)) {
+            return response()->json(['status' => 'duplicate'], 202);
+        }
+
         $call = WebhookCall::query()->create([
             'driver' => $driver,
             config('cobros.tenant.column', 'site_id') => $tenantId,
             'verdict' => $verification->verdict,
             'external_id' => $verification->externalId,
-            'payload_redacted' => Redactor::array($request->all()),
+            'payload_redacted' => $redacted,
             'error' => $verification->reason,
         ]);
 
@@ -53,5 +59,53 @@ final class WebhookController extends Controller
         ProcessWebhookCall::dispatch($call->getKey());
 
         return response()->json(['status' => 'accepted'], 202);
+    }
+
+    /**
+     * Evita duplicar avisos idénticos dentro de la ventana de tolerancia configurada.
+     *
+     * @param  array<string, mixed>  $redacted
+     */
+    private function isDuplicate(
+        string $driver,
+        ?int $tenantId,
+        WebhookVerification $verification,
+        array $redacted,
+    ): bool {
+        if ($verification->externalId === null) {
+            return false;
+        }
+
+        $toleranceSeconds = max(0, (int) config('cobros.webhooks.tolerance_seconds', 300));
+
+        if ($toleranceSeconds === 0) {
+            return false;
+        }
+
+        $tenantColumn = (string) config('cobros.tenant.column', 'site_id');
+        $encoded = json_encode($redacted);
+
+        $recent = WebhookCall::query()
+            ->withoutGlobalScopes()
+            ->where('driver', $driver)
+            ->when(
+                $tenantId === null,
+                static fn ($query) => $query->whereNull($tenantColumn),
+                static fn ($query) => $query->where($tenantColumn, $tenantId),
+            )
+            ->where('external_id', $verification->externalId)
+            ->where('verdict', $verification->verdict->value)
+            ->where('created_at', '>=', now()->subSeconds($toleranceSeconds))
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get(['payload_redacted']);
+
+        foreach ($recent as $existing) {
+            if (json_encode($existing->payload_redacted) === $encoded) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

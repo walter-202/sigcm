@@ -10,6 +10,7 @@ use App\Models\Service;
 use App\Models\ServicePrice;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Walter\Cobros\CobrosServiceProvider;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Enums\PaymentStatus;
@@ -34,42 +35,60 @@ final class SincronizarCobroDeCita
      */
     public function execute(Appointment $appointment): ?Charge
     {
-        $service = $this->resolveService($appointment);
+        return DB::transaction(function () use ($appointment): ?Charge {
+            /** @var Appointment $lockedAppointment */
+            $lockedAppointment = Appointment::query()
+                ->withoutGlobalScopes()
+                ->whereKey($appointment->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if (! $service instanceof Service) {
-            return null;
-        }
+            $service = $this->resolveService($lockedAppointment);
 
-        $price = $service->priceFor((int) $appointment->getAttribute('site_id'), Carbon::today());
-
-        if (! $price instanceof ServicePrice) {
-            return null;
-        }
-
-        $charge = $this->chargeFor($appointment);
-        $amount = $price->toMoney();
-
-        if ($charge instanceof Charge) {
-            // Un cobro con dinero cobrado **o en vuelo** no se recalcula: el QR
-            // o la transferencia vivos quedarían por un importe distinto al que
-            // el paciente está pagando (F7).
-            if ($this->hasActivePayments($charge)) {
-                throw ChargeNotPayable::because(__('caja.errors.charge_has_payments'));
+            if (! $service instanceof Service) {
+                return null;
             }
 
-            // Re-guardar la cita sin tocar el servicio no debe repreciar el
-            // cobro abierto con la tarifa de hoy (F7): solo se recalcula si el
-            // servicio del cobro es distinto del de la cita.
-            if ((int) $charge->getAttribute('service_id') === (int) $service->getKey()) {
-                return $charge;
+            $price = $service->priceFor((int) $lockedAppointment->getAttribute('site_id'), Carbon::today());
+
+            if (! $price instanceof ServicePrice) {
+                return null;
             }
 
-            $this->refreshCharge($charge, $service, $price, $amount);
+            /** @var class-string<Charge> $chargeModel */
+            $chargeModel = CobrosServiceProvider::chargeModel();
 
-            return $charge->refresh();
-        }
+            /** @var Charge|null $charge */
+            $charge = $chargeModel::query()
+                ->withoutGlobalScopes()
+                ->where('appointment_id', $lockedAppointment->getKey())
+                ->lockForUpdate()
+                ->first();
 
-        return $this->createCharge($appointment, $service, $price, $amount);
+            $amount = $price->toMoney();
+
+            if ($charge instanceof Charge) {
+                // Un cobro con dinero cobrado **o en vuelo** no se recalcula: el QR
+                // o la transferencia vivos quedarían por un importe distinto al que
+                // el paciente está pagando (F7).
+                if ($this->hasActivePayments($charge)) {
+                    throw ChargeNotPayable::because(__('caja.errors.charge_has_payments'));
+                }
+
+                // Re-guardar la cita sin tocar el servicio no debe repreciar el
+                // cobro abierto con la tarifa de hoy (F7): solo se recalcula si el
+                // servicio del cobro es distinto del de la cita.
+                if ((int) $charge->getAttribute('service_id') === (int) $service->getKey()) {
+                    return $charge;
+                }
+
+                $this->refreshCharge($charge, $service, $price, $amount);
+
+                return $charge->refresh();
+            }
+
+            return $this->createCharge($lockedAppointment, $service, $price, $amount);
+        });
     }
 
     /**

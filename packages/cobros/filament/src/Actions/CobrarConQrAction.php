@@ -114,6 +114,7 @@ class CobrarConQrAction extends Action
         return app(ChargeFlow::class)->startQr(
             charge: $record,
             driver: $availability->driver(),
+            reuseOpenQr: true,
         );
     }
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Walter\Cobros\Support;
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -70,46 +72,96 @@ final class ChargeFlow
     /**
      * Fase 1: crear el pago y pedir el QR al banco.
      */
-    public function startQr(Charge $charge, ?string $driver = null, ?int $ttlSeconds = null): Payment
-    {
+    public function startQr(
+        Charge $charge,
+        ?string $driver = null,
+        ?int $ttlSeconds = null,
+        bool $reuseOpenQr = false,
+    ): Payment {
         $driver ??= Cobros::driverNameFor($charge->getAttribute($this->tenantColumn()));
 
         $ttl = $ttlSeconds ?? (int) config('cobros.qr.ttl_seconds', 900);
         $expiresAt = Carbon::now()->addSeconds($ttl);
 
-        /** @var class-string<Payment> $paymentModel */
-        $paymentModel = CobrosServiceProvider::paymentModel();
+        /** @var array{payment: Payment, created: bool, charge: Charge} $started */
+        $started = DB::transaction(function () use ($charge, $driver, $expiresAt, $reuseOpenQr): array {
+            /** @var class-string<Charge> $chargeModel */
+            $chargeModel = CobrosServiceProvider::chargeModel();
 
-        /** @var Payment $payment */
-        $payment = $paymentModel::query()->create([
-            'charge_id' => $charge->getKey(),
-            $this->tenantColumn() => $charge->getAttribute($this->tenantColumn()),
-            'status' => PaymentStatus::Processing,
-            'method' => PaymentMethod::Qr,
-            'driver' => $driver,
-            'currency' => $charge->amount->currency,
-            'amount_cents' => $charge->amount->cents,
-            'idempotency_key' => (string) Str::ulid(),
-            'expires_at' => $expiresAt,
-        ]);
+            /** @var Charge $lockedCharge */
+            $lockedCharge = $chargeModel::query()
+                ->withoutGlobalScopes()
+                ->whereKey($charge->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        ChargeCreated::dispatch($charge, $payment);
+            if ($reuseOpenQr) {
+                /** @var Payment|null $existing */
+                $existing = $lockedCharge->payments()
+                    ->where('method', PaymentMethod::Qr->value)
+                    ->whereIn('status', [
+                        PaymentStatus::Processing->value,
+                        PaymentStatus::RequiresReview->value,
+                    ])
+                    ->orderByDesc('id')
+                    ->first();
 
-        $context = $this->credentials->contextFor($driver, $charge->getAttribute($this->tenantColumn()));
+                if ($existing instanceof Payment) {
+                    return [
+                        'payment' => $existing,
+                        'created' => false,
+                        'charge' => $lockedCharge,
+                    ];
+                }
+            }
+
+            /** @var class-string<Payment> $paymentModel */
+            $paymentModel = CobrosServiceProvider::paymentModel();
+
+            /** @var Payment $payment */
+            $payment = $paymentModel::query()->create([
+                'charge_id' => $lockedCharge->getKey(),
+                $this->tenantColumn() => $lockedCharge->getAttribute($this->tenantColumn()),
+                'status' => PaymentStatus::Processing,
+                'method' => PaymentMethod::Qr,
+                'driver' => $driver,
+                'currency' => $lockedCharge->amount->currency,
+                'amount_cents' => $lockedCharge->amount->cents,
+                'idempotency_key' => (string) Str::ulid(),
+                'expires_at' => $expiresAt,
+            ]);
+
+            return [
+                'payment' => $payment,
+                'created' => true,
+                'charge' => $lockedCharge,
+            ];
+        });
+
+        $payment = $started['payment'];
+        $lockedCharge = $started['charge'];
+
+        if (! $started['created']) {
+            return $payment->refresh();
+        }
+
+        ChargeCreated::dispatch($lockedCharge, $payment);
+
+        $context = $this->credentials->contextFor($driver, $lockedCharge->getAttribute($this->tenantColumn()));
 
         /** @var CreatesQrCharges $gateway */
         $gateway = Cobros::driver($driver);
 
-        $this->throttle->hit($driver, $charge->getAttribute($this->tenantColumn()));
+        $this->throttle->hit($driver, $lockedCharge->getAttribute($this->tenantColumn()));
 
         try {
             $result = $gateway->createQr(new QrRequest(
                 reference: $payment->public_id,
-                amount: $charge->amount,
-                description: $charge->concept,
+                amount: $lockedCharge->amount,
+                description: $lockedCharge->concept,
                 expiresAt: $expiresAt,
                 idempotencyKey: $payment->idempotency_key,
-                metadata: ['charge' => $charge->public_id],
+                metadata: ['charge' => $lockedCharge->public_id],
             ), $context);
 
             $this->storeQr($payment, $result);
@@ -188,61 +240,93 @@ final class ChargeFlow
     }
 
     /**
-     * Fase 3: aplicar el resultado del banco al pago y al cobro.
+     * Fase 3: aplicar el resultado del banco al pago y al cobro bajo bloqueo pesimista.
      */
     public function settle(Payment $payment, ChargeStatusResult $result): void
     {
-        $charge = $payment->charge;
+        /** @var list<object> $events */
+        $events = DB::transaction(function () use ($payment, $result): array {
+            $chargeId = $payment->getAttribute('charge_id');
 
-        if (! $charge instanceof Charge) {
-            // Nunca en silencio: un pago sin cobro visible es un fallo de datos
-            // y queda marcado para revisión y en el log.
-            $payment->forceFill([
+            /** @var class-string<Charge> $chargeModel */
+            $chargeModel = CobrosServiceProvider::chargeModel();
+
+            // Orden de bloqueo consistente: Charge antes que Payment para evitar deadlocks.
+            /** @var Charge|null $lockedCharge */
+            $lockedCharge = $chargeId === null
+                ? null
+                : $chargeModel::query()
+                    ->withoutGlobalScopes()
+                    ->whereKey($chargeId)
+                    ->lockForUpdate()
+                    ->first();
+
+            /** @var Payment|null $lockedPayment */
+            $lockedPayment = $payment->newQuery()
+                ->withoutGlobalScopes()
+                ->whereKey($payment->getKey())
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedPayment instanceof Payment) {
+                return [];
+            }
+
+            if (! $lockedCharge instanceof Charge) {
+                // Nunca en silencio: un pago sin cobro visible es un fallo de datos
+                // y queda marcado para revisión y en el log.
+                $lockedPayment->forceFill([
+                    'status' => PaymentStatus::RequiresReview,
+                    'review_reason' => __('cobros::messages.errors.orphan_payment'),
+                ])->save();
+
+                Log::channel((string) config('cobros.log_channel') ?: config('logging.default'))
+                    ->warning('cobros.orphan_payment', [
+                        'payment' => $lockedPayment->public_id,
+                        'charge_id' => $lockedPayment->getAttribute('charge_id'),
+                    ]);
+
+                return [];
+            }
+
+            $status = $result->status->status;
+
+            if ($status === ChargeStatus::Pending) {
+                return [];
+            }
+
+            if ($status === ChargeStatus::Paid) {
+                return $this->settlePaid($lockedPayment, $lockedCharge, $result);
+            }
+
+            if ($status === ChargeStatus::Expired || $status === ChargeStatus::Cancelled) {
+                if ($lockedPayment->status === PaymentStatus::Rejected || $lockedPayment->isCompleted()) {
+                    return [];
+                }
+
+                $lockedPayment->forceFill([
+                    'status' => PaymentStatus::Rejected,
+                    'rejected_at' => now(),
+                    'review_reason' => $result->status->message,
+                ])->save();
+
+                return [new PaymentRejected($lockedCharge, $lockedPayment, $result->status->message)];
+            }
+
+            // Estado desconocido: ni pagado ni rechazado, a revisión humana.
+            $lockedPayment->forceFill([
                 'status' => PaymentStatus::RequiresReview,
-                'review_reason' => __('cobros::messages.errors.orphan_payment'),
+                'review_reason' => $result->status->message ?? 'Estado no reconocido del banco.',
             ])->save();
 
-            Log::channel((string) config('cobros.log_channel') ?: config('logging.default'))
-                ->warning('cobros.orphan_payment', [
-                    'payment' => $payment->public_id,
-                    'charge_id' => $payment->getAttribute('charge_id'),
-                ]);
+            $lockedCharge->flagForReview($lockedPayment->review_reason ?? 'Estado no reconocido del banco.');
 
-            return;
+            return [new PaymentNeedsReview($lockedCharge, $lockedPayment, $lockedPayment->review_reason)];
+        });
+
+        foreach ($events as $event) {
+            Event::dispatch($event);
         }
-
-        $status = $result->status->status;
-
-        if ($status === ChargeStatus::Pending) {
-            return;
-        }
-
-        if ($status === ChargeStatus::Paid) {
-            $this->settlePaid($payment, $charge, $result);
-
-            return;
-        }
-
-        if ($status === ChargeStatus::Expired || $status === ChargeStatus::Cancelled) {
-            $payment->forceFill([
-                'status' => PaymentStatus::Rejected,
-                'rejected_at' => now(),
-                'review_reason' => $result->status->message,
-            ])->save();
-
-            PaymentRejected::dispatch($charge, $payment, $result->status->message);
-
-            return;
-        }
-
-        // Estado desconocido: ni pagado ni rechazado, a revisión humana.
-        $payment->forceFill([
-            'status' => PaymentStatus::RequiresReview,
-            'review_reason' => $result->status->message ?? 'Estado no reconocido del banco.',
-        ])->save();
-
-        $charge->flagForReview($payment->review_reason ?? 'Estado no reconocido del banco.');
-        PaymentNeedsReview::dispatch($charge, $payment, $payment->review_reason);
     }
 
     /**
@@ -384,10 +468,13 @@ final class ChargeFlow
         return $this->startQr($charge, $driver, $ttlSeconds);
     }
 
-    private function settlePaid(Payment $payment, Charge $charge, ChargeStatusResult $result): void
+    /**
+     * @return list<object>
+     */
+    private function settlePaid(Payment $payment, Charge $charge, ChargeStatusResult $result): array
     {
         if ($payment->isCompleted()) {
-            return;
+            return [];
         }
 
         // B2 (decisión tomada): un pago que rechazamos localmente y el banco
@@ -407,6 +494,10 @@ final class ChargeFlow
 
             $metadata = (array) $payment->metadata;
 
+            if ($result->receiptNumber !== null && trim($result->receiptNumber) !== '') {
+                $metadata['bank_receipt_number'] = $result->receiptNumber;
+            }
+
             if ($wasLocallyRejected) {
                 $metadata['reopened_after_local_reject'] = $this->reopenTrace($payment, $result);
                 $this->logReopen($payment);
@@ -421,43 +512,54 @@ final class ChargeFlow
             ])->save();
 
             $charge->flagForReview($reason);
-            PaymentNeedsReview::dispatch($charge, $payment, $reason);
+
+            $events = [new PaymentNeedsReview($charge, $payment, $reason)];
 
             if ($wasLocallyRejected) {
-                ReopenedAfterLocalReject::dispatch($payment);
+                $events[] = new ReopenedAfterLocalReject($payment);
             }
 
             if ($isLate) {
-                LatePaymentReceived::dispatch($charge, $payment, $reason);
+                $events[] = new LatePaymentReceived($charge, $payment, $reason);
             }
 
-            return;
+            return $events;
         }
 
         $metadata = (array) $payment->metadata;
+
+        if ($result->receiptNumber !== null && trim($result->receiptNumber) !== '') {
+            $metadata['bank_receipt_number'] = $result->receiptNumber;
+        }
 
         if ($wasLocallyRejected) {
             $metadata['reopened_after_local_reject'] = $this->reopenTrace($payment, $result);
         }
 
+        // No se sobrescribe `receipt_number` porque el correlativo oficial lo
+        // reserva la app anfitriona por sede (`ReceiptNumber`); el comprobante del
+        // banco queda registrado en `metadata['bank_receipt_number']`.
         $payment->forceFill([
             'status' => PaymentStatus::Completed,
             'received_cents' => $paidAmount->cents,
             'completed_at' => $result->paidAt ?? now(),
-            'receipt_number' => $result->receiptNumber,
             'metadata' => $metadata === [] ? null : $metadata,
             'review_reason' => $this->reviewReason($payment, $wasLocallyRejected, null),
         ])->save();
 
+        $events = [];
+
         if ($wasLocallyRejected) {
             $this->logReopen($payment);
-            ReopenedAfterLocalReject::dispatch($payment);
+            $events[] = new ReopenedAfterLocalReject($payment);
         }
 
         $charge->applyPaidAmount($paidAmount);
-        PaymentCompleted::dispatch($charge, $payment);
         // `applyPaidAmount()` es el único punto que emite `ChargePaid` cuando el
         // cobro pasa a pagado; no se duplica aquí.
+        $events[] = new PaymentCompleted($charge, $payment);
+
+        return $events;
     }
 
     /**
