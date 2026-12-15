@@ -429,8 +429,8 @@ class SigcmBacklogValidationTest extends TestCase
                 ->assertCanSeeTableRecords([$plan])
                 ->callTableAction('programarCitaControl', $plan, data: [
                     'doctor_id' => 1,
-                    'starts_at' => '2026-12-27 10:00:00',
-                    'ends_at' => '2026-12-27 10:30:00',
+                    'starts_at' => '2026-12-28 10:00:00',
+                    'ends_at' => '2026-12-28 10:30:00',
                 ])
                 ->assertNotified('Cita de control programada');
 
