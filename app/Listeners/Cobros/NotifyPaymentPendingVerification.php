@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Listeners\Cobros;
 
 use App\Events\Cobros\PaymentPendingVerification;
-use App\Models\UserSiteNotificationRecipient;
 use App\Support\Cobros\PaymentNotificationFactory;
+use App\Support\Cobros\PaymentVerificationRecipients;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
 
@@ -41,7 +41,7 @@ final class NotifyPaymentPendingVerification
             return;
         }
 
-        $recipients = UserSiteNotificationRecipient::verifiersFor((int) $siteId);
+        $recipients = PaymentVerificationRecipients::forSite((int) $siteId);
 
         if ($recipients === []) {
             return;

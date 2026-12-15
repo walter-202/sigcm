@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Models;
+namespace App\Support\Cobros;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -14,14 +15,14 @@ use Illuminate\Database\Eloquent\Builder;
  * para no dejar transferencias sin revisar y, a la vez, no inundar la campana
  * del superadministrador en una clínica que ya tiene administradores de sede.
  */
-final class UserSiteNotificationRecipient
+final class PaymentVerificationRecipients
 {
     /**
      * Usuarios activos con permiso efectivo de verificación en la sede.
      *
      * @return list<User>
      */
-    public static function verifiersFor(int $siteId): array
+    public static function forSite(int $siteId): array
     {
         $siteAdmins = User::query()
             ->where('is_active', true)

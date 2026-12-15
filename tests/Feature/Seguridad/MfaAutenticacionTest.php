@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature\Seguridad;
 
 use App\Actions\Users\RestablecerMfaUsuario;
+use App\Filament\Pages\Auth\SetUpMultiFactorAuthenticationPage;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
 use App\Models\AuditEvent;
 use App\Models\User;
 use App\Settings\SecuritySettings;
 use App\Support\Audit\AuditSummary;
+use Filament\Actions\Testing\TestAction;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -222,6 +224,47 @@ class MfaAutenticacionTest extends TestCase
             $this->assertNotNull($evento);
             $this->assertSame($motivo, $evento->changed_fields['reason'] ?? null);
             $this->assertStringContainsString($motivo, AuditSummary::inline($evento->changed_fields));
+        });
+    }
+
+    public function test_permite_diferir_mfa_por_sesion_cuando_el_ajuste_esta_activo_y_lo_bloquea_al_desactivarlo(): void
+    {
+        $this->enTransaccion(function (): void {
+            $setupUrl = Filament::getSetUpRequiredMultiFactorAuthenticationUrl();
+            $this->assertNotNull($setupUrl);
+
+            $medico = $this->usuario('medico@sigcm.local');
+
+            $this->actingAs($medico)
+                ->get($setupUrl)
+                ->assertOk()
+                ->assertSee(__('ajustes.security.defer_mfa_action'));
+
+            Livewire::actingAs($medico)
+                ->test(SetUpMultiFactorAuthenticationPage::class)
+                ->assertActionVisible(TestAction::make('deferMfa')->schemaComponent(true, 'content'))
+                ->callAction(TestAction::make('deferMfa')->schemaComponent(true, 'content'))
+                ->assertNotified(__('ajustes.security.defer_mfa_notice'))
+                ->assertRedirect('/admin');
+
+            $this->assertSame($medico->id, session(EnsureRoleMultiFactorAuthenticationIsEnabled::DEFERRED_SESSION_KEY));
+
+            $this->actingAs($medico)
+                ->get('/admin')
+                ->assertOk();
+
+            $settings = app(SecuritySettings::class);
+            $settings->allow_mfa_deferral = false;
+            $settings->save();
+            $settings->refresh();
+
+            $this->actingAs($medico)
+                ->get('/admin')
+                ->assertRedirect($setupUrl);
+
+            Livewire::actingAs($medico)
+                ->test(SetUpMultiFactorAuthenticationPage::class)
+                ->assertDontSee(__('ajustes.security.defer_mfa_action'));
         });
     }
 }

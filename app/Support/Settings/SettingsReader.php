@@ -130,6 +130,17 @@ final class SettingsReader
     }
 
     /**
+     * Indica si los usuarios pueden posponer temporalmente la configuración de MFA.
+     */
+    public function allowMfaDeferral(): bool
+    {
+        return $this->guard(
+            fn (): bool => (bool) $this->security()->allow_mfa_deferral,
+            true,
+        );
+    }
+
+    /**
      * Indica si se solicita contraseña al firmar una consulta (#25).
      */
     public function requirePasswordOnSign(): bool

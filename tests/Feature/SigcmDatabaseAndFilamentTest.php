@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\Appointments\ReprogramarCita;
 use App\Actions\Clinical\FirmarConsulta;
+use App\Actions\Clinical\ProbarInmutabilidadConsultaFirmada;
 use App\Actions\Clinical\RegistrarYFirmarConsulta;
 use App\Actions\Clinical\SustituirReceta;
 use App\Data\Appointments\ReprogramarCitaData;
@@ -147,7 +148,7 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
         $caughtMessage = '';
         try {
-            app(LaboratorioDclQuery::class)->probarInmutabilidadConsultaFirmada($signedId);
+            app(ProbarInmutabilidadConsultaFirmada::class)->handle($signedId);
         } catch (Throwable $exception) {
             $caughtMessage = app(PostgresErrorTranslator::class)->message($exception);
         }

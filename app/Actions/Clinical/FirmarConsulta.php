@@ -5,17 +5,23 @@ declare(strict_types=1);
 namespace App\Actions\Clinical;
 
 use App\Enums\ConsultationStatus;
+use App\Exceptions\Domain\DomainException;
 use App\Models\MedicalConsultation;
 use App\Models\User;
 use App\Policies\MedicalConsultationPolicy;
+use App\Support\Audit\AuditActorSession;
+use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Firma una consulta en borrador delegando la integridad al procedimiento almacenado en PostgreSQL.
  */
 final class FirmarConsulta
 {
+    public function __construct(private readonly PostgresErrorTranslator $translator) {}
+
     public function handle(
         MedicalConsultation $consultation,
         ?int $actorUserId = null,
@@ -36,20 +42,32 @@ final class FirmarConsulta
 
         $this->assertActorCanSign($consultation, $actorUserId);
 
-        DB::connection()->statement(
-            'CALL sp_firmar_consulta_existente(
-                CAST(? AS BIGINT),
-                CAST(? AS BIGINT),
-                CAST(? AS BIGINT),
-                CAST(? AS VARCHAR)
-            )',
-            [
-                $consultation->getKey(),
-                $actorUserId,
-                $careEpisodeId,
-                filled(trim($episodeTitle)) ? trim($episodeTitle) : 'Episodio clínico ambulatorio',
-            ],
-        );
+        $title = filled(trim($episodeTitle)) ? trim($episodeTitle) : 'Episodio clínico ambulatorio';
+
+        try {
+            DB::transaction(function () use ($consultation, $actorUserId, $careEpisodeId, $title): void {
+                AuditActorSession::bind($actorUserId);
+
+                DB::connection()->statement(
+                    'CALL sp_firmar_consulta_existente(
+                        CAST(? AS BIGINT),
+                        CAST(? AS BIGINT),
+                        CAST(? AS BIGINT),
+                        CAST(? AS VARCHAR)
+                    )',
+                    [
+                        $consultation->getKey(),
+                        $actorUserId,
+                        $careEpisodeId,
+                        $title,
+                    ],
+                );
+            });
+        } catch (InvalidArgumentException|DomainException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            throw $this->translator->translate($exception);
+        }
     }
 
     /**

@@ -106,17 +106,6 @@ final class LaboratorioDclQuery
     }
 
     /**
-     * Intenta modificar una consulta firmada para demostrar el disparo del trigger de inmutabilidad.
-     */
-    public function probarInmutabilidadConsultaFirmada(int $consultationId): void
-    {
-        DB::connection()->update(
-            'UPDATE medical_consultations SET chief_complaint = ? WHERE id = ?',
-            ['Intento de alteración post-firma (prueba de trigger)', $consultationId],
-        );
-    }
-
-    /**
      * @return array<int, string>
      */
     public function doctorOptions(): array

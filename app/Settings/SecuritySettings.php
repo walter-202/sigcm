@@ -30,6 +30,12 @@ class SecuritySettings extends Settings
     }
 
     /**
+     * Permite a usuarios nuevos o sin MFA posponer temporalmente la
+     * configuración durante su sesión desde el aviso inicial.
+     */
+    public bool $allow_mfa_deferral = true;
+
+    /**
      * Pedir la contraseña al firmar una consulta. Decisión D7: sí por defecto.
      */
     public bool $require_password_on_sign = true;

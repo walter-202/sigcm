@@ -72,6 +72,9 @@ class SecuritySettingsPage extends SettingsPage
                                 ->mapWithKeys(static fn (string $name): array => [$name => AdminPanelProvider::roleLabel($name)])
                                 ->all())
                             ->required(),
+                        Toggle::make('allow_mfa_deferral')
+                            ->label(__('ajustes.security.allow_mfa_deferral'))
+                            ->helperText(__('ajustes.security.allow_mfa_deferral_help')),
                         Toggle::make('require_password_on_sign')
                             ->label(__('ajustes.security.require_password_on_sign')),
                         TextInput::make('signature_password_grace_minutes')

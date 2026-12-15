@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Enums\NavigationGroup;
+use App\Filament\Pages\Auth\SetUpMultiFactorAuthenticationPage;
 use App\Filament\Widgets\AppointmentsByStatusChartWidget;
 use App\Filament\Widgets\BorradoresPendientesWidget;
 use App\Filament\Widgets\CitasVencidasMedicoWidget;
@@ -60,6 +61,7 @@ class AdminPanelProvider extends PanelProvider
         // aquí, y no en un provider nuevo, para no tocar bootstrap/providers.php.
         Event::listen(SavingSettings::class, [SettingsAuditRecorder::class, 'record']);
         Event::listen(Login::class, static function (): void {
+            session()->forget(EnsureRoleMultiFactorAuthenticationIsEnabled::DEFERRED_SESSION_KEY);
             SignatureReauthGuard::markConfirmed();
         });
     }
@@ -92,6 +94,7 @@ class AdminPanelProvider extends PanelProvider
                 [
                     AppAuthentication::make()->recoverable(),
                 ],
+                setUpRequiredAction: SetUpMultiFactorAuthenticationPage::class,
                 isRequired: true,
             )
             ->multiFactorAuthenticationRequiredMiddlewareName(EnsureRoleMultiFactorAuthenticationIsEnabled::class)

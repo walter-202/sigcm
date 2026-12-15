@@ -17,6 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class EnsureRoleMultiFactorAuthenticationIsEnabled
 {
+    public const string DEFERRED_SESSION_KEY = 'sigcm.mfa_setup_deferred_user_id';
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = Filament::auth()->user();
@@ -25,9 +27,17 @@ final class EnsureRoleMultiFactorAuthenticationIsEnabled
             return $next($request);
         }
 
-        $requiredRoles = app(SettingsReader::class)->mfaRequiredRoles();
+        $settings = app(SettingsReader::class);
+        $requiredRoles = $settings->mfaRequiredRoles();
 
         if ($requiredRoles === [] || ! $user->hasAnyRole($requiredRoles)) {
+            return $next($request);
+        }
+
+        if (
+            $settings->allowMfaDeferral()
+            && (int) $request->session()->get(self::DEFERRED_SESSION_KEY) === (int) $user->getKey()
+        ) {
             return $next($request);
         }
 

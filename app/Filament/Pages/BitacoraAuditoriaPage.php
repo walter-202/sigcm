@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Actions\Clinical\ProbarInmutabilidadConsultaFirmada;
 use App\Enums\NavigationGroup;
 use App\Models\AuditEvent;
 use App\Queries\LaboratorioDclQuery;
@@ -70,7 +71,7 @@ class BitacoraAuditoriaPage extends Page
                 ])
                 ->action(function (array $data): void {
                     try {
-                        app(LaboratorioDclQuery::class)->probarInmutabilidadConsultaFirmada((int) $data['consultation_id']);
+                        app(ProbarInmutabilidadConsultaFirmada::class)->handle((int) $data['consultation_id']);
 
                         Notification::make()
                             ->title(__('sigcm.audit.immutability_failed_title'))
