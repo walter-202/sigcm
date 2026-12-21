@@ -49,7 +49,7 @@ class SigcmAgendaContextMenuTest extends TestCase
             'startStr' => '2026-12-21T00:00:00-04:00',
             'endStr' => '2026-12-27T23:59:59-04:00',
             'tzOffset' => 240,
-        ]))->first(fn (array $event): bool => str_contains((string) $event['title'], (string) $appointment->patient?->last_names));
+        ]))->first(fn (array $event): bool => (string) ($event['extendedProps']['key'] ?? '') === (string) $appointment->getKey());
     }
 
     #[DataProvider('rolesYEstados')]

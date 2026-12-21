@@ -48,15 +48,21 @@ clinica/
 
 ## Credenciales demo y arranque local
 
-Las cuentas de demostración solo se siembran en `APP_ENV=local` o `testing` (`DatabaseSeeder` y `DemoMultisedeSeeder`):
+Las cuentas de demostración solo se siembran en `APP_ENV=local` o `testing` (`DatabaseSeeder` y `DemoMultisedeSeeder`); consulta esos seeders para las claves locales de prueba:
 
-| Rol | Sede | Correo | Contraseña |
-|---|---|---|---|
-| `super_admin` | Todas | `admin@sigcm.local` | `Admin2026!` |
-| `medico` | Sede Central | `medico@sigcm.local` | `Medico2026!` |
-| `recepcion` | Sede Central | `recepcion@sigcm.local` | `Recepcion2026!` |
-| `medico` | Sede Norte | `medico.norte@sigcm.local` | `MedicoNorte2026!` |
-| `recepcion` | Sede Norte | `recepcion.norte@sigcm.local` | `RecepcionNorte2026!` |
+| Rol | Sede | Correo |
+|---|---|---|
+| `super_admin` | Todas | `admin@sigcm.local` |
+| `medico` | Sede Central | `medico@sigcm.local` |
+| `recepcion` | Sede Central | `recepcion@sigcm.local` |
+| `medico` | Sede Norte | `medico.norte@sigcm.local` |
+| `recepcion` | Sede Norte | `recepcion.norte@sigcm.local` |
+
+Para crear el administrador inicial en producción sin contraseñas fijas en el código ni en la línea de comandos, define `ADMIN_EMAIL` y `ADMIN_PASSWORD` en el entorno y ejecuta:
+
+```bash
+php artisan sigcm:create-admin
+```
 
 ```bash
 cp .env.example .env
@@ -69,7 +75,7 @@ npm ci --ignore-scripts && npm run build
 
 > **MFA en local:** `super_admin` y `medico` requieren MFA por defecto, pero la pantalla inicial ofrece **Configurar más tarde** por sesión mientras `SecuritySettings::$allow_mfa_deferral` esté activo. En producción puede desactivarse desde **Configuración → Seguridad y firma**.
 
-## Pruebas y calidad
+## Pruebas
 
 La suite usa **PostgreSQL 17 real** contra una base cuyo nombre termina en `_test` (`tests/TestCase.php` aborta si apunta a una base real).
 
@@ -81,6 +87,7 @@ DB_DATABASE=db_sigcm_test php artisan db:seed --force
 vendor/bin/pint --test
 vendor/bin/phpstan analyse --no-progress
 php artisan test --compact                       # Unit + Feature + Arch
+php artisan test --compact --filter=NombreDelTest # prueba filtrada
 php artisan test --compact tests/Arch            # Reglas arquitectónicas
 ```
 

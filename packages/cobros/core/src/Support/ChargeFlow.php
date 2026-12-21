@@ -247,13 +247,14 @@ final class ChargeFlow
         /** @var list<object> $events */
         $events = DB::transaction(function () use ($payment, $result): array {
             $chargeId = $payment->getAttribute('charge_id');
+            $detachedCharge = $payment->relationLoaded('charge') && $payment->getRelation('charge') === null;
 
             /** @var class-string<Charge> $chargeModel */
             $chargeModel = CobrosServiceProvider::chargeModel();
 
             // Orden de bloqueo consistente: Charge antes que Payment para evitar deadlocks.
             /** @var Charge|null $lockedCharge */
-            $lockedCharge = $chargeId === null
+            $lockedCharge = ($detachedCharge || $chargeId === null)
                 ? null
                 : $chargeModel::query()
                     ->withoutGlobalScopes()
