@@ -58,3 +58,27 @@ arch('el driver Baneco de cobros no depende de la app ni de Filament')
 arch('el plugin Filament de cobros no depende de la app consumidora')
     ->expect('Walter\Cobros\Filament')
     ->not->toUse(['App']);
+
+arch('enums, policies y middleware usan strict_types')
+    ->expect(['App\Enums', 'App\Policies', 'App\Http\Middleware'])
+    ->toUseStrictTypes();
+
+test('las pantallas de Filament no consultan roles directamente (usar Policies/Shield)', function (): void {
+    $directory = dirname(__DIR__, 2).'/app/Filament';
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory));
+    $violations = [];
+
+    foreach ($iterator as $file) {
+        if (! $file->isFile() || $file->getExtension() !== 'php') {
+            continue;
+        }
+
+        $contents = (string) file_get_contents($file->getPathname());
+
+        if (preg_match('/->has(?:Any)?Role\s*\(/', $contents) === 1) {
+            $violations[] = str_replace(dirname(__DIR__, 2).'/', '', str_replace('\\', '/', $file->getPathname()));
+        }
+    }
+
+    expect($violations)->toBe([]);
+});

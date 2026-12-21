@@ -1,159 +1,94 @@
 # SIGCM — Sistema Integral de Gestión de Consultas Médicas
 
-SIGCM es un sistema web para organizar la atención de un **centro médico**, desde el registro de pacientes y la programación de citas hasta la documentación de consultas e historias clínicas, integrando reglas de integridad, auditoría y seguridad directamente en **PostgreSQL 17**.
+SIGCM es una aplicación clínica ambulatoria construida con **Laravel 13**, **Filament 5**, **Livewire 4** y **PostgreSQL 17**. Integra reglas de integridad referencial, exclusión de solapes, inmutabilidad post-firma, procedimientos almacenados, auditoría automática y seguridad por roles (DCL + Spatie Shield + MFA).
 
-## Objetivo
+## Módulos implementados
 
-Gestionar de forma consistente, segura y trazable la información operativa y clínica del centro médico.
+- **Pacientes y perfil longitudinal (`ViewPatient`):** búsqueda global e indexada con `unaccent`, alta rápida desde agenda con detección de duplicados, consentimiento y pestañas de citas, consultas, historia clínica, episodios, alergias, condiciones, medicación, recetas, órdenes, interconsultas, seguimientos y trazabilidad auditada.
+- **Recepción y Agenda médica:** mostrador *Hoy* (`RecepcionHoy`) con check-in en un clic, calendario interactivo (`guava/calendar`), estados de cita validados en servidor y motor PG17 (incluyendo `expired`), y historial de reprogramaciones.
+- **Consulta clínica guiada y signos vitales:** asistente por pasos (*Wizard*) en creación, pestañas en edición, panel lateral de antecedentes, catálogo `observation_codes` con trigger PG17 de rangos plausibles, alertas clínicas, IMC automático, diagnósticos CIE-10, firma segura con reautenticación y registro delegado ("registrado por X a nombre de Y").
+- **Continuidad y documentos:** historia clínica única, episodios, planes de cuidado y seguimiento, recetas emitidas/sustituidas, órdenes/informes diagnósticos, interconsultas y vistas Blade listas para impresión (`@media print`) protegidas por sesión activa, MFA y auditoría cross-sede.
+- **Multi-sede, servicios, cobros y caja:** sedes independientes con `SiteScope`/`CobrosSiteScope`, catálogo de servicios con precios vigentes por sede (`EXCLUDE gist`), cobros congelados por cita, pagos manuales y QR (`packages/cobros/*`), verificación de comprobantes, numeración correlativa bloqueada (`REC-{siteId}-…`) y caja diaria con cierre inmutable.
+- **Seguridad y auditoría:** roles Shield (`super_admin`, `admin_sede`, `medico`, `recepcion`), autorización estricta en el panel (`strictAuthorization()`), MFA TOTP con códigos de recuperación y opción configurable de *Configurar más tarde*, cabeceras HTTP de seguridad (CSP, HSTS, `X-Frame-Options: DENY`), cierre por inactividad, rate limit de login por usuario+IP auditado, bitácora inmutable `audit_events` y rol PostgreSQL limitado `sigcm_app` sin DDL.
 
-## Alcance funcional (v1)
+## Stack y paquetes
 
-1. **Pacientes:** registro, identificación y consulta de datos.
-2. **Médicos:** registro y administración de profesionales.
-3. **Citas:** programación, confirmación y seguimiento de estados.
-4. **Consultas médicas:** registro de la atención y evolución clínica.
-5. **Historias clínicas:** antecedentes del paciente y acceso a sus consultas históricas.
+| Capa | Tecnología |
+|---|---|
+| Backend | PHP 8.3 · Laravel 13 |
+| Panel y UI | Filament 5 · Livewire 4 · Tailwind CSS 4 · Vite 8 |
+| Autorización | Filament Shield 4 · Spatie Permission 8 |
+| Base de datos | PostgreSQL 17 (`TIMESTAMPTZ`, `EXCLUDE gist`, PL/pgSQL, DCL) |
+| Paquetes locales | `packages/cobros/core`, `packages/cobros/baneco`, `packages/cobros/filament` |
+| Calidad | Pest 4 (`Unit`, `Feature`, `Arch`) · Larastan nivel 5/6 · Laravel Pint · GitHub Actions |
 
-**Distinción:** una cita es una reserva; una consulta es la atención efectivamente realizada; la historia clínica es el expediente longitudinal del paciente.
-
-## Tecnologías utilizadas
-
-| Capa / Componente | Tecnología | ¿Para qué sirve en SIGCM? |
-|---|---|---|
-| **Backend** | PHP 8.3 + Laravel 13 (`v13.42.0`) | Gestiona el enrutamiento web, migraciones, seeders, sesiones, pruebas automatizadas PHPUnit y la ejecución de consultas y procedimientos almacenados sobre PostgreSQL mediante PDO (`pgsql` y `pgsql_asistente`). |
-| **Interfaz y Panel** | Filament 5 (`v5.11.4`) + Livewire 4 + Tailwind CSS 4 + Vite 8 | Construye el panel administrativo (`/admin`), el tablero ejecutivo en tiempo real y las vistas de operación e inspección BD II (Catálogo Público, Historial de Citas/Consultas con modales transaccionales y Bitácora DCL). |
-| **Autorización RBAC** | Filament Shield 4 (`v4.3.1`) + Spatie Permission 8 (`v8.5.0`) | Administra roles y permisos de aplicación (`super_admin`, políticas de recursos y control de acceso al panel Filament) con `teams = false`. |
-| **Base de datos** | PostgreSQL 17 (`db_sigcm`) | Motor relacional principal que garantiza integridad referencial y de dominio mediante claves primarias, `FOREIGN KEY` compuestas con `RESTRICT`, `UNIQUE`, `CHECK`, rangos `TIMESTAMPTZ` y bloqueos pesimistas (`FOR UPDATE`). |
-| **Lógica en motor (BD II)** | PL/pgSQL (Índices, Triggers, Procedimientos, Cursor y Vistas) | Aplica reglas críticas directamente en la base de datos: impide modificar consultas firmadas, bloquea solapamientos de agenda, firma consultas y abre expedientes en transacciones atómicas, valoriza métricas con `CURSOR` y expone vistas de lectura segura. |
-| **Seguridad DCL y Auditoría** | Roles/Privilegios PostgreSQL (`rol_asistente_clinica`) + Bitácora nativa `audit_events` (`JSONB`) | Aplica el principio de mínimo privilegio (la sesión web `asistente_clinica_web` solo lee las 3 vistas públicas y recibe bloqueo `SQLSTATE 42501` sobre `audit_events`) mientras los triggers registran automáticamente eventos `INSERT`, `UPDATE`, `SIGN` y `AMEND` sin paquetes externos de auditoría. |
-
-## Scripts SQL (`sql/`)
-
-Los scripts de base de datos se mantienen separados en la carpeta [`sql/`](sql):
-
-| Orden | Archivo | Contenido |
-|---|---|---|
-| `01` | [`sql/01_base_de_datos_e_inserts.sql`](sql/01_base_de_datos_e_inserts.sql) | DDL completo de las **27 tablas** clínicas y de auditoría en PostgreSQL 17 + **270 registros semilla** (`10` por tabla). |
-| `02` | [`sql/02_triggers_procedimientos_vistas_dcl.sql`](sql/02_triggers_procedimientos_vistas_dcl.sql) | **5 índices**, **5 triggers PL/pgSQL** (inmutabilidad, solapamiento de citas y auditoría a `audit_events`), **3 procedimientos almacenados** (`sp_registrar_y_firmar_consulta_segura`, `sp_reprogramar_cita_segura`, `sp_valorizar_actividad_clinica` con `CURSOR`), **3 vistas SQL** y **seguridad DCL** (`rol_asistente_clinica` / `asistente_clinica_web`). |
-
-La migración [`0000_01_01_000000_install_sigcm_base_schema.php`](database/migrations/0000_01_01_000000_install_sigcm_base_schema.php) ejecuta ambos archivos automáticamente en orden cuando `php artisan migrate` corre sobre una base PostgreSQL nueva.
-
-## Credenciales y arranque
-
-El repositorio no contiene contraseñas de producción. Las cuentas y citas de demostración solo se siembran con `APP_ENV=local` o `testing`.
-
-- **Local / pruebas:** `php artisan migrate` y `php artisan db:seed` crean roles, permisos, las tres cuentas demo y citas demo. `DemoMedicoVinculadoSeeder` vincula además `medico@sigcm.local` con un perfil de `doctors`, para que esa cuenta pueda registrar y firmar consultas propias; si quieres repetir solo ese paso: `php artisan db:seed --class=DemoMedicoVinculadoSeeder`.
-- **Producción (`docker/entrypoint.sh`):** en cada arranque corre `php artisan db:seed --class=RolesAndPermissionsSeeder --force` (idempotente, sin usuarios). Si existen `ADMIN_EMAIL` y `ADMIN_PASSWORD` en el entorno, corre además `php artisan sigcm:create-admin --no-interaction`, que crea el `super_admin` solo si ese correo no existe y nunca cambia contraseñas ni reactiva cuentas.
-- **Admin inicial a mano:** `php artisan sigcm:create-admin --email=admin@ejemplo.test` pide la contraseña de forma oculta (mínimo 12 caracteres).
-- **Rol PostgreSQL `asistente_clinica_web`:** `sql/02_*.sql` lo crea sin contraseña. Fíjala una vez como administrador de la base y define el mismo valor en `DB_ASISTENTE_PASSWORD` (sin esa variable la conexión `pgsql_asistente` falla al autenticar; no hay contraseña por defecto):
-
-```bash
-echo "ALTER ROLE asistente_clinica_web PASSWORD :'pwd';" | psql "$DATABASE_URL" -v pwd="$DB_ASISTENTE_PASSWORD"
-```
-
-## Estructura y Arquitectura del Proyecto
+## Estructura del repositorio
 
 ```text
 clinica/
-├── sql/                             # Scripts fuente PostgreSQL 17 (esquema + BD II)
-├── docs/arquitectura/               # Modelo ER (Chen + Mermaid) y auditoría técnica
 ├── app/
-│   ├── Models/                      # Modelos Eloquent (PHP 8 attributes + casts())
-│   ├── Services/                    # SigcmDatabaseService (SPs, cursor, vistas y DCL)
-│   ├── Policies/                    # Políticas de autorización RBAC (Spatie/Shield)
-│   └── Filament/
-│       ├── Pages/                   # Páginas del panel (Catálogo, Citas/SPs, Bitácora DCL)
-│       ├── Widgets/                 # KPIs en tiempo real y tabla de arquitectura BD II
-│       └── Resources/               # Recursos CRUD del núcleo clínico (en construcción)
-├── database/
-│   ├── migrations/                  # Instalación base + sesiones/cache/jobs + Spatie
-│   ├── factories/                   # Factories de prueba
-│   └── seeders/                     # Roles/permisos (todos los entornos) y demo (solo local/testing)
-├── resources/views/filament/        # Vistas Blade y estilos de soporte del panel
-├── lang/es/                         # Localización en español (Laravel + Shield)
-├── tests/Feature/                   # Pruebas automatizadas PHPUnit contra db_sigcm
-└── .ai/rules/                       # Reglas de arquitectura por área (Laravel Boost)
+│   ├── Actions/          # Casos de uso (Appointments, Clinical, Cobros, Users)
+│   ├── Data/             # DTOs final readonly
+│   ├── Domain/           # Lógica pura sin Laravel ni Filament
+│   ├── Enums/            # Enums tipados (HasLabel, HasColor, HasIcon)
+│   ├── Exceptions/       # Excepciones de dominio traducidas
+│   ├── Filament/         # Panel /admin (Resources, Pages, Clusters, Widgets)
+│   ├── Http/Middleware/  # Cabeceras, inactividad, MFA, actor de auditoría
+│   ├── Models/           # Eloquent + Scopes multi-sede
+│   ├── Policies/         # Políticas RBAC compatibles con Shield
+│   ├── Queries/          # Lecturas para tablas, widgets y laboratorio DCL
+│   ├── Settings/         # Ajustes con spatie/laravel-settings
+│   └── Support/          # Utilidades (Audit, Clinical, Cobros, Database, Security, Settings, Sites)
+├── packages/cobros/      # Paquetes reutilizables agnósticos a la app (core, baneco, filament)
+├── sql/                  # DDL base (01), triggers/SPs/vistas/DCL (02) y rol sigcm_app (03)
+├── database/             # Migraciones incrementales, settings, factories y seeders
+├── docs/                 # Arquitectura, producto y runbook operativo
+└── tests/                # Suites Unit, Feature y Arch sobre PostgreSQL 17
 ```
 
-## Pruebas
+## Credenciales demo y arranque local
 
-La suite usa **PostgreSQL 17 real** (no SQLite) porque las pruebas ejercitan
-triggers, restricciones de exclusión y procedimientos almacenados. Cada prueba
-lee las cuentas y citas demo de `php artisan db:seed`; las escrituras se hacen
-dentro de transacciones que se revierten al final, así que la base no cambia.
+Las cuentas de demostración solo se siembran en `APP_ENV=local` o `testing` (`DatabaseSeeder` y `DemoMultisedeSeeder`):
 
-### La base de pruebas debe terminar en `_test`
-
-`phpunit.xml` declara `DB_CONNECTION=pgsql` y `DB_DATABASE=db_sigcm_test`, y
-`tests/TestCase.php` **aborta la ejecución** si la conexión resuelve a una base
-que no termina en `_test`. Es la salvaguarda que impide que un `.env` heredado
-de producción haga correr la suite contra la base real.
-
-Crea una base desechable y apunta a ella solo en la corrida de pruebas (sin
-exportar `APP_ENV`):
+| Rol | Sede | Correo | Contraseña |
+|---|---|---|---|
+| `super_admin` | Todas | `admin@sigcm.local` | `Admin2026!` |
+| `medico` | Sede Central | `medico@sigcm.local` | `Medico2026!` |
+| `recepcion` | Sede Central | `recepcion@sigcm.local` | `Recepcion2026!` |
+| `medico` | Sede Norte | `medico.norte@sigcm.local` | `MedicoNorte2026!` |
+| `recepcion` | Sede Norte | `recepcion.norte@sigcm.local` | `RecepcionNorte2026!` |
 
 ```bash
-# Como administrador de PostgreSQL
-createdb db_sigcm_test
+cp .env.example .env
+composer install
+php artisan key:generate
+php artisan migrate --force
+php artisan db:seed --force
+npm ci --ignore-scripts && npm run build
+```
 
-# Migraciones y datos demo sobre la base de pruebas
+> **MFA en local:** `super_admin` y `medico` requieren MFA por defecto, pero la pantalla inicial ofrece **Configurar más tarde** por sesión mientras `SecuritySettings::$allow_mfa_deferral` esté activo. En producción puede desactivarse desde **Configuración → Seguridad y firma**.
+
+## Pruebas y calidad
+
+La suite usa **PostgreSQL 17 real** contra una base cuyo nombre termina en `_test` (`tests/TestCase.php` aborta si apunta a una base real).
+
+```bash
+createdb db_sigcm_test
 DB_DATABASE=db_sigcm_test php artisan migrate --force
 DB_DATABASE=db_sigcm_test php artisan db:seed --force
+
+vendor/bin/pint --test
+vendor/bin/phpstan analyse --no-progress
+php artisan test --compact                       # Unit + Feature + Arch
+php artisan test --compact tests/Arch            # Reglas arquitectónicas
 ```
 
-Si el servicio PostgreSQL escucha en otro puerto o usa otro usuario, añade las
-variables en la misma línea (`DB_HOST=… DB_PORT=… DB_USERNAME=… DB_PASSWORD=…`).
-El rol `asistente_clinica_web` se crea durante la migración sin contraseña:
-fíjala con `ALTER ROLE` y expórtala como `DB_ASISTENTE_PASSWORD` para que la
-conexión `pgsql_asistente` autentique (ver *Credenciales y arranque*).
+En GitHub Actions (`.github/workflows/ci.yml`) corren tres jobs en paralelo:
+1. **`calidad`**: Pint, Larastan, Pest (`Unit` + `Feature` + `Arch`), verificación del rol `sigcm_app` sin DDL y `composer audit` bloqueante en vulnerabilidades `critical`.
+2. **`paquetes-cobros`**: Larastan nivel 6 y PHPUnit independientes para `packages/cobros/core` y `packages/cobros/baneco`.
+3. **`frontend`**: `npm ci --ignore-scripts` y `npm run build`.
 
-### Correr pruebas filtradas
+## Operación y despliegue
 
-```bash
-# Un archivo completo
-DB_DATABASE=db_sigcm_test php artisan test --compact tests/Feature/Pulido
-
-# Un caso por nombre
-DB_DATABASE=db_sigcm_test php artisan test --compact --filter=KpiCargaHoraria
-
-# Varios archivos
-DB_DATABASE=db_sigcm_test php artisan test --compact \
-    tests/Feature/Pulido tests/Feature/Auditoria
-```
-
-También puedes invocar PHPUnit directamente con la misma base:
-`DB_DATABASE=db_sigcm_test vendor/bin/phpunit tests/Feature/Pulido`.
-
-### Cuenta administradora inicial
-
-En local o pruebas las cuentas demo ya existen. Para crear un `super_admin`
-propio (por ejemplo en una base nueva) usa el comando interactivo, que pide la
-contraseña de forma oculta y exige al menos 12 caracteres:
-
-```bash
-php artisan sigcm:create-admin --email=admin@ejemplo.test
-```
-
-El comando no cambia contraseñas, no reactiva cuentas existentes ni duplica
-usuarios: si el correo ya existe, solo lo informa. En entornos desatendidos
-puede recibir la contraseña por `ADMIN_PASSWORD` (o `--password`), nunca escrita
-en el repositorio.
-
-### Calidad
-
-```bash
-vendor/bin/pint --dirty --format agent          # estilo de código (Pint)
-vendor/bin/phpstan analyse --no-progress        # estática (Larastan nivel 5 + baseline)
-composer audit                                  # vulnerabilidades de dependencias
-```
-
-`tests/Arch/ArchitectureTest.php` valida las reglas de arquitectura (dominio puro, `strict_types`, enums, sin `dd`/`dump`, modelos sin Filament). El workflow `.github/workflows/ci.yml` corre Pint, Larastan, la suite completa y `composer audit` en cada PR.
-
-## Documentación de Arquitectura de Datos
-
-- [Modelo entidad–relación v1: conceptual Peter Chen y lógico Mermaid](docs/arquitectura/modelo-entidad-relacion-v1.md).
-- [Comparativa técnica con Clinic (referencia, no alcance)](docs/arquitectura/auditoria-comparativa-migraciones-clinic-sigcm.md).
-
-El diseño v1 se centra en **un centro médico**. No contempla por ahora inventario, facturación, inteligencia artificial ni gestión multi-clínica.
-
-> **Estado del repositorio:** base consolidada en Laravel 13 + Filament 5 + Shield (`es`) sobre PostgreSQL 17 (`db_sigcm`), lista para continuar con los modelos Eloquent, recursos CRUD, políticas por rol y pruebas del núcleo clínico.
+Consulta la guía operativa en [docs/operacion/despliegue-y-seguridad.md](docs/operacion/despliegue-y-seguridad.md) para variables obligatorias de producción, TLS hacia PostgreSQL (`DB_SSLMODE=require`), rol `sigcm_app` sin DDL, modos del contenedor (`web`, `worker`, `scheduler`), respaldo y restauración.

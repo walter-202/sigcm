@@ -14,16 +14,13 @@ concurrency:
 
 jobs:
   calidad:
-    name: Pint, Larastan y Pest (PHP 8.3 + PostgreSQL 17)
+    name: Pint, Larastan, Arch y Pest (PHP 8.3 + PostgreSQL 17)
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     services:
       postgres:
         image: postgres:17
-        # POSTGRES_PASSWORD es obligatorio para arrancar la imagen, pero con
-        # POSTGRES_HOST_AUTH_METHOD=trust el contenedor acepta cualquier contraseña en
-        # localhost. Se genera por corrida para no versionar ninguna literal.
         env:
           POSTGRES_DB: db_sigcm_test
           POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
@@ -36,13 +33,6 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
-    # La base de pruebas de phpunit.xml es db_sigcm_test; aquí solo se ajustan host,
-    # puerto y credenciales del servicio. Las variables del proceso ganan sobre .env,
-    # así que las pruebas nunca apuntan a db_sigcm. Con trust en localhost la contraseña es
-    # indiferente; se usa el identificador del run para no escribir ninguna literal.
-    # sql/02_*.sql ya no crea el rol asistente_clinica_web con contraseña: el paso
-    # "Fijar contraseña desechable del rol asistente" la genera en cada corrida y la
-    # exporta como DB_ASISTENTE_PASSWORD.
     env:
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
@@ -85,8 +75,6 @@ jobs:
       - name: Migrar base de pruebas
         run: php artisan migrate --force
 
-      # El rol lo crea sql/02_*.sql durante la migración; aquí solo se le fija una
-      # contraseña aleatoria por corrida para que pgsql_asistente pueda iniciar sesión.
       - name: Fijar contraseña desechable del rol asistente
         run: |
           ASIS_PW="$(openssl rand -hex 16)"
@@ -94,6 +82,16 @@ jobs:
           echo "DB_ASISTENTE_PASSWORD=$ASIS_PW" >> "$GITHUB_ENV"
           PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U "$DB_USERNAME" -d "$DB_DATABASE" \
             -v ON_ERROR_STOP=1 -v pwd="$ASIS_PW" <<< "ALTER ROLE asistente_clinica_web PASSWORD :'pwd';"
+
+      - name: Crear rol limitado sigcm_app sin DDL (#47)
+        run: |
+          APP_PW="$(openssl rand -hex 16)"
+          echo "::add-mask::$APP_PW"
+          echo "DB_APP_ROLE_PASSWORD=$APP_PW" >> "$GITHUB_ENV"
+          PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U "$DB_USERNAME" -d "$DB_DATABASE" \
+            -v ON_ERROR_STOP=1 -f sql/03_rol_aplicacion_minimos_privilegios.sql
+          PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U "$DB_USERNAME" -d "$DB_DATABASE" \
+            -v ON_ERROR_STOP=1 -v pwd="$APP_PW" <<< "ALTER ROLE sigcm_app PASSWORD :'pwd';"
 
       - name: Sembrar datos demo
         run: php artisan db:seed --force
@@ -104,9 +102,94 @@ jobs:
       - name: Larastan
         run: vendor/bin/phpstan analyse --no-progress
 
-      # Sin --parallel: todas las pruebas comparten una sola base PostgreSQL.
-      - name: Pest
+      # Incluye Unit, Feature y Arch (definidas en phpunit.xml).
+      - name: Pest (Unit + Feature + Arch)
         run: php artisan test --compact
 
-      - name: Composer audit (no bloqueante)
-        run: composer audit || true
+      # Política explícita: falla si existen vulnerabilidades críticas en dependencias de producción.
+      # Los avisos high/medium restantes se registran y siguen en #105.
+      - name: Composer audit (bloqueante en critical)
+        run: |
+          set +e
+          AUDIT_JSON="$(composer audit --no-dev --locked --abandoned=report --format=json)"
+          STATUS=$?
+          set -e
+          printf '%s' "$AUDIT_JSON" | php -r '
+            $raw = stream_get_contents(STDIN);
+            $data = json_decode($raw, true);
+            $advisories = $data["advisories"] ?? [];
+            $critical = 0;
+            $total = 0;
+            foreach ($advisories as $pkg => $items) {
+                foreach ($items as $item) {
+                    $total++;
+                    $severity = strtolower((string) ($item["severity"] ?? "unknown"));
+                    $title = (string) ($item["title"] ?? "");
+                    fwrite(STDOUT, sprintf("[%s] %s: %s\n", strtoupper($severity), $pkg, $title));
+                    if ($severity === "critical") {
+                        $critical++;
+                    }
+                }
+            }
+            fwrite(STDOUT, "Total avisos prod: {$total} (críticos: {$critical})\n");
+            if ($critical > 0) {
+                fwrite(STDERR, "ERROR: Se detectaron vulnerabilidades críticas en dependencias de producción.\n");
+                exit(1);
+            }
+          '
+
+  paquetes-cobros:
+    name: Paquetes cobros (core y baneco)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - packages/cobros/core
+          - packages/cobros/baneco
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, pdo_pgsql, intl, gd, zip, bcmath
+          coverage: none
+          tools: composer:v2
+
+      - name: Instalar dependencias del paquete
+        working-directory: ${{ matrix.package }}
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Larastan nivel 6
+        working-directory: ${{ matrix.package }}
+        run: vendor/bin/phpstan analyse --no-progress
+
+      - name: PHPUnit del paquete
+        working-directory: ${{ matrix.package }}
+        run: vendor/bin/phpunit
+
+  frontend:
+    name: Frontend build (Vite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias npm
+        run: npm ci --ignore-scripts
+
+      - name: Compilar assets con Vite
+        run: npm run build

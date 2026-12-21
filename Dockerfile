@@ -71,4 +71,7 @@ RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
 
 EXPOSE 10000
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${PORT:-10000}/up" || exit 1
+
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

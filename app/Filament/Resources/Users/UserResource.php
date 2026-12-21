@@ -63,17 +63,7 @@ class UserResource extends Resource
         $query = parent::getEloquentQuery()->with(['roles', 'doctor']);
         $actor = auth()->user();
 
-        // Un administrador de sede solo ve las cuentas de su sede: el listado es
-        // un directorio con correos, no debe exponer toda la clínica.
-        if ($actor instanceof User
-            && ! $actor->hasRole('super_admin')
-            && $actor->hasRole('admin_sede')) {
-            $ownSites = $actor->sites()->pluck('sites.id')->all();
-
-            $query->whereHas('sites', fn (Builder $sites): Builder => $sites->whereIn('sites.id', $ownSites === [] ? [-1] : $ownSites));
-        }
-
-        return $query;
+        return User::applyVisibilityScope($query, $actor instanceof User ? $actor : null);
     }
 
     public static function canDelete(Model $record): bool

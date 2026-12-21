@@ -1,7 +1,7 @@
 # SIGCM — Modelo entidad–relación completo (propuesta v2)
 
 **Sistema:** Gestión integral de consultas médicas · **Base de datos:** PostgreSQL 17 · **Notación lógica:** Mermaid ERD.  
-**Estado:** propuesta para revisión; no existen migraciones ni tablas implementadas.  
+**Estado:** diseño clínico base **implementado** y ampliado con migraciones incrementales en PostgreSQL 17 (`sites`, `site_user`, `doctor_site`, `services`, `service_prices`, `cash_sessions`, `receipt_sequences`, `observation_codes`, `settings`, y tablas `cobros_*` de `packages/cobros/core`). Ver [README](../../README.md) y [auditoría comparativa](./auditoria-comparativa-migraciones-clinic-sigcm.md).  
 **Alcance:** consultas ambulatorias en un centro médico, con extensión clínica opcional. La [notación conceptual Peter Chen](./diagramas/sigcm-chen-conceptual-v1.svg) describe los cinco dominios principales, no todas las tablas técnicas.
 
 ## 1. Principios y flujo clínico

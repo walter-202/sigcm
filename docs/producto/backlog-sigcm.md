@@ -15,9 +15,9 @@
 | ID | Estado | Evidencia |
 |---|---|---|
 | BASE-01 | **Hecho** | `docs/producto/roadmap-sigcm.md`, este backlog y enlaces desde `README.md` |
-| BASE-03 | **Hecho** | `phpunit.xml` apunta a `sigcm_test`; `sigcm_test` se crea desde `sql/` y el comando quedó documentado en el README |
-| BASE-04 | **Hecho** | **54/54 pruebas verdes, 559 aserciones**, sobre `sigcm_test` |
-| BASE-02 | **Descartado** | Se eliminó el workflow: GitHub Actions resulta escaso para el proyecto. La verificación es local y obligatoria (suite + Pint) antes de integrar |
+| BASE-02 | **Hecho** | Workflow activo en `.github/workflows/ci.yml` (`calidad`, `paquetes-cobros`, `frontend`) |
+| BASE-03 | **Hecho** | `phpunit.xml` apunta a `db_sigcm_test` (incluye `Unit`, `Feature` y `Arch`) |
+| BASE-04 | **Hecho** | Suite verde en PostgreSQL 17 real (632+ pruebas en CI, más `paquetes-cobros` y `frontend`) |
 | SEC-01 | **Hecho** | `config/app.php` en `America/La_Paz`; zona horaria de sesión de PostgreSQL en `America/La_Paz`; prueba `SigcmTimezoneTest` |
 | SEC-06 | **Hecho** | `->strictAuthorization()` + 10 policies nuevas (`PatientAllergy`, `PatientCondition`, `PatientMedication`, `ClinicalDocument`, `CareEpisode`, `FollowUpPlan`, `ConsultationAmendment`, `ClinicalOrder`, `Referral`, `AppointmentReschedule`); `SigcmAuthorizationTest` |
 | SEC-07 | **Hecho** | Alergias en solo lectura para recepción, filtradas a `clinical_status = 'active'`; el personal clínico escribe con el permiso `Update:PatientAllergy` |

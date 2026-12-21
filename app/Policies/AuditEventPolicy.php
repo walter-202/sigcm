@@ -22,6 +22,11 @@ class AuditEventPolicy
         return $authUser->can('View:AuditEvent');
     }
 
+    public function export(AuthUser $authUser): bool
+    {
+        return method_exists($authUser, 'hasRole') && $authUser->hasRole('super_admin');
+    }
+
     public function create(AuthUser $authUser): bool
     {
         return false;

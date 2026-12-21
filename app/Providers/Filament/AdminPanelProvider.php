@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Enums\NavigationGroup;
+use App\Filament\Pages\Auth\LoginPage;
 use App\Filament\Pages\Auth\SetUpMultiFactorAuthenticationPage;
 use App\Filament\Widgets\AppointmentsByStatusChartWidget;
 use App\Filament\Widgets\BorradoresPendientesWidget;
@@ -10,7 +11,9 @@ use App\Filament\Widgets\CitasVencidasMedicoWidget;
 use App\Filament\Widgets\ClinicalActivityByDoctorChartWidget;
 use App\Filament\Widgets\MedicoHoyWidget;
 use App\Filament\Widgets\SigcmStatsOverviewWidget;
+use App\Http\Middleware\EnforceSessionIdleTimeout;
 use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetPostgresAuditActor;
 use App\Support\Exports\AuditExportRecorder;
 use App\Support\Security\SignatureReauthGuard;
@@ -88,7 +91,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->brandName(fn (): string => app(SettingsReader::class)->brandName())
-            ->login()
+            ->login(LoginPage::class)
             ->profile(isSimple: false)
             ->multiFactorAuthentication(
                 [
@@ -135,6 +138,7 @@ class AdminPanelProvider extends PanelProvider
                 SubstituteBindings::class,
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
+                SecurityHeaders::class,
             ])
             ->plugins([
                 FilamentShieldPlugin::make()
@@ -143,6 +147,7 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                EnforceSessionIdleTimeout::class,
             ])
             ->strictAuthorization();
     }

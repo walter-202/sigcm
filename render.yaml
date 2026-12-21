@@ -29,17 +29,28 @@ services:
       - key: LOG_CHANNEL
         value: stderr
       - key: LOG_LEVEL
-        value: info
+        value: warning
       - key: SESSION_DRIVER
         value: database
+      - key: SESSION_LIFETIME
+        value: "30"
+      - key: SESSION_ENCRYPT
+        value: "true"
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
       - key: CACHE_STORE
         value: database
+      # Perfil mínimo free: usa `sync`. En producción con clínica real, cambiar a
+      # `database` y desplegar servicios `worker` (SIGCM_ROLE=worker) y `scheduler`
+      # (SIGCM_ROLE=scheduler) reutilizando el mismo Dockerfile, más disco persistente o S3.
       - key: QUEUE_CONNECTION
         value: sync
+      - key: SIGCM_ROLE
+        value: web
       - key: DB_CONNECTION
         value: pgsql
       - key: DB_SSLMODE
-        value: prefer
+        value: require
       - key: DB_TIMEZONE
         value: America/La_Paz
       - key: DB_HOST

@@ -115,8 +115,8 @@ class AuditEventsTable
                 ExportAction::make('exportarAuditoria')
                     ->label(__('exportaciones.actions.export_audit_events'))
                     ->exporter(AuditEventExporter::class)
-                    ->visible(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false)
-                    ->authorize(fn (): bool => auth()->user()?->hasRole('super_admin') ?? false),
+                    ->visible(fn (): bool => auth()->user()?->can('export', AuditEvent::class) ?? false)
+                    ->authorize(fn (): bool => auth()->user()?->can('export', AuditEvent::class) ?? false),
             ])
             ->recordActions([
                 ViewAction::make(),

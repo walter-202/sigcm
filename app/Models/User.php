@@ -12,6 +12,7 @@ use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -51,6 +52,30 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     public function hasAppAuthenticationEnabled(): bool
     {
         return filled($this->getAppAuthenticationSecret());
+    }
+
+    /**
+     * Limita el listado de cuentas a las sedes que administra un `admin_sede`.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @return Builder<TModel>
+     */
+    public static function applyVisibilityScope(Builder $query, ?self $actor): Builder
+    {
+        if ($actor instanceof self
+            && ! $actor->hasRole('super_admin')
+            && $actor->hasRole('admin_sede')) {
+            $ownSites = $actor->sites()->pluck('sites.id')->all();
+
+            return $query->whereHas(
+                'sites',
+                fn (Builder $sites): Builder => $sites->whereIn('sites.id', $ownSites === [] ? [-1] : $ownSites),
+            );
+        }
+
+        return $query;
     }
 
     /**

@@ -10,6 +10,8 @@
 
 > 📌 **Sobre las fases:** el informe las fechaba por trimestre. Aquí se convierten en **etapas de capacidad con criterio de salida**: se avanza cuando la etapa anterior está terminada y verificada, no cuando llega una fecha. El orden y las dependencias son los del informe; la duración la marca el trabajo real.
 
+> **Nota de estado (diciembre 2026):** Este roadmap conserva el histórico de decisiones D1–D10. Al corte actual ya están implementados multi-sede, catálogo de servicios, cobros/QR/caja diaria (`packages/cobros/*`), consulta guiada por pasos, signos vitales con trigger PG17, MFA configurable con opción *Configurar más tarde*, endurecimiento HTTP/sesión/rol `sigcm_app` (`#47`), auditoría técnica `#111` (Bloques 1–4) y CI completo en `.github/workflows/ci.yml`. Ver [README](../../README.md) y [guía operativa](../operacion/despliegue-y-seguridad.md).
+
 ---
 
 ## 1. Decisiones del producto (D1–D10)

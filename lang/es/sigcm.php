@@ -3,6 +3,10 @@
 return [
     'brand_name' => 'SIGCM · Gestión Clínica Médica',
 
+    'security' => [
+        'session_expired_inactivity' => 'Tu sesión se cerró por inactividad. Vuelve a iniciar sesión.',
+    ],
+
     'nav' => [
         'clinical_management' => 'Gestión Clínica',
         'patients' => 'Pacientes',
