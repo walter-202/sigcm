@@ -44,7 +44,7 @@ final readonly class WhatsAppMessage
             to: $to,
             templateName: $templateName,
             templateLanguage: $language,
-            templateParameters: array_values($parameters),
+            templateParameters: $parameters,
             tenantId: $tenantId,
         );
     }

@@ -61,8 +61,12 @@ final class WhatsAppClient
         /** @var mixed $messageId */
         $messageId = $response->json('messages.0.id');
 
+        if (! is_string($messageId) || trim($messageId) === '') {
+            throw new WhatsAppException((string) __('whatsapp::messages.errors.missing_message_id'));
+        }
+
         return new WhatsAppSendResult(
-            messageId: is_string($messageId) && $messageId !== '' ? $messageId : null,
+            messageId: $messageId,
             recipient: $recipient,
             httpStatus: $response->status(),
             usedTemplate: $message->usesTemplate(),

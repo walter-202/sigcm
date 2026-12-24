@@ -139,4 +139,26 @@ final class WhatsAppChannelTest extends TestCase
         Event::assertDispatched(WhatsAppMessageFailed::class, static fn (WhatsAppMessageFailed $event): bool => $event->tenantId === 1
             && str_contains($event->reason, '401'));
     }
+
+    #[Test]
+    public function una_respuesta_exitosa_sin_id_no_confirma_el_envio(): void
+    {
+        Event::fake([WhatsAppMessageSent::class, WhatsAppMessageFailed::class]);
+        $this->app->make(WhatsAppCredentialRepository::class)->save(1, new WhatsAppCredentials(
+            token: 'demo', phoneNumberId: '111', graphBaseUrl: 'https://graph.facebook.com', graphVersion: '21.0',
+        ));
+        Http::fake(['*/111/messages' => Http::response(['messages' => []], 200)]);
+        $notification = new class extends Notification
+        {
+            public function toWhatsApp(object $notifiable): WhatsAppMessage
+            {
+                return WhatsAppMessage::text('70123456', 'Prueba', tenantId: 1);
+            }
+        };
+
+        $this->app->make(WhatsAppChannel::class)->send(new \stdClass, $notification);
+        Http::assertSentCount(1);
+        Event::assertNotDispatched(WhatsAppMessageSent::class);
+        Event::assertDispatched(WhatsAppMessageFailed::class, 1);
+    }
 }
