@@ -1,0 +1,53 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "walter-202/filament-waitlist",
+    "description": "Plugin Filament 5 para administrar colas de lista de espera FIFO y ofertas de cupo sobre walter-202/laravel-waitlist.",
+    "type": "library",
+    "license": "proprietary",
+    "keywords": ["filament", "waitlist", "scheduling", "fifo", "laravel"],
+    "require": {
+        "php": "^8.3",
+        "filament/filament": "^5.12",
+        "illuminate/contracts": "^13.0",
+        "illuminate/support": "^13.0",
+        "spatie/laravel-package-tools": "^1.16",
+        "walter-202/laravel-waitlist": "*@dev"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.15",
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Walter\\Waitlist\\Filament\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Walter\\Waitlist\\Filament\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Walter\\Waitlist\\Filament\\WaitlistFilamentServiceProvider"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../waitlist",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
