@@ -6,7 +6,7 @@
     "license": "proprietary",
     "require": {
         "php": "^8.3",
-        "walter-202/laravel-cobros": "*@dev"
+        "walter-202/laravel-cobros": "dev-local"
     },
     "require-dev": {
         "laravel/pint": "^1.27",
@@ -36,6 +36,10 @@
             "type": "path",
             "url": "../core",
             "options": {
+                "versions": {
+                    "walter-202/laravel-cobros": "dev-local"
+                },
+                "reference": "config",
                 "symlink": true
             }
         }

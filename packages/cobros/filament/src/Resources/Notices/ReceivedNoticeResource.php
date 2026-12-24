@@ -35,6 +35,8 @@ use Walter\Cobros\Models\WebhookCall;
  * el filtro se aplica aquí con la misma regla que `CobrosSiteScope`: cada
  * usuario ve las sedes que opera; `super_admin` ve todas; un aviso sin sede
  * (`site_id` nulo) solo lo ve quien está en modo «Todas».
+ *
+ * @extends resource<WebhookCall>
  */
 class ReceivedNoticeResource extends Resource
 {

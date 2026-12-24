@@ -13,6 +13,10 @@
             "type": "path",
             "url": "packages/cobros/core",
             "options": {
+                "versions": {
+                    "walter-202/laravel-cobros": "dev-local"
+                },
+                "reference": "config",
                 "symlink": true
             }
         },
@@ -20,6 +24,10 @@
             "type": "path",
             "url": "packages/cobros/baneco",
             "options": {
+                "versions": {
+                    "walter-202/cobros-baneco": "dev-local"
+                },
+                "reference": "config",
                 "symlink": true
             }
         },
@@ -27,6 +35,10 @@
             "type": "path",
             "url": "packages/cobros/filament",
             "options": {
+                "versions": {
+                    "walter-202/filament-cobros": "dev-local"
+                },
+                "reference": "config",
                 "symlink": true
             }
         }
@@ -60,9 +72,9 @@
         "symfony/uid": "^7.4",
         "symfony/var-dumper": "^7.4",
         "symfony/yaml": "^7.4",
-        "walter-202/cobros-baneco": "*@dev",
-        "walter-202/laravel-cobros": "*@dev",
-        "walter-202/filament-cobros": "*@dev"
+        "walter-202/cobros-baneco": "dev-local",
+        "walter-202/laravel-cobros": "dev-local",
+        "walter-202/filament-cobros": "dev-local"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

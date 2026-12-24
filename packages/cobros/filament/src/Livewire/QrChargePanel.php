@@ -18,7 +18,6 @@ use Throwable;
 use Walter\Cobros\Contracts\CancelsQrCharges;
 use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Exceptions\CancelNotConfirmed;
-use Walter\Cobros\Exceptions\CobrosException;
 use Walter\Cobros\Exceptions\ReconsultNeedsReview;
 use Walter\Cobros\Facades\Cobros;
 use Walter\Cobros\Filament\Support\QrImageResolver;
@@ -146,7 +145,7 @@ class QrChargePanel extends Component implements HasActions, HasSchemas
             $this->notifyWarning(__('cobros-filament::qr.messages.reconsult_review'));
 
             return;
-        } catch (CobrosException|Throwable $exception) {
+        } catch (Throwable $exception) {
             $this->notifyError($exception->getMessage());
 
             return;

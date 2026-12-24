@@ -20,7 +20,7 @@ use chillerlan\QRCode\QROptions;
  * 2. `qr_payload` que es un PNG en base64 (empieza por `iVBOR`) o un `data:`
  *    URI (defiende contra drivers que meten la imagen en el payload).
  * 3. `qr_payload` de texto (EMV, referencia, URL): se **genera** el PNG aquí
- *    con `chillerlan/php-qrcode` (ya instalado por Filament) y se devuelve como
+ *    con `chillerlan/php-qrcode` y GD y se devuelve como
  *    data URI.
  * 4. Cualquier otra cosa: `null`, para que la vista muestre el aviso de espera
  *    en lugar de un icono roto.
@@ -131,9 +131,9 @@ final class QrImageResolver
         $info = @getimagesizefromstring($binary);
 
         return is_array($info)
-            && ($info[2] ?? null) === IMAGETYPE_PNG
-            && ($info[0] ?? 0) > 0
-            && ($info[1] ?? 0) > 0;
+            && $info[2] === IMAGETYPE_PNG
+            && $info[0] > 0
+            && $info[1] > 0;
     }
 
     /**
@@ -153,7 +153,7 @@ final class QrImageResolver
 
         $info = @getimagesizefromstring($binary);
 
-        return is_array($info) && ($info[2] ?? null) === IMAGETYPE_PNG;
+        return is_array($info) && $info[2] === IMAGETYPE_PNG;
     }
 
     /**

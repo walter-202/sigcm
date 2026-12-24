@@ -18,8 +18,6 @@ use Walter\Cobros\Models\Credential;
  */
 final class CredentialRepository
 {
-    public function __construct(private readonly SiteContext $sites) {}
-
     /**
      * Credenciales de una sede concreta.
      *

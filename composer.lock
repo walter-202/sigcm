@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2a5c1c5e4937a97cde8dfeb6e17b0dfd",
+    "content-hash": "98418f547150e9a653e65c4f178441a7",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -9488,15 +9488,15 @@
         },
         {
             "name": "walter-202/cobros-baneco",
-            "version": "dev-cursor/cobros-ui",
+            "version": "dev-local",
             "dist": {
                 "type": "path",
                 "url": "packages/cobros/baneco",
-                "reference": "ff9b20bac35bd9d9fa092fbd9c6c2c0bf6021888"
+                "reference": "6241316e92d3dcc8fd491c20c3edd0b454441ede"
             },
             "require": {
                 "php": "^8.3",
-                "walter-202/laravel-cobros": "*@dev"
+                "walter-202/laravel-cobros": "dev-local"
             },
             "require-dev": {
                 "larastan/larastan": "^3.15",
@@ -9533,20 +9533,22 @@
         },
         {
             "name": "walter-202/filament-cobros",
-            "version": "dev-cursor/cobros-ui",
+            "version": "dev-local",
             "dist": {
                 "type": "path",
                 "url": "packages/cobros/filament",
-                "reference": "a9c542ac4470f42b244a91856e9b589ab59071ee"
+                "reference": "49fa825f724c4db0f865bebe9899261ffbcc36ff"
             },
             "require": {
+                "chillerlan/php-qrcode": "^5.0",
+                "ext-gd": "*",
                 "filament/filament": "^5.12",
                 "illuminate/contracts": "^13.0",
                 "illuminate/database": "^13.0",
                 "illuminate/http": "^13.0",
                 "illuminate/support": "^13.0",
                 "php": "^8.3",
-                "walter-202/laravel-cobros": "*@dev"
+                "walter-202/laravel-cobros": "dev-local"
             },
             "require-dev": {
                 "laravel/pint": "^1.27",
@@ -9589,11 +9591,11 @@
         },
         {
             "name": "walter-202/laravel-cobros",
-            "version": "dev-cursor/cobros-ui",
+            "version": "dev-local",
             "dist": {
                 "type": "path",
                 "url": "packages/cobros/core",
-                "reference": "af2ab23f172eea3da889e0d41495b48f4d93e99a"
+                "reference": "ad4ba742aec56e13f58776dd8ff9dfaf287bebf3"
             },
             "require": {
                 "illuminate/contracts": "^13.0",

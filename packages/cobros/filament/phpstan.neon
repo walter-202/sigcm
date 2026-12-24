@@ -1,0 +1,9 @@
+# Ejecutar desde la raíz con las dependencias de la aplicación anfitriona.
+includes:
+    - ../../../vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 6
+    paths:
+        - src
+    treatPhpDocTypesAsCertain: false

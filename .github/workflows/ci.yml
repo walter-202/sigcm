@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - master
       - 'orq/**'
   workflow_dispatch:
 
@@ -64,6 +65,13 @@ jobs:
           key: composer-${{ runner.os }}-php8.3-${{ hashFiles('composer.lock') }}
           restore-keys: composer-${{ runner.os }}-php8.3-
 
+      - name: Validar manifiestos de SIGCM y paquetes locales
+        run: |
+          composer validate --strict --no-check-publish
+          for package in packages/cobros/{core,baneco,filament}; do
+            composer --working-dir="$package" validate --strict --no-check-publish
+          done
+
       - name: Instalar dependencias
         run: composer install --no-interaction --prefer-dist --no-progress
 
@@ -101,6 +109,9 @@ jobs:
 
       - name: Larastan
         run: vendor/bin/phpstan analyse --no-progress
+
+      - name: Larastan nivel 6 del plugin de cobros con el Filament de SIGCM
+        run: vendor/bin/phpstan analyse -c packages/cobros/filament/phpstan.neon --no-progress
 
       # Incluye Unit, Feature y Arch (definidas en phpunit.xml).
       - name: Pest (Unit + Feature + Arch)
