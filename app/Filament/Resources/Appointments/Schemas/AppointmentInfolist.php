@@ -53,7 +53,7 @@ class AppointmentInfolist
                             ->label(__('caja.charges.fields.status'))
                             ->badge()
                             ->state(fn (Appointment $record): string => $record->charge === null
-                                ? __('caja.charges.no_charge')
+                                ? __('caja.charges.fields.no_charge')
                                 : __('caja.charge_states.'.$record->charge->status->value).' · '.$record->charge->amount->format())
                             ->color(fn (Appointment $record): string => match ($record->charge?->status) {
                                 ChargeState::Paid => 'success',

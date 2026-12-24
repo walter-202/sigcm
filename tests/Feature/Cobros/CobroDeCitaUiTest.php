@@ -149,6 +149,11 @@ class CobroDeCitaUiTest extends TestCase
             $appointment = Appointment::query()->where('service_id', $service->id)->latest('id')->firstOrFail();
 
             $this->assertSame(0, Charge::query()->where('appointment_id', $appointment->id)->count());
+
+            Livewire::test(ViewAppointment::class, ['record' => $appointment->getRouteKey()])
+                ->assertOk()
+                ->assertSee('Sin cobro')
+                ->assertDontSee('caja.charges.no_charge');
         });
     }
 

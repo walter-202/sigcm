@@ -101,6 +101,8 @@ class SigcmF2AgendaCalendarTest extends TestCase
                 'reason' => 'Solapamiento esperado',
             ])->assertNotified(__('sigcm.schedule.create_error'));
 
+            $this->assertDatabaseMissing('appointments', ['reason' => 'Solapamiento esperado']);
+
             // Reprogramación directa vía sp_reprogramar_cita_segura
             $this->assertDatabaseMissing('appointment_reschedules', [
                 'appointment_id' => $appointment->id,

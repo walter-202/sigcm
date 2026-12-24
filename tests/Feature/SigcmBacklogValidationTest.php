@@ -31,6 +31,7 @@ use App\Models\Patient;
 use App\Models\PatientCondition;
 use App\Models\User;
 use App\Support\Security\SignatureReauthGuard;
+use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -356,6 +357,8 @@ class SigcmBacklogValidationTest extends TestCase
 
     public function test_sig16_y_sig17_cita_consulta_enlazada_y_seguimientos_en_historia_clinica(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-24 08:00:00', 'America/La_Paz'));
+
         $medico = User::query()->where('email', 'medico@sigcm.local')->firstOrFail();
         $patient = Patient::query()->with('clinicalRecord')->orderBy('id')->firstOrFail();
         $record = ClinicalRecord::query()->where('patient_id', $patient->id)->firstOrFail();
