@@ -93,7 +93,9 @@ class WaitlistEntryResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return WaitlistEntriesTable::configure($table);
+        $configured = WaitlistEntriesTable::configure($table);
+
+        return self::plugin()?->configureTable($configured) ?? $configured;
     }
 
     /**
@@ -106,7 +108,7 @@ class WaitlistEntryResource extends Resource
         ];
     }
 
-    private static function plugin(): ?WaitlistFilamentPlugin
+    public static function plugin(): ?WaitlistFilamentPlugin
     {
         $panel = Filament::getCurrentPanel();
 

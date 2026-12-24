@@ -26,7 +26,7 @@ class ListWaitlistEntries extends ListRecords
                 ->icon(Heroicon::OutlinedArrowPath)
                 ->color('gray')
                 ->action(static function (): void {
-                    $summary = app(WaitlistService::class)->processDue();
+                    $summary = app(WaitlistService::class)->processDue(WaitlistEntryResource::plugin()?->resolveCurrentSiteId());
 
                     Notification::make()
                         ->title(__('waitlist-filament::messages.messages.processed', [

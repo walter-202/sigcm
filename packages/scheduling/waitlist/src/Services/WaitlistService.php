@@ -116,7 +116,7 @@ final class WaitlistService
         $expiredEntries = [];
 
         /** @var WaitlistEntry|null $offered */
-        $offered = DB::transaction(function () use ($tenantId, $resourceKey, $startsAt, $endsAt, &$expiredEntries): ?WaitlistEntry {
+        $offered = DB::transaction(function () use ($tenantId, $resourceKey, $startsAt, &$expiredEntries): ?WaitlistEntry {
             $now = CarbonImmutable::now();
 
             $entries = WaitlistEntry::query()
@@ -141,30 +141,14 @@ final class WaitlistService
                 return null;
             }
 
-            if (! $this->availability->isAvailable($tenantId, $resourceKey, $startsAt, $endsAt)) {
+            // El inicio identifica la cola. La duración válida es la del siguiente
+            // suscriptor, aunque otra cita más corta haya disparado el proceso.
+            if ($entries->contains(fn (WaitlistEntry $entry): bool => $entry->status === WaitlistStatus::Offered)) {
                 return null;
             }
 
-            $activeOfferExists = WaitlistEntry::query()
-                ->forSlot($tenantId, $resourceKey, $startsAt)
-                ->where('status', WaitlistStatus::Offered->value)
-                ->lockForUpdate()
-                ->exists();
-
-            if ($activeOfferExists) {
-                return null;
-            }
-
-            /** @var WaitlistEntry|null $next */
-            $next = WaitlistEntry::query()
-                ->forSlot($tenantId, $resourceKey, $startsAt)
-                ->where('status', WaitlistStatus::Waiting->value)
-                ->orderByDesc('priority')
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->first();
-
-            if (! $next instanceof WaitlistEntry) {
+            $next = $entries->first(fn (WaitlistEntry $entry): bool => $entry->status === WaitlistStatus::Waiting);
+            if ($next === null || ! $this->availability->isAvailable($tenantId, $resourceKey, $startsAt, $next->slot_ends_at)) {
                 return null;
             }
 
@@ -173,7 +157,7 @@ final class WaitlistService
             $next->forceFill([
                 'status' => WaitlistStatus::Offered,
                 'offered_at' => $now,
-                'offer_expires_at' => $now->addMinutes($ttlMinutes),
+                'offer_expires_at' => $now->addMinutes($ttlMinutes)->min($startsAt),
             ])->save();
 
             return $next->fresh() ?? $next;
@@ -256,21 +240,24 @@ final class WaitlistService
      *
      * @return array{expired_past: int, offered: int}
      */
-    public function processDue(): array
+    public function processDue(?int $tenantId = null): array
     {
         $now = CarbonImmutable::now();
 
-        $expiredPast = WaitlistEntry::query()
-            ->active()
+        $tenantColumn = WaitlistEntry::tenantColumn();
+        $active = WaitlistEntry::query()->active();
+        if ($tenantId !== null) {
+            $active->where($tenantColumn, $tenantId);
+        }
+
+        $expiredPast = (clone $active)
             ->where('slot_starts_at', '<=', $now)
             ->update([
                 'status' => WaitlistStatus::Expired->value,
                 'offer_expires_at' => null,
             ]);
 
-        $tenantColumn = WaitlistEntry::tenantColumn();
-        $groups = WaitlistEntry::query()
-            ->active()
+        $groups = $active
             ->where('slot_starts_at', '>', $now)
             ->orderBy('id')
             ->get([$tenantColumn, 'resource_key', 'slot_starts_at', 'slot_ends_at']);

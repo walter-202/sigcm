@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Walter\Waitlist\Filament;
 
 use Closure;
+use Filament\Actions\Action;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
+use Filament\Tables\Table;
 use UnitEnum;
 use Walter\Waitlist\Filament\Resources\WaitlistEntries\WaitlistEntryResource;
 use Walter\Waitlist\Models\WaitlistEntry;
@@ -93,6 +95,38 @@ class WaitlistFilamentPlugin implements Plugin
         }
 
         return "{$entry->subscriber_type}#{$entry->subscriber_id}";
+    }
+
+    /** @var (Closure(): Action)|null */
+    private ?Closure $bookingAction = null;
+
+    /** @param Closure(): Action $factory */
+    public function bookingActionUsing(Closure $factory): static
+    {
+        $this->bookingAction = $factory;
+
+        return $this;
+    }
+
+    public function makeBookingAction(): ?Action
+    {
+        return $this->bookingAction === null ? null : ($this->bookingAction)();
+    }
+
+    /** @var (Closure(Table): Table)|null */
+    private ?Closure $tableConfigurator = null;
+
+    /** @param Closure(Table): Table $configure */
+    public function configureTableUsing(Closure $configure): static
+    {
+        $this->tableConfigurator = $configure;
+
+        return $this;
+    }
+
+    public function configureTable(Table $table): Table
+    {
+        return $this->tableConfigurator === null ? $table : ($this->tableConfigurator)($table);
     }
 
     public function register(Panel $panel): void

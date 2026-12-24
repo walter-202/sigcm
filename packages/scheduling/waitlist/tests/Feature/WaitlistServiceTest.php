@@ -24,6 +24,28 @@ final class WaitlistServiceTest extends TestCase
     use RefreshDatabase;
 
     #[Test]
+    public function verifica_el_intervalo_completo_del_primero_y_acota_el_vencimiento_al_inicio(): void
+    {
+        $start = CarbonImmutable::now()->startOfMinute()->addMinutes(5);
+        $end = $start->addHour();
+        $checker = new class implements SlotAvailabilityChecker
+        {
+            public int $freeMinutes = 30;
+
+            public function isAvailable(?int $tenantId, string $resourceKey, CarbonInterface $startsAt, CarbonInterface $endsAt): bool
+            {
+                return $startsAt->diffInMinutes($endsAt) <= $this->freeMinutes;
+            }
+        };
+        $service = new WaitlistService($checker);
+        $service->join(new WaitlistJoinRequest(1, 'doctor:5', $start, $end, 'patient', 77));
+        self::assertNull($service->reconcileSlot(1, 'doctor:5', $start, $start->addMinutes(30)));
+        $checker->freeMinutes = 60;
+        $entry = $service->reconcileSlot(1, 'doctor:5', $start, $end);
+        self::assertTrue($entry->offer_expires_at->equalTo($start));
+    }
+
+    #[Test]
     public function respeta_orden_fifo_y_prioridad_y_reasigna_al_abandonar(): void
     {
         Event::fake([WaitlistSlotOffered::class]);

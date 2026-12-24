@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Walter\Waitlist\Filament\Resources\WaitlistEntries\Tables;
 
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
@@ -13,6 +12,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Walter\Waitlist\Enums\WaitlistStatus;
 use Walter\Waitlist\Exceptions\WaitlistException;
+use Walter\Waitlist\Filament\Resources\WaitlistEntries\WaitlistEntryResource;
 use Walter\Waitlist\Filament\WaitlistFilamentPlugin;
 use Walter\Waitlist\Models\WaitlistEntry;
 use Walter\Waitlist\Services\WaitlistService;
@@ -31,10 +31,7 @@ final class WaitlistEntriesTable
                 TextColumn::make('subscriber_id')
                     ->label(__('waitlist-filament::messages.columns.subscriber'))
                     ->formatStateUsing(static function (WaitlistEntry $record): string {
-                        $panel = Filament::getCurrentPanel();
-                        $plugin = $panel !== null && $panel->hasPlugin('filament-waitlist')
-                            ? $panel->getPlugin('filament-waitlist')
-                            : null;
+                        $plugin = WaitlistEntryResource::plugin();
 
                         return $plugin instanceof WaitlistFilamentPlugin
                             ? $plugin->formatSubscriber($record)
@@ -73,7 +70,8 @@ final class WaitlistEntriesTable
                         ->mapWithKeys(static fn (WaitlistStatus $status): array => [$status->value => $status->label()])
                         ->all()),
             ])
-            ->recordActions([
+            ->recordActions(array_filter([
+                WaitlistEntryResource::plugin()?->makeBookingAction(),
                 Action::make('reconcile')
                     ->label(__('waitlist-filament::messages.actions.reconcile'))
                     ->icon(Heroicon::OutlinedBellAlert)
@@ -116,6 +114,6 @@ final class WaitlistEntriesTable
                                 ->send();
                         }
                     }),
-            ]);
+            ]));
     }
 }
