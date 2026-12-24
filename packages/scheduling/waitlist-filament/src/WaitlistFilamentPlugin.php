@@ -21,6 +21,22 @@ class WaitlistFilamentPlugin implements Plugin
     /** @var (Closure(WaitlistEntry): string)|null */
     protected ?Closure $subscriberLabelResolver = null;
 
+    /** @var (Closure(): ?int)|null */
+    protected ?Closure $currentSiteResolver = null;
+
+    /** @param Closure(): ?int $resolver */
+    public function currentSiteResolver(Closure $resolver): static
+    {
+        $this->currentSiteResolver = $resolver;
+
+        return $this;
+    }
+
+    public function resolveCurrentSiteId(): ?int
+    {
+        return $this->currentSiteResolver !== null ? ($this->currentSiteResolver)() : null;
+    }
+
     public static function make(): static
     {
         return app(static::class);

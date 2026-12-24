@@ -32,7 +32,11 @@ final class WaitlistFilamentPluginTest extends TestCase
         $first = $service->join(new WaitlistJoinRequest(1, 'service:4', $starts, $ends, 'patient', 11));
         $second = $service->join(new WaitlistJoinRequest(1, 'service:4', $starts, $ends, 'patient', 12));
 
+        $other = $service->join(new WaitlistJoinRequest(2, 'service:4', $starts, $ends, 'patient', 13));
+        self::assertSame('2', WaitlistEntryResource::getNavigationBadge());
+
         Livewire::test(ListWaitlistEntries::class)
+            ->assertCanNotSeeTableRecords([$other])
             ->assertCanSeeTableRecords([$first, $second])
             ->callTableAction('reconcile', $first)
             ->assertNotified();

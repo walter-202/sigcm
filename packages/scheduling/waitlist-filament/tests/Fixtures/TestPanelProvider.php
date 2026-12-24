@@ -18,7 +18,8 @@ final class TestPanelProvider extends PanelProvider
             ->path('admin')
             ->plugin(
                 WaitlistFilamentPlugin::make()
-                    ->navigationGroup('Agenda'),
+                    ->navigationGroup('Agenda')
+                    ->currentSiteResolver(static fn (): int => 1),
             );
     }
 }

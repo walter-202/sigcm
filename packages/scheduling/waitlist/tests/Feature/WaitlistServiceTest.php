@@ -156,4 +156,21 @@ final class WaitlistServiceTest extends TestCase
         $this->artisan('waitlist:process')
             ->assertExitCode(0);
     }
+
+    #[Test]
+    public function una_lectura_anterior_no_puede_cancelar_una_reserva_confirmada(): void
+    {
+        $service = $this->app->make(WaitlistService::class);
+        $start = CarbonImmutable::now()->addDay()->startOfHour();
+        $end = $start->addMinutes(30);
+        $entry = $service->join(new WaitlistJoinRequest(1, 'resource:1', $start, $end, 'patient', 12));
+        $service->markBooked(1, 'resource:1', $start, $end, 'patient', 12, 'demo-12');
+        try {
+            $service->leave($entry);
+            self::fail('No se puede abandonar una entrada ya reservada.');
+        } catch (WaitlistException) {
+            self::assertSame(WaitlistStatus::Booked, $entry->refresh()->status);
+            self::assertSame('demo-12', $entry->booked_reference);
+        }
+    }
 }

@@ -75,27 +75,33 @@ final class WaitlistService
 
     public function leave(WaitlistEntry $entry): WaitlistEntry
     {
-        if (! $entry->canLeave()) {
-            throw new WaitlistException((string) __('waitlist::messages.errors.cannot_leave'));
-        }
+        [$cancelled, $wasOffered] = DB::transaction(function () use ($entry): array {
+            // El estado mostrado en la tabla pudo cambiar antes de confirmar.
+            $current = WaitlistEntry::query()->lockForUpdate()->findOrFail($entry->getKey());
+            if (! $current->canLeave()) {
+                throw new WaitlistException((string) __('waitlist::messages.errors.cannot_leave'));
+            }
 
-        $wasOffered = $entry->status === WaitlistStatus::Offered;
-        $tenantId = $entry->tenantId();
-        $resourceKey = (string) $entry->resource_key;
-        $startsAt = $entry->slot_starts_at->toImmutable();
-        $endsAt = $entry->slot_ends_at->toImmutable();
+            $wasOffered = $current->status === WaitlistStatus::Offered;
+            $current->forceFill([
+                'status' => WaitlistStatus::Cancelled,
+                'offer_expires_at' => null,
+                'cancelled_at' => now(),
+            ])->save();
 
-        $entry->forceFill([
-            'status' => WaitlistStatus::Cancelled,
-            'offer_expires_at' => null,
-            'cancelled_at' => now(),
-        ])->save();
+            return [$current, $wasOffered];
+        });
 
         if ($wasOffered) {
-            $this->reconcileSlot($tenantId, $resourceKey, $startsAt, $endsAt);
+            $this->reconcileSlot(
+                $cancelled->tenantId(),
+                $cancelled->resource_key,
+                $cancelled->slot_starts_at,
+                $cancelled->slot_ends_at,
+            );
         }
 
-        return $entry->fresh() ?? $entry;
+        return $cancelled;
     }
 
     /**

@@ -10,6 +10,7 @@ use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
@@ -19,6 +20,7 @@ use Walter\Waitlist\Filament\Resources\WaitlistEntries\Tables\WaitlistEntriesTab
 use Walter\Waitlist\Filament\WaitlistFilamentPlugin;
 use Walter\Waitlist\Models\WaitlistEntry;
 
+/** @extends \Filament\Resources\Resource<WaitlistEntry> */
 class WaitlistEntryResource extends Resource
 {
     protected static ?string $model = WaitlistEntry::class;
@@ -49,11 +51,20 @@ class WaitlistEntryResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $count = WaitlistEntry::query()
+        $count = static::getEloquentQuery()
             ->whereIn('status', WaitlistStatus::activeValues())
             ->count();
 
         return $count > 0 ? (string) $count : null;
+    }
+
+    /** @return Builder<WaitlistEntry> */
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $site = self::plugin()?->resolveCurrentSiteId();
+
+        return $site === null ? $query : $query->where(WaitlistEntry::tenantColumn(), $site);
     }
 
     public static function canAccess(): bool
