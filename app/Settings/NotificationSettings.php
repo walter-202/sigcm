@@ -41,6 +41,31 @@ class NotificationSettings extends Settings
      */
     public bool $notify_consultation_signed = false;
 
+    /**
+     * Avisar al médico cuando su paciente ingresa a sala de espera (#29).
+     */
+    public bool $notify_patient_checked_in = true;
+
+    /**
+     * Avisar al médico cuando se crea, reprograma o cancela una cita de hoy o mañana (#29).
+     */
+    public bool $notify_appointment_today_tomorrow_changed = true;
+
+    /**
+     * Avisar al médico y recepción de la sede cuando una cita pasa a vencida (#29).
+     */
+    public bool $notify_appointment_expired = true;
+
+    /**
+     * Avisar al médico cuando un borrador clínico lleva más de 24 horas sin firma (#29).
+     */
+    public bool $notify_unsigned_draft_24h = true;
+
+    /**
+     * Avisar al médico solicitante cuando se registra un informe diagnóstico (#29).
+     */
+    public bool $notify_diagnostic_report_registered = true;
+
     public static function group(): string
     {
         return 'notifications';

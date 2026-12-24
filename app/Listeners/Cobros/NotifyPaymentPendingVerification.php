@@ -7,6 +7,7 @@ namespace App\Listeners\Cobros;
 use App\Events\Cobros\PaymentPendingVerification;
 use App\Support\Cobros\PaymentNotificationFactory;
 use App\Support\Cobros\PaymentVerificationRecipients;
+use App\Support\Settings\SettingsReader;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
 
@@ -24,6 +25,10 @@ final class NotifyPaymentPendingVerification
 
     public function handle(PaymentPendingVerification $event): void
     {
+        if (! app(SettingsReader::class)->databaseNotificationsEnabled()) {
+            return;
+        }
+
         $payment = $event->payment;
 
         // Solo lo que hay que verificar: transferencia (o voucher) pendiente.

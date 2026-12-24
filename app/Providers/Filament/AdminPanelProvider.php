@@ -109,6 +109,7 @@ class AdminPanelProvider extends PanelProvider
             // cada caso a su NavigationGroup con la etiqueta del enum.
             ->navigationGroups(NavigationGroup::class)
             ->databaseNotifications()
+            ->databaseNotificationsPolling('30s')
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->renderHook(PanelsRenderHook::HEAD_END, fn (): View => view('filament.dashboard-layout'))
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')

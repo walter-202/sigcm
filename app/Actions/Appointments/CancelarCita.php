@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Appointments;
 
 use App\Actions\Cobros\AnularCobroDeCita;
+use App\Contracts\ClinicalNotifier;
 use App\Enums\AppointmentStatus;
 use App\Exceptions\Domain\DomainException;
 use App\Models\Appointment;
@@ -38,7 +39,7 @@ final class CancelarCita
         $previousStatus = $appointment->currentStatus();
 
         try {
-            return $this->transitionWith(
+            $cancelled = $this->transitionWith(
                 appointment: $appointment,
                 target: AppointmentStatus::Cancelled,
                 allowedFrom: [
@@ -71,5 +72,9 @@ final class CancelarCita
         } catch (Throwable $exception) {
             throw $this->translator->translate($exception);
         }
+
+        app(ClinicalNotifier::class)->appointmentCancelled($cancelled, $actorUserId);
+
+        return $cancelled;
     }
 }

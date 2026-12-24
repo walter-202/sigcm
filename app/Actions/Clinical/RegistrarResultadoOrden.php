@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Clinical;
 
+use App\Contracts\ClinicalNotifier;
 use App\Models\ClinicalOrder;
 use App\Models\DiagnosticReport;
 use App\Models\DiagnosticResultItem;
@@ -22,7 +23,7 @@ final class RegistrarResultadoOrden
         string $interpretation,
         array $items,
     ): DiagnosticReport {
-        return DB::transaction(static function () use ($order, $interpretation, $items): DiagnosticReport {
+        $report = DB::transaction(static function () use ($order, $interpretation, $items): DiagnosticReport {
             $report = DiagnosticReport::query()->create([
                 'clinical_order_id' => $order->id,
                 'reviewed_by_user_id' => null,
@@ -51,5 +52,9 @@ final class RegistrarResultadoOrden
 
             return $report;
         });
+
+        app(ClinicalNotifier::class)->diagnosticReportRegistered($report);
+
+        return $report;
     }
 }

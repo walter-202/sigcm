@@ -176,6 +176,44 @@ final class SettingsReader
     }
 
     /**
+     * Indica si el canal interno de notificaciones en base de datos está activo (#29).
+     */
+    public function databaseNotificationsEnabled(): bool
+    {
+        return $this->guard(fn (): bool => (bool) $this->notifications()->database_channel_enabled, true);
+    }
+
+    public function notifyPatientCheckedIn(): bool
+    {
+        return $this->guard(fn (): bool => (bool) $this->notifications()->notify_patient_checked_in, true);
+    }
+
+    public function notifyAppointmentTodayTomorrowChanged(): bool
+    {
+        return $this->guard(fn (): bool => (bool) $this->notifications()->notify_appointment_today_tomorrow_changed, true);
+    }
+
+    public function notifyAppointmentCancelled(): bool
+    {
+        return $this->guard(fn (): bool => (bool) $this->notifications()->notify_appointment_cancelled, true);
+    }
+
+    public function notifyAppointmentExpired(): bool
+    {
+        return $this->guard(fn (): bool => (bool) $this->notifications()->notify_appointment_expired, true);
+    }
+
+    public function notifyUnsignedDraft24h(): bool
+    {
+        return $this->guard(fn (): bool => (bool) $this->notifications()->notify_unsigned_draft_24h, true);
+    }
+
+    public function notifyDiagnosticReportRegistered(): bool
+    {
+        return $this->guard(fn (): bool => (bool) $this->notifications()->notify_diagnostic_report_registered, true);
+    }
+
+    /**
      * @template T of object
      *
      * @param  class-string<T>  $settingsClass

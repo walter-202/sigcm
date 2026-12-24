@@ -12,3 +12,8 @@ Artisan::command('inspire', function () {
 Schedule::command('sigcm:cerrar-citas-vencidas')
     ->everyFifteenMinutes()
     ->withoutOverlapping();
+
+// Avisa a los médicos sobre borradores clínicos sin firmar con más de 24 horas (#29).
+Schedule::command('sigcm:notificar-borradores-sin-firmar')
+    ->hourly()
+    ->withoutOverlapping();

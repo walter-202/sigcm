@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Contracts\ClinicalNotifier;
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Support\Appointments\AppointmentSchedulePolicy;
@@ -26,7 +27,7 @@ class CerrarCitasVencidas extends Command
 
     protected $description = 'Marca como vencidas las citas activas que superaron la tolerancia configurada';
 
-    public function handle(AppointmentSchedulePolicy $policy): int
+    public function handle(AppointmentSchedulePolicy $policy, ClinicalNotifier $notifier): int
     {
         $now = $policy->now();
         $graceMinutes = $policy->toleranceMinutes();
@@ -48,7 +49,7 @@ class CerrarCitasVencidas extends Command
 
         foreach ($query->pluck('id') as $appointmentId) {
             try {
-                DB::transaction(function () use ($appointmentId, $threshold): void {
+                $expiredAppointment = DB::transaction(function () use ($appointmentId, $threshold): ?Appointment {
                     // El vencimiento es un proceso del sistema: que la bitácora no lo
                     // atribuya al usuario que creó la cita.
                     DB::statement("SELECT set_config('app.system_actor', '1', true)");
@@ -56,17 +57,22 @@ class CerrarCitasVencidas extends Command
                     $appointment = Appointment::query()->lockForUpdate()->find((int) $appointmentId);
 
                     if (! $appointment instanceof Appointment) {
-                        return;
+                        return null;
                     }
 
                     if (! $appointment->currentStatus()->isActive() || $appointment->endMoment()->greaterThan($threshold)) {
-                        return;
+                        return null;
                     }
 
                     $appointment->forceFill(['status' => AppointmentStatus::Expired])->save();
+
+                    return $appointment->refresh();
                 });
 
-                $expired++;
+                if ($expiredAppointment instanceof Appointment) {
+                    $notifier->appointmentExpired($expiredAppointment);
+                    $expired++;
+                }
             } catch (Throwable $exception) {
                 $this->warn("No se pudo vencer la cita #{$appointmentId}: {$exception->getMessage()}");
             }

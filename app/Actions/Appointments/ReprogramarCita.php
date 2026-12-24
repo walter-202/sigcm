@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Appointments;
 
+use App\Contracts\ClinicalNotifier;
 use App\Data\Appointments\ReprogramarCitaData;
 use App\Exceptions\Domain\DomainException;
 use App\Models\Appointment;
@@ -41,6 +42,8 @@ final class ReprogramarCita
         $policy->assertEndIsSchedulable($end);
         $policy->assertPatientHasNoOverlap($appointment->patientIdentifier(), $start, $end);
 
+        $previousStart = $appointment->starts_at->copy();
+
         try {
             DB::transaction(function () use ($appointment, $actorUserId, $start, $end, $reason): void {
                 DB::statement(
@@ -71,6 +74,9 @@ final class ReprogramarCita
             throw $this->translator->translate($exception);
         }
 
-        return $appointment->refresh();
+        $refreshed = $appointment->refresh();
+        app(ClinicalNotifier::class)->appointmentRescheduled($refreshed, $previousStart, $actorUserId);
+
+        return $refreshed;
     }
 }

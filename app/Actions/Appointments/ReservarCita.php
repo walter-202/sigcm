@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Appointments;
 
 use App\Actions\Cobros\SincronizarCobroDeCita;
+use App\Contracts\ClinicalNotifier;
 use App\Data\Appointments\ReservarCitaData;
 use App\Enums\AppointmentStatus;
 use App\Exceptions\Domain\EstadoNoAgendable;
@@ -61,7 +62,7 @@ final class ReservarCita
         $this->assertDoctorWorksAtSite($doctor, $siteId);
 
         try {
-            return DB::transaction(function () use ($data, $siteId, $start, $end): Appointment {
+            $appointment = DB::transaction(function () use ($data, $siteId, $start, $end): Appointment {
                 $appointment = Appointment::query()->create([
                     'patient_id' => $data->patientId,
                     'doctor_id' => $data->doctorId,
@@ -84,6 +85,10 @@ final class ReservarCita
         } catch (\Throwable $exception) {
             throw $this->translator->translate($exception);
         }
+
+        app(ClinicalNotifier::class)->appointmentCreated($appointment, $data->createdByUserId);
+
+        return $appointment;
     }
 
     /**

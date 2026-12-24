@@ -68,6 +68,16 @@ class NotificationSettingsPage extends SettingsPage
                 Section::make(__('ajustes.notifications.section_events'))
                     ->columnSpanFull()
                     ->schema([
+                        Toggle::make('notify_patient_checked_in')
+                            ->label(__('ajustes.notifications.notify_patient_checked_in')),
+                        Toggle::make('notify_appointment_today_tomorrow_changed')
+                            ->label(__('ajustes.notifications.notify_appointment_today_tomorrow_changed')),
+                        Toggle::make('notify_appointment_expired')
+                            ->label(__('ajustes.notifications.notify_appointment_expired')),
+                        Toggle::make('notify_unsigned_draft_24h')
+                            ->label(__('ajustes.notifications.notify_unsigned_draft_24h')),
+                        Toggle::make('notify_diagnostic_report_registered')
+                            ->label(__('ajustes.notifications.notify_diagnostic_report_registered')),
                         Toggle::make('notify_appointment_confirmed')
                             ->label(__('ajustes.notifications.notify_appointment_confirmed')),
                         Toggle::make('notify_appointment_cancelled')
@@ -75,7 +85,7 @@ class NotificationSettingsPage extends SettingsPage
                         Toggle::make('notify_consultation_signed')
                             ->label(__('ajustes.notifications.notify_consultation_signed')),
                     ])
-                    ->columns(3),
+                    ->columns(['default' => 1, 'md' => 2]),
             ]);
     }
 }

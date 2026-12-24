@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\ClinicalNotifier;
 use App\Models\Appointment;
 use App\Models\CareEpisode;
 use App\Models\ClinicalDocument;
@@ -14,6 +15,7 @@ use App\Models\PatientAllergy;
 use App\Models\PatientCondition;
 use App\Models\Prescription;
 use App\Observers\PostgresAuditActorObserver;
+use App\Support\Notifications\FilamentClinicalNotifier;
 use Filament\Support\Facades\FilamentTimezone;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -25,7 +27,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(ClinicalNotifier::class, FilamentClinicalNotifier::class);
     }
 
     /**

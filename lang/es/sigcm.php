@@ -912,4 +912,36 @@ return [
         'empty_heading' => 'No hay citas para hoy',
         'empty_description' => 'No existen citas registradas en la sede actual para la fecha de hoy. Puedes agendar una nueva cita desde aquí.',
     ],
+
+    'notifications' => [
+        'view_action' => 'Ver',
+        'patient_checked_in' => [
+            'title' => 'Paciente en sala de espera',
+            'body' => 'La cita CITA-#:id (:time) ya fue registrada en sala.',
+        ],
+        'appointment_created' => [
+            'title' => 'Nueva cita en tu agenda',
+            'body' => 'Se agendó CITA-#:id para el :time.',
+        ],
+        'appointment_rescheduled' => [
+            'title' => 'Cita reprogramada',
+            'body' => 'CITA-#:id cambió del :previous al :new.',
+        ],
+        'appointment_cancelled' => [
+            'title' => 'Cita cancelada',
+            'body' => 'Se canceló CITA-#:id programada para el :time.',
+        ],
+        'appointment_expired' => [
+            'title' => 'Cita marcada como vencida',
+            'body' => 'CITA-#:id (:time) superó la tolerancia y pasó a estado vencida.',
+        ],
+        'unsigned_draft_24h' => [
+            'title' => 'Borrador clínico pendiente de firma',
+            'body' => 'La consulta #:id (:time) lleva más de :hours h en borrador sin firmar.',
+        ],
+        'diagnostic_report_registered' => [
+            'title' => 'Informe diagnóstico disponible',
+            'body' => 'Se registró un informe para la orden #:order_id de la consulta #:consultation_id.',
+        ],
+    ],
 ];
