@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Tablas genéricas y opcionales. Las apps que ya tienen sus propias tablas (sigcm,
+ * clinic) no las publican: implementan los contratos con sus modelos y adaptadores.
+ *
+ * - Horario semanal por recurso (médico, servicio, sala) y ámbito (sede, clínica, tenant).
+ * - Excepciones: feriado, ausencia, cierre parcial o atención extra, por rango de fechas.
+ * - Duración por servicio.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('booking_slots_schedules', function (Blueprint $table): void {
+            $table->id();
+            $table->nullableMorphs('scope');
+            $table->morphs('resource');
+            $table->unsignedTinyInteger('day_of_week');
+            $table->time('start_time');
+            $table->time('end_time');
+            $table->unsignedSmallInteger('slot_minutes')->nullable();
+            $table->unsignedSmallInteger('capacity')->default(1);
+            $table->date('valid_from')->nullable();
+            $table->date('valid_until')->nullable();
+            $table->timestamps();
+
+            $table->index(
+                ['resource_type', 'resource_id', 'scope_type', 'scope_id', 'day_of_week'],
+                'booking_slots_schedules_lookup_index',
+            );
+        });
+
+        Schema::create('booking_slots_exceptions', function (Blueprint $table): void {
+            $table->id();
+            $table->string('scope_level', 10)->default('global');
+            $table->nullableMorphs('scope');
+            $table->nullableMorphs('resource');
+            $table->string('kind', 20)->default('closed');
+            $table->date('starts_on');
+            $table->date('ends_on')->nullable();
+            $table->time('starts_at')->nullable();
+            $table->time('ends_at')->nullable();
+            $table->string('reason')->nullable();
+            $table->timestamps();
+
+            $table->index(['starts_on', 'ends_on'], 'booking_slots_exceptions_dates_index');
+        });
+
+        Schema::create('booking_slots_service_durations', function (Blueprint $table): void {
+            $table->id();
+            $table->morphs('service');
+            $table->unsignedSmallInteger('minutes');
+            $table->timestamps();
+
+            $table->unique(['service_type', 'service_id'], 'booking_slots_service_durations_unique');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('booking_slots_service_durations');
+        Schema::dropIfExists('booking_slots_exceptions');
+        Schema::dropIfExists('booking_slots_schedules');
+    }
+};

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "63a2da67e731783ed146a8196ff41677",
+    "content-hash": "5d17327df7560fff9464bcad24f5bfba",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -9824,6 +9824,81 @@
     ],
     "packages-dev": [
         {
+            "name": "booking-slots/filament",
+            "version": "dev-local",
+            "dist": {
+                "type": "path",
+                "url": "packages/booking-slots/filament",
+                "reference": "468db8d21af7396eccf9706d92742b719577d712"
+            },
+            "require": {
+                "booking-slots/core": "^0.1@dev || dev-local",
+                "filament/filament": "^5.12.1",
+                "laravel/framework": "^12.0|^13.0",
+                "php": "^8.3",
+                "spatie/laravel-package-tools": "^1.15"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.0",
+                "laravel/pint": "^1.20",
+                "orchestra/testbench": "^10.0|^11.0",
+                "pestphp/pest": "^4.0",
+                "pestphp/pest-plugin-arch": "^4.0",
+                "pestphp/pest-plugin-laravel": "^4.0",
+                "pestphp/pest-plugin-livewire": "^4.0"
+            },
+            "suggest": {
+                "guava/calendar": "Vista de calendario sobre los slots (adaptador opcional)"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "BookingSlots\\Filament\\BookingSlotsFilamentServiceProvider"
+                    ]
+                },
+                "branch-alias": {
+                    "dev-main": "0.1.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "BookingSlots\\Filament\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "BookingSlots\\Filament\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "pest"
+                ],
+                "analyse": [
+                    "phpstan analyse"
+                ],
+                "lint": [
+                    "pint"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Plugin Filament v5 de agenda y selección de turnos sobre booking-slots/core.",
+            "keywords": [
+                "booking",
+                "filament",
+                "filament-plugin",
+                "laravel",
+                "scheduling"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "brianium/paratest",
             "version": "v7.20.0",
             "source": {
@@ -14528,6 +14603,7 @@
     "minimum-stability": "stable",
     "stability-flags": {
         "booking-slots/core": 20,
+        "booking-slots/filament": 20,
         "walter-202/cobros-baneco": 20,
         "walter-202/cobros-siat": 20,
         "walter-202/filament-cobros": 20,
