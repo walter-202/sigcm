@@ -42,6 +42,16 @@ class UxRecorridoYFlujosTest extends TestCase
         Filament::setCurrentPanel('admin');
     }
 
+    public function test_el_panel_renderiza_el_avatar_localmente_con_iniciales(): void
+    {
+        $user = new User(['name' => 'Ángela Prueba']);
+        $avatar = Filament::getUserAvatarUrl($user);
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $avatar);
+        $svg = base64_decode(explode(',', $avatar, 2)[1], true);
+        $this->assertStringContainsString('>ÁP</text>', $svg);
+        $this->assertStringNotContainsString('Prueba', $svg);
+    }
+
     public function test_los_grupos_de_navegacion_separan_agenda_clinica_cobros_y_seguridad(): void
     {
         $this->assertSame(NavigationGroup::Billing, ChargeResource::getNavigationGroup());

@@ -21,6 +21,7 @@ use App\Http\Middleware\SetPostgresAuditActor;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Support\Exports\AuditExportRecorder;
+use App\Support\Filament\LocalAvatarProvider;
 use App\Support\Security\SignatureReauthGuard;
 use App\Support\Settings\SettingsAuditRecorder;
 use App\Support\Settings\SettingsReader;
@@ -102,6 +103,7 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->brandName(fn (): string => app(SettingsReader::class)->brandName())
+            ->defaultAvatarProvider(LocalAvatarProvider::class)
             ->login(LoginPage::class)
             ->profile(isSimple: false)
             ->multiFactorAuthentication(
