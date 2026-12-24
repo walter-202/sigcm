@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Auth;
  */
 class MedicoHoyWidget extends TableWidget
 {
-    protected static ?int $sort = 1;
+    protected static ?int $sort = -3;
 
     protected static bool $isLazy = false;
 

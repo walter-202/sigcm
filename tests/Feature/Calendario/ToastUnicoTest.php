@@ -8,6 +8,7 @@ use App\Filament\Widgets\AgendaCalendarWidget;
 use App\Models\User;
 use Filament\Notifications\Notification;
 use Filament\Notifications\NotificationMailbox;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\Feature\Calendario\Concerns\InteractsWithAgendaCalendar;
@@ -26,10 +27,12 @@ class ToastUnicoTest extends TestCase
         $c = DB::connection('pgsql');
         $c->beginTransaction();
         try {
+            $day = Carbon::now('America/La_Paz')->addDays(2)->nextWeekday()->format('Y-m-d');
+
             Livewire::test(AgendaCalendarWidget::class)
                 ->callAction('createAppointment', data: [
                     'patient_id' => 2, 'doctor_id' => 1, 'site_id' => 1,
-                    'starts_at' => '2026-12-22 15:00:00', 'ends_at' => '2026-12-22 15:30:00',
+                    'starts_at' => "{$day} 15:00:00", 'ends_at' => "{$day} 15:30:00",
                     'status' => 'pending', 'reason' => 'Toast único QA',
                 ]);
 

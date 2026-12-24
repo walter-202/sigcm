@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Auth;
  */
 class AccesosRapidosWidget extends Widget
 {
-    protected static ?int $sort = 0;
+    protected static ?int $sort = -10;
 
     protected static bool $isLazy = false;
 

@@ -36,13 +36,10 @@ class AppointmentsTable
                     ->searchable(['first_names', 'last_names']),
                 TextColumn::make('starts_at')
                     ->label(__('sigcm.fields.schedule_slot'))
-                    ->state(function (Appointment $record): string {
-                        $tz = app(ClinicTimezone::class)->forCurrentSite();
-                        $start = $record->starts_at->setTimezone($tz)->format('d/m/Y H:i');
-                        $end = $record->ends_at->setTimezone($tz)->format('H:i');
-
-                        return "{$start}–{$end}";
-                    })
+                    ->dateTime()
+                    ->description(fn (Appointment $record): string => $record->ends_at
+                        ->setTimezone(app(ClinicTimezone::class)->forCurrentSite())
+                        ->format('H:i'))
                     ->sortable(),
                 TextColumn::make('ends_at')
                     ->label(__('sigcm.fields.ends_at'))

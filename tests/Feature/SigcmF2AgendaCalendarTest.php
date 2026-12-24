@@ -10,6 +10,7 @@ use App\Filament\Widgets\AgendaCalendarWidget;
 use App\Models\Appointment;
 use App\Models\AppointmentReschedule;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -48,12 +49,14 @@ class SigcmF2AgendaCalendarTest extends TestCase
 
         try {
             $this->actingAs($recepcion);
+            $dayCarbon = Carbon::now('America/La_Paz')->addDays(2)->nextWeekday();
+            $day = $dayCarbon->format('Y-m-d');
 
             $appointment = Appointment::factory()->create([
                 'doctor_id' => 1,
                 'patient_id' => 1,
-                'starts_at' => '2026-12-22 09:00:00-04',
-                'ends_at' => '2026-12-22 09:30:00-04',
+                'starts_at' => "{$day} 09:00:00-04",
+                'ends_at' => "{$day} 09:30:00-04",
                 'status' => AppointmentStatus::Confirmed,
                 'reason' => 'Control programado Guava',
             ]);
@@ -63,8 +66,8 @@ class SigcmF2AgendaCalendarTest extends TestCase
                 ->assertSet('doctorId', 1);
 
             $events = $component->instance()->getEventsJs([
-                'startStr' => '2026-12-21T00:00:00-04:00',
-                'endStr' => '2026-12-27T23:59:59-04:00',
+                'startStr' => $dayCarbon->copy()->startOfWeek()->format('Y-m-d\T00:00:00-04:00'),
+                'endStr' => $dayCarbon->copy()->endOfWeek()->format('Y-m-d\T23:59:59-04:00'),
                 'tzOffset' => 240,
             ]);
 
@@ -76,8 +79,8 @@ class SigcmF2AgendaCalendarTest extends TestCase
             $component->callAction('createAppointment', data: [
                 'patient_id' => 2,
                 'doctor_id' => 1,
-                'starts_at' => '2026-12-22 11:00:00',
-                'ends_at' => '2026-12-22 11:30:00',
+                'starts_at' => "{$day} 11:00:00",
+                'ends_at' => "{$day} 11:30:00",
                 'status' => AppointmentStatus::Pending->value,
                 'reason' => 'Cita creada desde calendario',
             ])->assertNotified(__('sigcm.schedule.created_ok'));
@@ -92,8 +95,8 @@ class SigcmF2AgendaCalendarTest extends TestCase
             $component->callAction('createAppointment', data: [
                 'patient_id' => 2,
                 'doctor_id' => 1,
-                'starts_at' => '2026-12-22 09:10:00',
-                'ends_at' => '2026-12-22 09:40:00',
+                'starts_at' => "{$day} 09:10:00",
+                'ends_at' => "{$day} 09:40:00",
                 'status' => AppointmentStatus::Pending->value,
                 'reason' => 'Solapamiento esperado',
             ])->assertNotified(__('sigcm.schedule.create_error'));
@@ -108,8 +111,8 @@ class SigcmF2AgendaCalendarTest extends TestCase
                 appointment: $reprogrammed,
                 actorUserId: $recepcion->id,
                 data: new ReprogramarCitaData(
-                    newStart: '2026-12-22 14:00:00',
-                    newEnd: '2026-12-22 14:30:00',
+                    newStart: "{$day} 14:00:00",
+                    newEnd: "{$day} 14:30:00",
                     reason: 'Cambio de horario en calendario',
                 ),
             );
