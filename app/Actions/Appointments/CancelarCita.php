@@ -73,6 +73,7 @@ final class CancelarCita
             throw $this->translator->translate($exception);
         }
 
+        rescue(fn () => app(ListaDeEspera::class)->liberar($cancelled, $cancelled->starts_at, $cancelled->ends_at));
         rescue(fn () => app(ClinicalNotifier::class)->appointmentCancelled($cancelled, $actorUserId));
 
         return $cancelled;

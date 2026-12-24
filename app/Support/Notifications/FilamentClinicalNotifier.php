@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Notifications;
 
+use App\Actions\Appointments\ListaDeEspera;
 use App\Contracts\ClinicalNotifier;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
@@ -12,6 +13,7 @@ use App\Models\ClinicalOrder;
 use App\Models\DiagnosticReport;
 use App\Models\Doctor;
 use App\Models\MedicalConsultation;
+use App\Models\Site;
 use App\Models\User;
 use App\Notifications\UnsignedDraftReminder;
 use App\Support\Settings\SettingsReader;
@@ -20,6 +22,8 @@ use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Builder;
+use Walter\Waitlist\Events\WaitlistSlotOffered;
+use Walter\Waitlist\Filament\Resources\WaitlistEntries\WaitlistEntryResource;
 
 /**
  * Despacha notificaciones internas en la campana de Filament (`database`) (#29).
@@ -157,6 +161,32 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             iconColor: 'danger',
             url: AppointmentResource::getUrl('view', ['record' => $appointment->getKey()], panel: 'admin'),
         )->sendToDatabase([$doctorUser]);
+    }
+
+    public function waitlistOffered(WaitlistSlotOffered $event): void
+    {
+        $entry = $event->entry;
+        $siteId = $entry->tenantId();
+        if (! $this->isDatabaseActive() || $siteId === null) {
+            return;
+        }
+
+        $recipients = array_filter($this->receptionUsersForSite($siteId), ListaDeEspera::autorizado(...));
+        if ($recipients === []) {
+            return;
+        }
+
+        $this->message(
+            title: __('espera.title'),
+            body: __('espera.body', [
+                'time' => $this->formatMoment($entry->slot_starts_at, $siteId),
+                'site' => Site::query()->whereKey($siteId)->value('name'),
+                'until' => $entry->offer_expires_at?->setTimezone($this->timezones->forSite($siteId))->format('H:i'),
+            ]),
+            icon: 'heroicon-o-queue-list',
+            iconColor: 'success',
+            url: WaitlistEntryResource::getUrl('index', panel: 'admin'),
+        )->sendToDatabase(array_values($recipients));
     }
 
     public function appointmentExpired(Appointment $appointment): void

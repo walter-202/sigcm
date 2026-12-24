@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "d99dc14a820233fafe59830c92901f64",
+    "content-hash": "63a2da67e731783ed146a8196ff41677",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -393,6 +393,71 @@
                 }
             ],
             "time": "2026-11-09T12:00:40+00:00"
+        },
+        {
+            "name": "booking-slots/core",
+            "version": "dev-local",
+            "dist": {
+                "type": "path",
+                "url": "packages/booking-slots/core",
+                "reference": "66962fc2b90051a33888a7f806b2c2a8e152d75b"
+            },
+            "require": {
+                "nesbot/carbon": "^3.8",
+                "php": "^8.3",
+                "psr/clock": "^1.0"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.20",
+                "pestphp/pest": "^3.7|^4.0",
+                "pestphp/pest-plugin-arch": "^3.0|^4.0",
+                "phpstan/phpstan": "^2.1"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-main": "0.1.x-dev"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "BookingSlots\\Core\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "BookingSlots\\Core\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "pest"
+                ],
+                "analyse": [
+                    "phpstan analyse"
+                ],
+                "lint": [
+                    "pint"
+                ],
+                "test:lint": [
+                    "pint --test"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Motor de disponibilidad por slots en PHP puro (horarios, feriados, capacidad, zona horaria). Sin Laravel ni Filament.",
+            "keywords": [
+                "agenda",
+                "availability",
+                "booking",
+                "scheduling",
+                "slots"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         },
         {
             "name": "brick/math",
@@ -9590,6 +9655,62 @@
             }
         },
         {
+            "name": "walter-202/filament-waitlist",
+            "version": "dev-local",
+            "dist": {
+                "type": "path",
+                "url": "packages/scheduling/waitlist-filament",
+                "reference": "7509b71b48536714732ccadafff063cade6b0883"
+            },
+            "require": {
+                "filament/filament": "^5.12",
+                "illuminate/contracts": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": "^8.3",
+                "spatie/laravel-package-tools": "^1.16",
+                "walter-202/laravel-waitlist": "dev-local"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.15",
+                "laravel/pint": "^1.27",
+                "orchestra/testbench": "^11.0",
+                "phpunit/phpunit": "^12.5"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Walter\\Waitlist\\Filament\\WaitlistFilamentServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Walter\\Waitlist\\Filament\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Walter\\Waitlist\\Filament\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Plugin Filament 5 para administrar colas de lista de espera FIFO y ofertas de cupo sobre walter-202/laravel-waitlist.",
+            "keywords": [
+                "fifo",
+                "filament",
+                "laravel",
+                "scheduling",
+                "waitlist"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "walter-202/laravel-cobros",
             "version": "dev-local",
             "dist": {
@@ -9638,6 +9759,62 @@
                 "cobros",
                 "pagos",
                 "qr"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "walter-202/laravel-waitlist",
+            "version": "dev-local",
+            "dist": {
+                "type": "path",
+                "url": "packages/scheduling/waitlist",
+                "reference": "758822ad22c16d342366260a00fb040cb133aa45"
+            },
+            "require": {
+                "illuminate/console": "^13.0",
+                "illuminate/contracts": "^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": "^8.3",
+                "spatie/laravel-package-tools": "^1.16"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.15",
+                "laravel/pint": "^1.27",
+                "orchestra/testbench": "^11.0",
+                "phpunit/phpunit": "^12.5"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Walter\\Waitlist\\WaitlistServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Walter\\Waitlist\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Walter\\Waitlist\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Motor genérico de lista de espera FIFO multi-sede con ofertas con vencimiento y reconciliación atómica.",
+            "keywords": [
+                "appointments",
+                "fifo",
+                "laravel",
+                "scheduling",
+                "waitlist"
             ],
             "transport-options": {
                 "symlink": true,
@@ -14058,62 +14235,6 @@
             }
         },
         {
-            "name": "walter-202/filament-waitlist",
-            "version": "dev-local",
-            "dist": {
-                "type": "path",
-                "url": "packages/scheduling/waitlist-filament",
-                "reference": "7509b71b48536714732ccadafff063cade6b0883"
-            },
-            "require": {
-                "filament/filament": "^5.12",
-                "illuminate/contracts": "^13.0",
-                "illuminate/support": "^13.0",
-                "php": "^8.3",
-                "spatie/laravel-package-tools": "^1.16",
-                "walter-202/laravel-waitlist": "dev-local"
-            },
-            "require-dev": {
-                "larastan/larastan": "^3.15",
-                "laravel/pint": "^1.27",
-                "orchestra/testbench": "^11.0",
-                "phpunit/phpunit": "^12.5"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Walter\\Waitlist\\Filament\\WaitlistFilamentServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Walter\\Waitlist\\Filament\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Walter\\Waitlist\\Filament\\Tests\\": "tests/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Plugin Filament 5 para administrar colas de lista de espera FIFO y ofertas de cupo sobre walter-202/laravel-waitlist.",
-            "keywords": [
-                "fifo",
-                "filament",
-                "laravel",
-                "scheduling",
-                "waitlist"
-            ],
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
             "name": "walter-202/filament-whatsapp",
             "version": "dev-local",
             "dist": {
@@ -14218,62 +14339,6 @@
                 "laravel",
                 "pharmacy",
                 "stock"
-            ],
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "walter-202/laravel-waitlist",
-            "version": "dev-local",
-            "dist": {
-                "type": "path",
-                "url": "packages/scheduling/waitlist",
-                "reference": "758822ad22c16d342366260a00fb040cb133aa45"
-            },
-            "require": {
-                "illuminate/console": "^13.0",
-                "illuminate/contracts": "^13.0",
-                "illuminate/database": "^13.0",
-                "illuminate/support": "^13.0",
-                "php": "^8.3",
-                "spatie/laravel-package-tools": "^1.16"
-            },
-            "require-dev": {
-                "larastan/larastan": "^3.15",
-                "laravel/pint": "^1.27",
-                "orchestra/testbench": "^11.0",
-                "phpunit/phpunit": "^12.5"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Walter\\Waitlist\\WaitlistServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Walter\\Waitlist\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Walter\\Waitlist\\Tests\\": "tests/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Motor genérico de lista de espera FIFO multi-sede con ofertas con vencimiento y reconciliación atómica.",
-            "keywords": [
-                "appointments",
-                "fifo",
-                "laravel",
-                "scheduling",
-                "waitlist"
             ],
             "transport-options": {
                 "symlink": true,
@@ -14462,6 +14527,7 @@
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {
+        "booking-slots/core": 20,
         "walter-202/cobros-baneco": 20,
         "walter-202/cobros-siat": 20,
         "walter-202/filament-cobros": 20,

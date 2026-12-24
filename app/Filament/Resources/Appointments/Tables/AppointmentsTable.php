@@ -80,6 +80,7 @@ class AppointmentsTable
                 AppointmentResource::makeViewConsultationAction(),
                 ViewAction::make(),
                 EditAction::make(),
+                AppointmentResource::makeWaitlistAction(),
                 AppointmentResource::makeRescheduleAction(),
             ]);
     }

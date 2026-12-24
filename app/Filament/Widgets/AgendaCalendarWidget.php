@@ -452,6 +452,9 @@ class AgendaCalendarWidget extends CalendarWidget
                     );
                 }),
 
+            AppointmentResource::makeWaitlistAction()
+                ->record(fn (): ?Model => $this->getEventRecord()),
+
             Action::make('verDetalleCita')
                 ->label(__('sigcm.actions.view_detail'))
                 ->icon(Heroicon::OutlinedEye)

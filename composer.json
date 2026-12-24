@@ -151,10 +151,22 @@
                 "reference": "config",
                 "symlink": true
             }
+        },
+        {
+            "type": "path",
+            "url": "packages/booking-slots/core",
+            "options": {
+                "versions": {
+                    "booking-slots/core": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
         }
     ],
     "require": {
         "bezhansalleh/filament-shield": "^4.3",
+        "booking-slots/core": "dev-local",
         "filament/filament": "^5.12.4",
         "filament/spatie-laravel-settings-plugin": "^5.12",
         "guava/calendar": "^3.2",
@@ -183,8 +195,10 @@
         "symfony/var-dumper": "^7.4",
         "symfony/yaml": "^7.4",
         "walter-202/cobros-baneco": "dev-local",
+        "walter-202/filament-cobros": "dev-local",
+        "walter-202/filament-waitlist": "dev-local",
         "walter-202/laravel-cobros": "dev-local",
-        "walter-202/filament-cobros": "dev-local"
+        "walter-202/laravel-waitlist": "dev-local"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -204,10 +218,8 @@
         "walter-202/filament-cobros-siat": "dev-local",
         "walter-202/filament-inventory": "dev-local",
         "walter-202/filament-voice-form-fill": "dev-local",
-        "walter-202/filament-waitlist": "dev-local",
         "walter-202/filament-whatsapp": "dev-local",
         "walter-202/laravel-inventory": "dev-local",
-        "walter-202/laravel-waitlist": "dev-local",
         "walter-202/laravel-whatsapp": "dev-local",
         "walter-202/voice-form-fill": "dev-local"
     },
@@ -278,10 +290,8 @@
                 "walter-202/filament-cobros-siat",
                 "walter-202/filament-inventory",
                 "walter-202/filament-voice-form-fill",
-                "walter-202/filament-waitlist",
                 "walter-202/filament-whatsapp",
                 "walter-202/laravel-inventory",
-                "walter-202/laravel-waitlist",
                 "walter-202/laravel-whatsapp",
                 "walter-202/voice-form-fill"
             ]

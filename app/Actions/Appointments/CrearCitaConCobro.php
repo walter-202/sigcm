@@ -44,6 +44,7 @@ final class CrearCitaConCobro
         // Una falla de la campana no invalida la reserva ya guardada.
         $appointment = $result['appointment'];
         if ($appointment instanceof Appointment) {
+            rescue(fn () => app(ListaDeEspera::class)->reservar($appointment));
             rescue(fn () => app(ClinicalNotifier::class)->appointmentCreated($appointment, $appointment->created_by_user_id));
         }
 

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Appointments\Pages;
 
 use App\Actions\Appointments\CrearCitaConCobro;
+use App\Actions\Appointments\ListaDeEspera;
 use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
@@ -14,14 +15,36 @@ use App\Support\Sites\CurrentSite;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Livewire\Attributes\Locked;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class CreateAppointment extends CreateRecord
 {
     protected static string $resource = AppointmentResource::class;
+
+    #[Locked]
+    public ?int $waitlistId = null;
+
+    public function canCreateAnother(): bool
+    {
+        return $this->waitlistId === null && parent::canCreateAnother();
+    }
+
+    protected function fillForm(): void
+    {
+        parent::fillForm();
+
+        if (request()->has('waitlist')) {
+            $this->waitlistId = request()->integer('waitlist');
+            $offer = app(ListaDeEspera::class)->datosOferta(Auth::user(), $this->waitlistId);
+            $this->form->fill(array_replace($this->data ?? [], $offer));
+        }
+    }
 
     /**
      * Una cita nueva nace pendiente o confirmada aunque el estado llegue
@@ -33,6 +56,21 @@ class CreateAppointment extends CreateRecord
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $data['created_by_user_id'] = Auth::id();
+
+        if ($this->waitlistId !== null) {
+            // El turno pudo vencer o cambiar de sede mientras el formulario estaba abierto.
+            try {
+                $offer = app(ListaDeEspera::class)->datosOferta(Auth::user(), $this->waitlistId);
+            } catch (ModelNotFoundException|HttpException) {
+                throw ValidationException::withMessages(['data.starts_at' => __('espera.changed')]);
+            }
+
+            if ((int) $data['patient_id'] !== $offer['patient_id'] || (int) $data['doctor_id'] !== $offer['doctor_id']
+                || ! AppointmentSchedulePolicy::for()->toLocal($data['starts_at'])->eq($offer['starts_at'])) {
+                throw ValidationException::withMessages(['data.starts_at' => __('espera.mismatch')]);
+            }
+            $data['site_id'] = $offer['site_id'];
+        }
 
         $this->assertExplicitSite($data);
 

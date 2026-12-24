@@ -43,6 +43,7 @@ final class ReprogramarCita
         $policy->assertPatientHasNoOverlap($appointment->patientIdentifier(), $start, $end);
 
         $previousStart = $appointment->starts_at->copy();
+        $previousEnd = $appointment->ends_at->copy();
 
         try {
             DB::transaction(function () use ($appointment, $actorUserId, $start, $end, $reason): void {
@@ -75,6 +76,8 @@ final class ReprogramarCita
         }
 
         $refreshed = $appointment->refresh();
+        rescue(fn () => app(ListaDeEspera::class)->reservar($refreshed));
+        rescue(fn () => app(ListaDeEspera::class)->liberar($refreshed, $previousStart, $previousEnd));
         rescue(fn () => app(ClinicalNotifier::class)->appointmentRescheduled($refreshed, $previousStart, $actorUserId));
 
         return $refreshed;

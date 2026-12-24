@@ -2,9 +2,11 @@
 
 namespace App\Providers\Filament;
 
+use App\Actions\Appointments\ListaDeEspera;
 use App\Enums\NavigationGroup;
 use App\Filament\Pages\Auth\LoginPage;
 use App\Filament\Pages\Auth\SetUpMultiFactorAuthenticationPage;
+use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Widgets\AccesosRapidosWidget;
 use App\Filament\Widgets\AppointmentsByStatusChartWidget;
 use App\Filament\Widgets\BorradoresPendientesWidget;
@@ -16,11 +18,14 @@ use App\Http\Middleware\EnforceSessionIdleTimeout;
 use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetPostgresAuditActor;
+use App\Models\Doctor;
+use App\Models\Patient;
 use App\Support\Exports\AuditExportRecorder;
 use App\Support\Security\SignatureReauthGuard;
 use App\Support\Settings\SettingsAuditRecorder;
 use App\Support\Settings\SettingsReader;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
+use Filament\Actions\Action;
 use Filament\Actions\Exports\Models\Export;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Http\Middleware\Authenticate;
@@ -30,11 +35,14 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 use Filament\View\PanelsRenderHook;
 use Guava\Calendar\CalendarPlugin;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
@@ -44,6 +52,9 @@ use Illuminate\Support\Str;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Illuminate\View\View;
 use Spatie\LaravelSettings\Events\SavingSettings;
+use Walter\Waitlist\Enums\WaitlistStatus;
+use Walter\Waitlist\Filament\WaitlistFilamentPlugin;
+use Walter\Waitlist\Models\WaitlistEntry;
 
 class AdminPanelProvider extends PanelProvider
 {
@@ -142,6 +153,32 @@ class AdminPanelProvider extends PanelProvider
                 SecurityHeaders::class,
             ])
             ->plugins([
+                WaitlistFilamentPlugin::make()
+                    ->navigationGroup(NavigationGroup::Agenda)
+                    ->authorizeUsing(fn (mixed $user): bool => app(ListaDeEspera::class)->sede($user) !== null)
+                    ->currentSiteResolver(fn (): int => app(ListaDeEspera::class)->sede(auth()->user()) ?? 0)
+                    ->configureTableUsing(static function (Table $table): Table {
+                        $table->getColumn('subscriber_id')?->label(__('sigcm.fields.patient'));
+                        $doctor = $table->getColumn('resource_key');
+                        if ($doctor instanceof TextColumn) {
+                            $doctor->label(__('sigcm.fields.doctor'))
+                                ->formatStateUsing(fn (WaitlistEntry $record): string => $record->getAttribute('doctor_name') ?? $record->resource_key);
+                        }
+
+                        return $table->modifyQueryUsing(fn (Builder $query): Builder => $query->addSelect([
+                            'patient_name' => Patient::query()->selectRaw("concat_ws(' ', first_names, last_names)")
+                                ->whereColumn('patients.id', 'waitlist_entries.subscriber_id'),
+                            'doctor_name' => Doctor::query()->selectRaw("concat_ws(' ', first_names, last_names)")
+                                ->whereRaw("concat('doctor:', doctors.id) = waitlist_entries.resource_key"),
+                        ]));
+                    })
+                    ->subscriberLabelUsing(fn (WaitlistEntry $entry): string => $entry->getAttribute('patient_name') ?? __('espera.unknown'))
+                    ->bookingActionUsing(fn (): Action => Action::make('prepararCita')
+                        ->label(__('espera.book'))
+                        ->icon('heroicon-o-calendar-days')
+                        ->visible(fn (WaitlistEntry $record): bool => $record->status === WaitlistStatus::Offered
+                            && ! $record->offerIsExpired() && $record->slot_starts_at->isFuture())
+                        ->url(fn (WaitlistEntry $record): string => AppointmentResource::getUrl('create', ['waitlist' => $record->id]))),
                 FilamentShieldPlugin::make()
                     ->navigationGroup(NavigationGroup::Security),
                 CalendarPlugin::make(),

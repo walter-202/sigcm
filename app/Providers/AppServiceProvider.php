@@ -15,10 +15,14 @@ use App\Models\PatientAllergy;
 use App\Models\PatientCondition;
 use App\Models\Prescription;
 use App\Observers\PostgresAuditActorObserver;
+use App\Support\Appointments\DisponibilidadAgenda;
 use App\Support\Notifications\FilamentClinicalNotifier;
 use Filament\Support\Facades\FilamentTimezone;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Walter\Waitlist\Contracts\SlotAvailabilityChecker;
+use Walter\Waitlist\Events\WaitlistSlotOffered;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -27,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(SlotAvailabilityChecker::class, DisponibilidadAgenda::class);
         $this->app->singleton(ClinicalNotifier::class, FilamentClinicalNotifier::class);
     }
 
@@ -38,6 +43,10 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
+
+        Event::listen(WaitlistSlotOffered::class, static function (WaitlistSlotOffered $event): void {
+            rescue(fn () => app(FilamentClinicalNotifier::class)->waitlistOffered($event));
+        });
 
         FilamentTimezone::set(config('app.timezone'));
 

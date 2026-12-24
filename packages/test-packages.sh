@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 export APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory: QUEUE_CONNECTION=sync MAIL_MAILER=array
 
 packages=(
+    packages/booking-slots/core
     packages/ai/{voice-form-fill,voice-form-fill-filament}
     packages/cobros/{siat,siat-filament}
     packages/inventory/{core,filament}

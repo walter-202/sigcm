@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources\Appointments\Actions;
 
 use App\Actions\Appointments\CancelarCita;
+use App\Actions\Appointments\ListaDeEspera;
 use App\Actions\Appointments\RegistrarLlegada;
 use App\Actions\Appointments\ReprogramarCita;
 use App\Data\Appointments\ReprogramarCitaData;
@@ -12,21 +13,53 @@ use App\Enums\AppointmentStatus;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
 use App\Models\MedicalConsultation;
+use App\Models\Patient;
+use App\Queries\PacienteDuplicadoQuery;
 use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
+use InvalidArgumentException;
 use Throwable;
+use Walter\Waitlist\Exceptions\WaitlistException;
 
 /**
  * Acciones clínicas y de flujo de estado compartidas por las pantallas de citas.
  */
 final class AppointmentActions
 {
+    public static function waitlist(): Action
+    {
+        return Action::make('listaEspera')
+            ->label(__('espera.join'))
+            ->icon(Heroicon::OutlinedQueueList)
+            ->modalDescription(__('espera.description'))
+            ->authorize(fn (Appointment $record): bool => app(ListaDeEspera::class)->puedeInscribir(Auth::user(), $record))
+            ->schema([
+                Select::make('patient_id')
+                    ->label(__('sigcm.fields.patient'))
+                    ->relationship('patient', 'first_names', fn ($query, Appointment $record) => $query
+                        ->where('is_active', true)->whereKeyNot($record->patient_id)->orderBy('last_names'))
+                    ->getOptionLabelFromRecordUsing(fn (Patient $record): string => app(PacienteDuplicadoQuery::class)->formatOptionLabel($record))
+                    ->searchable(['first_names', 'last_names', 'document_number', 'phone'])
+                    ->required(),
+            ])
+            ->fillForm(['patient_id' => null])
+            ->action(function (Appointment $record, array $data): void {
+                try {
+                    app(ListaDeEspera::class)->inscribir(Auth::user(), $record, (int) $data['patient_id']);
+                    Notification::make()->title(__('espera.joined'))->success()->send();
+                } catch (InvalidArgumentException|WaitlistException $exception) {
+                    Notification::make()->title($exception->getMessage())->warning()->send();
+                }
+            });
+    }
+
     public static function attend(): Action
     {
         return Action::make('atenderConsulta')

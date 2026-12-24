@@ -43,6 +43,11 @@ class AppointmentResource extends Resource
         return NavigationGroup::Agenda;
     }
 
+    public static function makeWaitlistAction(): Action
+    {
+        return AppointmentActions::waitlist();
+    }
+
     public static function getModelLabel(): string
     {
         return __('panel.resources.appointment');
