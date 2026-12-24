@@ -160,10 +160,18 @@ class AdminPanelProvider extends PanelProvider
                     ->authorizeUsing(fn (mixed $user): bool => app(ListaDeEspera::class)->sede($user) !== null)
                     ->currentSiteResolver(fn (): int => app(ListaDeEspera::class)->sede(auth()->user()) ?? 0)
                     ->configureTableUsing(static function (Table $table): Table {
-                        $table->getColumn('subscriber_id')?->label(__('sigcm.fields.patient'));
+                        $table->searchPlaceholder(__('espera.search'));
+                        $table->getColumn('subscriber_id')?->label(__('sigcm.fields.patient'))
+                            ->searchable(query: static fn (Builder $query, string $search): Builder => $query
+                                ->whereIn('subscriber_id', Patient::query()->select('id')
+                                    ->whereAny(['first_names', 'last_names'], 'ilike', "%{$search}%")));
                         $doctor = $table->getColumn('resource_key');
                         if ($doctor instanceof TextColumn) {
                             $doctor->label(__('sigcm.fields.doctor'))
+                                ->searchable(query: static fn (Builder $query, string $search): Builder => $query
+                                    ->whereLike('resource_key', "%{$search}%")
+                                    ->orWhereIn('resource_key', Doctor::query()->selectRaw("concat('doctor:', id)")
+                                        ->whereAny(['first_names', 'last_names'], 'ilike', "%{$search}%")))
                                 ->formatStateUsing(fn (WaitlistEntry $record): string => $record->getAttribute('doctor_name') ?? $record->resource_key);
                         }
 

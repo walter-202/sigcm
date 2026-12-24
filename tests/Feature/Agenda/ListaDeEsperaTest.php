@@ -117,6 +117,25 @@ final class ListaDeEsperaTest extends TestCase
         });
     }
 
+    public function test_busca_los_nombres_visibles_del_paciente_y_del_medico_solo_en_la_sede_activa(): void
+    {
+        $this->escenario(function (User $user, Appointment $appointment, Patient $patient): void {
+            $patient->update(['first_names' => 'Aurora', 'last_names' => 'Temprano']);
+            $appointment->doctor->update(['first_names' => 'Carlos', 'last_names' => 'Mendoza']);
+            $entry = app(ListaDeEspera::class)->inscribir($user, $appointment, $patient->id);
+            $foreign = $entry->replicate();
+            $foreign->forceFill(['site_id' => Site::factory()->create()->id])->save();
+
+            $page = Livewire::test(ListWaitlistEntries::class);
+            foreach (['aurora temprano', 'MENDOZA', 'doctor:'.$appointment->doctor_id] as $term) {
+                $page->searchTable($term)
+                    ->assertCanSeeTableRecords([$entry])
+                    ->assertCanNotSeeTableRecords([$foreign]);
+            }
+            $page->searchTable('InexistenteQA')->assertCanNotSeeTableRecords([$entry, $foreign]);
+        });
+    }
+
     public function test_lista_y_procesamiento_manual_respetan_sede_y_rol(): void
     {
         $this->escenario(function (User $user, Appointment $appointment, Patient $patient): void {

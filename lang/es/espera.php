@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'search' => 'Paciente o médico',
     'join' => 'Añadir a lista de espera',
     'description' => 'Si queda libre este horario, se avisará a recepción para que confirme la cita con el paciente.',
     'joined' => 'Paciente en lista de espera',
