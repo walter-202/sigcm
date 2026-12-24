@@ -34,13 +34,19 @@ class ViewCashSession extends ViewRecord
                 ->visible(fn (CashSession $record): bool => $record->isOpen()
                     && (auth()->user()?->can('update', $record) ?? false))
                 ->authorize(fn (CashSession $record): bool => auth()->user()?->can('update', $record) ?? false)
-                ->form([
+                ->modalSubmitActionLabel(__('caja.actions.close_session'))
+                ->schema([
                     TextInput::make('counted_amount')
                         ->label(__('caja.fields.counted_amount'))
                         ->numeric()
                         ->prefix('Bs')
                         ->step('0.01')
                         ->minValue(0)
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(function (TextInput $component): void {
+                            // La diferencia se vuelve a validar al enviar el conteo corregido.
+                            $this->resetValidation($component->getContainer()->getStatePath().'.notes');
+                        })
                         ->required(),
                     Textarea::make('notes')
                         ->label(__('caja.fields.notes'))

@@ -267,6 +267,28 @@ class CobrosUiTest extends TestCase
         });
     }
 
+    public function test_corregir_el_conteo_en_el_mismo_modal_permite_cerrar_sin_observacion_si_cuadra(): void
+    {
+        $this->enTransaccion(function (): void {
+            $recepcion = $this->usuario('recepcion@sigcm.local', 'recepcion');
+            $this->actingAs($recepcion);
+            $session = $this->abrirCaja($recepcion, Site::query()->orderBy('id')->firstOrFail());
+
+            Livewire::test(ViewCashSession::class, ['record' => $session->getRouteKey()])
+                ->mountAction('cerrarCaja')
+                ->fillForm(['counted_amount' => '10.00'])
+                ->callMountedAction()
+                ->assertHasActionErrors(['notes' => 'required'])
+                ->fillForm(['counted_amount' => '0.00'])
+                ->assertHasNoActionErrors(['notes'])
+                ->callMountedAction()
+                ->assertHasNoActionErrors();
+
+            $this->assertTrue($session->refresh()->isClosed());
+            $this->assertSame(0, $session->difference_cents);
+        });
+    }
+
     public function test_cerrar_con_diferencia_sin_motivo_falla_y_con_motivo_cierra(): void
     {
         $this->enTransaccion(function (): void {

@@ -29,7 +29,8 @@ class ListCashSessions extends ListRecords
             Action::make('abrirCaja')
                 ->label(__('caja.actions.open_session'))
                 ->icon(Heroicon::OutlinedPlayCircle)
-                ->form([
+                ->modalSubmitActionLabel(__('caja.actions.open_session'))
+                ->schema([
                     TextInput::make('opening_amount')
                         ->label(__('caja.fields.opening_amount'))
                         ->numeric()

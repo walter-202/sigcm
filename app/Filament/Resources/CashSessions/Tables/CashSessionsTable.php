@@ -26,6 +26,7 @@ class CashSessionsTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->stackedOnMobile()
             ->columns([
                 TextColumn::make('id')->label(__('caja.fields.id'))->sortable(),
                 TextColumn::make('user.name')->label(__('caja.fields.user'))->searchable(),
