@@ -82,7 +82,7 @@ final class InventoryItemsTable
                     ->schema([
                         TextInput::make('quantity')
                             ->label(__('inventory-filament::messages.fields.quantity'))
-                            ->numeric()
+                            ->integer()
                             ->minValue(1)
                             ->required(),
                         TextInput::make('batch_number')
@@ -122,7 +122,7 @@ final class InventoryItemsTable
                     ->schema([
                         TextInput::make('quantity')
                             ->label(__('inventory-filament::messages.fields.quantity'))
-                            ->numeric()
+                            ->integer()
                             ->minValue(1)
                             ->required(),
                         TextInput::make('reason')
@@ -158,7 +158,7 @@ final class InventoryItemsTable
                     ->schema([
                         TextInput::make('quantity')
                             ->label(__('inventory-filament::messages.fields.quantity'))
-                            ->numeric()
+                            ->integer()
                             ->minValue(1)
                             ->required(),
                         TextInput::make('reason')

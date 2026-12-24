@@ -11,6 +11,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 use Walter\Inventory\Filament\InventoryFilamentPlugin;
@@ -23,6 +24,7 @@ use Walter\Inventory\Filament\Resources\InventoryItems\Tables\InventoryItemsTabl
 use Walter\Inventory\Models\InventoryItem;
 use Walter\Inventory\Queries\InventoryAlertQuery;
 
+/** @extends \Filament\Resources\Resource<InventoryItem> */
 class InventoryItemResource extends Resource
 {
     protected static ?string $model = InventoryItem::class;
@@ -53,7 +55,7 @@ class InventoryItemResource extends Resource
 
     public static function getNavigationBadge(): ?string
     {
-        $summary = app(InventoryAlertQuery::class)->summary(self::plugin()?->resolveCurrentSiteId());
+        $summary = app(InventoryAlertQuery::class)->summary(self::currentSiteId());
 
         return $summary->totalAlerts() > 0 ? (string) $summary->totalAlerts() : null;
     }
@@ -61,6 +63,15 @@ class InventoryItemResource extends Resource
     public static function getNavigationBadgeColor(): string|array|null
     {
         return 'warning';
+    }
+
+    /** @return Builder<InventoryItem> */
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $site = self::currentSiteId();
+
+        return $site === null ? $query : $query->where(InventoryItem::tenantColumn(), $site);
     }
 
     public static function canAccess(): bool
@@ -102,6 +113,11 @@ class InventoryItemResource extends Resource
             'create' => CreateInventoryItem::route('/create'),
             'edit' => EditInventoryItem::route('/{record}/edit'),
         ];
+    }
+
+    public static function currentSiteId(): ?int
+    {
+        return self::plugin()?->resolveCurrentSiteId();
     }
 
     private static function plugin(): ?InventoryFilamentPlugin

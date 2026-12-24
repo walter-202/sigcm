@@ -21,6 +21,26 @@ use Walter\Inventory\Models\InventoryMovement;
  */
 final class InventoryService
 {
+    /** @param array<string, mixed> $attributes */
+    public function createItem(array $attributes, ?int $tenantId, int $initialQuantity = 0, ?int $performedBy = null): InventoryItem
+    {
+        if ($initialQuantity < 0) {
+            throw new InventoryException((string) __('inventory::messages.errors.quantity_must_be_positive'));
+        }
+
+        return DB::transaction(function () use ($attributes, $tenantId, $initialQuantity, $performedBy): InventoryItem {
+            $attributes[InventoryItem::tenantColumn()] = $tenantId;
+            $attributes['stock_quantity'] = 0;
+            $item = InventoryItem::query()->create($attributes);
+
+            if ($initialQuantity > 0) {
+                $this->receiveStock($item, $initialQuantity, $performedBy);
+            }
+
+            return $item->refresh();
+        });
+    }
+
     /**
      * @param  array<string, mixed>  $metadata
      */

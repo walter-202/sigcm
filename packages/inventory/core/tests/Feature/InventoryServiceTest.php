@@ -172,4 +172,17 @@ final class InventoryServiceTest extends TestCase
         $this->artisan('inventory:check-alerts', ['--tenant' => 1])
             ->assertExitCode(0);
     }
+
+    #[Test]
+    public function el_alta_respeta_la_sede_y_solo_abona_la_cantidad_inicial_indicada(): void
+    {
+        $service = $this->app->make(InventoryService::class);
+        $attributes = ['site_id' => 2, 'item_type' => ItemType::Material, 'sku' => 'INS-01', 'name' => 'Insumo', 'stock_quantity' => 90];
+        $item = $service->createItem($attributes, tenantId: 1, initialQuantity: 4, performedBy: 12);
+        self::assertSame(1, $item->tenantId());
+        self::assertSame(4, $item->stock_quantity);
+        $movement = $item->movements()->sole();
+        self::assertSame(4, $movement->quantity_delta);
+        self::assertSame(12, $movement->performed_by);
+    }
 }

@@ -10,6 +10,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use Walter\Inventory\Enums\ItemType;
 use Walter\Inventory\Filament\Resources\InventoryItems\InventoryItemResource;
+use Walter\Inventory\Filament\Resources\InventoryItems\Pages\CreateInventoryItem;
 use Walter\Inventory\Filament\Resources\InventoryItems\Pages\ListInventoryItems;
 use Walter\Inventory\Filament\Tests\TestCase;
 use Walter\Inventory\Filament\Widgets\InventoryAlertsWidget;
@@ -36,7 +37,11 @@ final class InventoryFilamentPluginTest extends TestCase
             'is_active' => true,
         ]);
 
+        $other = $item->replicate()->forceFill(['site_id' => 2, 'sku' => 'OTRO']);
+        $other->save();
+
         Livewire::test(ListInventoryItems::class)
+            ->assertCanNotSeeTableRecords([$other])
             ->assertCanSeeTableRecords([$item])
             ->callTableAction('receive', $item, [
                 'quantity' => 10,
@@ -58,5 +63,23 @@ final class InventoryFilamentPluginTest extends TestCase
 
         Livewire::test(InventoryAlertsWidget::class)
             ->assertOk();
+    }
+
+    #[Test]
+    public function el_alta_registra_existencias_en_el_kardex_de_la_sede_actual(): void
+    {
+        $this->actingAsAdmin();
+        Livewire::test(CreateInventoryItem::class)
+            ->fillForm(['sku' => 'MAT-DEMO', 'name' => 'Material demo', 'stock_quantity' => 8])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $item = InventoryItem::query()->where('sku', 'MAT-DEMO')->sole();
+        self::assertSame(1, $item->tenantId());
+        self::assertSame(8, $item->stock_quantity);
+        $movement = $item->movements()->sole();
+        self::assertSame(0, $movement->balance_before);
+        self::assertSame(8, $movement->balance_after);
+        self::assertSame(1, $movement->site_id);
     }
 }

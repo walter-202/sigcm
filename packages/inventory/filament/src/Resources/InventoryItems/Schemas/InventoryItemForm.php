@@ -53,14 +53,14 @@ final class InventoryItemForm
                     ->schema([
                         TextInput::make('stock_quantity')
                             ->label(__('inventory-filament::messages.fields.stock_quantity'))
-                            ->numeric()
+                            ->integer()
                             ->minValue(0)
                             ->default(0)
                             ->disabledOn('edit')
                             ->required(),
                         TextInput::make('min_quantity')
                             ->label(__('inventory-filament::messages.fields.min_quantity'))
-                            ->numeric()
+                            ->integer()
                             ->minValue(0)
                             ->default(0)
                             ->required(),
@@ -76,12 +76,12 @@ final class InventoryItemForm
                     ->schema([
                         TextInput::make('unit_cost_cents')
                             ->label(__('inventory-filament::messages.fields.unit_cost_cents'))
-                            ->numeric()
+                            ->integer()
                             ->minValue(0)
                             ->default(0),
                         TextInput::make('unit_price_cents')
                             ->label(__('inventory-filament::messages.fields.unit_price_cents'))
-                            ->numeric()
+                            ->integer()
                             ->minValue(0)
                             ->default(0),
                         TextInput::make('supplier')
