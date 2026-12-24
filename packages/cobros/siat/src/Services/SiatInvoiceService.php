@@ -44,15 +44,25 @@ final class SiatInvoiceService
         $charge = $this->reloadCharge($request->charge);
         $this->assertChargeBillable($charge);
 
-        /** @var SiatInvoice|null $existingAccepted */
-        $existingAccepted = SiatInvoice::query()
-            ->withoutGlobalScopes()
-            ->where('charge_id', $charge->getKey())
-            ->where('status', SiatInvoiceStatus::Accepted->value)
-            ->first();
+        $existing = $this->existingInvoice($charge);
+        if ($existing !== null) {
+            return $existing;
+        }
 
-        if ($existingAccepted instanceof SiatInvoice) {
-            return $existingAccepted;
+        $items = $request->items !== []
+            ? $request->items
+            : [
+                new SiatInvoiceItem(
+                    description: trim((string) $charge->concept) !== ''
+                        ? (string) $charge->concept
+                        : (string) __('cobros-siat::messages.generic_service'),
+                    unitPriceCents: $charge->amount->cents,
+                ),
+            ];
+
+        $total = array_sum(array_map(static fn (SiatInvoiceItem $item): int => $item->subTotalCents(), $items));
+        if ($total !== $charge->amount->cents) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.total_mismatch'));
         }
 
         $tenantColumn = Charge::cobrosTenantColumn();
@@ -90,17 +100,6 @@ final class SiatInvoiceService
             throw new SiatException((string) __('cobros-siat::messages.errors.codes_unavailable'));
         }
 
-        $items = $request->items !== []
-            ? $request->items
-            : [
-                new SiatInvoiceItem(
-                    description: trim((string) $charge->concept) !== ''
-                        ? (string) $charge->concept
-                        : (string) __('cobros-siat::messages.generic_service'),
-                    unitPriceCents: $charge->amount->cents,
-                ),
-            ];
-
         $paymentMethod = $request->paymentMethod ?? $this->resolvePaymentMethod($charge);
         $issuerAddress = trim($request->issuerAddress) !== ''
             ? trim($request->issuerAddress)
@@ -122,13 +121,14 @@ final class SiatInvoiceService
             $paymentMethod,
             $issuerAddress,
         ): array {
-            $existing = SiatInvoice::query()
-                ->withoutGlobalScopes()
-                ->where('charge_id', $charge->getKey())
-                ->where('status', SiatInvoiceStatus::Accepted->value)
-                ->lockForUpdate()
-                ->first();
+            // Serializa los intentos del mismo cobro, incluso sin factura previa.
+            $locked = $charge->newQueryWithoutScopes()->lockForUpdate()->findOrFail($charge->getKey());
+            $this->assertChargeBillable($locked);
+            if ($locked->amount->cents !== $charge->amount->cents || $locked->getAttribute($tenantColumn) !== $charge->getAttribute($tenantColumn)) {
+                throw new SiatException((string) __('cobros-siat::messages.errors.charge_changed'));
+            }
 
+            $existing = $this->existingInvoice($locked);
             if ($existing instanceof SiatInvoice) {
                 return ['invoice' => $existing, 'xml' => ''];
             }
@@ -168,7 +168,9 @@ final class SiatInvoiceService
             $tenantSegment = $tenantId === null ? 'global' : 'site-'.$tenantId;
             $path = sprintf('%s/%s/charge-%d-%s.xml', $prefix, $tenantSegment, (int) $charge->getKey(), $cuf);
 
-            Storage::disk($disk)->put($path, $xml);
+            if (! Storage::disk($disk)->put($path, $xml)) {
+                throw new SiatException((string) __('cobros-siat::messages.errors.xml_storage_failed'));
+            }
 
             /** @var SiatInvoice $invoice */
             $invoice = SiatInvoice::query()->create([
@@ -196,7 +198,7 @@ final class SiatInvoiceService
 
         $invoice = $prepared['invoice'];
 
-        if ($prepared['xml'] === '' && $invoice->isAccepted()) {
+        if ($prepared['xml'] === '') {
             return $invoice;
         }
 
@@ -265,6 +267,16 @@ final class SiatInvoiceService
         SiatInvoiceStatusUpdated::dispatch($invoice);
 
         return $invoice;
+    }
+
+    private function existingInvoice(Charge $charge): ?SiatInvoice
+    {
+        return SiatInvoice::query()
+            ->withoutGlobalScopes()
+            ->where('charge_id', $charge->getKey())
+            ->whereIn('status', [SiatInvoiceStatus::Accepted->value, SiatInvoiceStatus::Pending->value])
+            ->latest('id')
+            ->first();
     }
 
     private function reloadCharge(Charge $charge): Charge
@@ -360,7 +372,15 @@ final class SiatInvoiceService
             $query->where($tenantColumn, $tenantId);
         }
 
-        $max = (int) $query->lockForUpdate()->max('invoice_number');
+        // PostgreSQL no admite FOR UPDATE sobre MAX. El bloqueo por sede
+        // dura hasta el commit y cubre también el primer número de la serie.
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))', [
+                'cobros_siat_invoices', (string) ($tenantId ?? 'global'),
+            ]);
+        }
+
+        $max = (int) $query->max('invoice_number');
 
         return $max + 1;
     }

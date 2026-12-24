@@ -16,6 +16,9 @@ return [
         'hospitales_clinicas' => 'Hospitales y Clínicas (Sector 17)',
     ],
     'errors' => [
+        'total_mismatch' => 'El detalle de la factura debe sumar el importe del cobro.',
+        'charge_changed' => 'El cobro cambió durante la emisión. Vuelve a revisarlo.',
+        'xml_storage_failed' => 'No se pudo guardar el XML de la factura.',
         'charge_voided' => 'No se puede facturar un cobro anulado.',
         'charge_not_paid' => 'Solo se puede emitir factura SIAT sobre un cobro completamente pagado.',
         'unsupported_currency' => 'SIAT Bolivia solo admite facturación en moneda BOB; se recibió :currency.',

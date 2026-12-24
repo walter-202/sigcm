@@ -16,6 +16,9 @@ return [
         'hospitales_clinicas' => 'Hospitals and Clinics (Sector 17)',
     ],
     'errors' => [
+        'total_mismatch' => 'The invoice total must match the charge amount.',
+        'charge_changed' => 'The charge changed during issuance. Review it again.',
+        'xml_storage_failed' => 'The invoice XML could not be stored.',
         'charge_voided' => 'Cannot invoice a voided charge.',
         'charge_not_paid' => 'A SIAT invoice can only be emitted for a fully paid charge.',
         'unsupported_currency' => 'SIAT Bolivia only supports BOB currency; received :currency.',

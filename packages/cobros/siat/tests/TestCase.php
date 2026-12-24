@@ -26,12 +26,8 @@ abstract class TestCase extends Orchestra
             return;
         }
 
-        $database = trim((string) env('DB_DATABASE', ''));
-
-        if ($database === '' || ! str_ends_with($database, '_test') || str_starts_with($database, 'db_sigcm')) {
-            throw new \RuntimeException(
-                "La suite del paquete SIAT solo puede usar SQLite en memoria o una base propia terminada en [_test]; recibió [{$database}]."
-            );
+        if (env('DB_CONNECTION') !== 'pgsql' || env('DB_DATABASE') !== 'cobros_siat_test') {
+            throw new \RuntimeException('SIAT requiere SQLite en memoria o la base exclusiva cobros_siat_test en PostgreSQL.');
         }
     }
 
@@ -52,6 +48,19 @@ abstract class TestCase extends Orchestra
             'prefix' => '',
             'foreign_key_constraints' => true,
         ]);
+        if (env('DB_CONNECTION') === 'pgsql' && env('DB_DATABASE') === 'cobros_siat_test') {
+            $app['config']->set('database.default', 'pgsql');
+            $app['config']->set('database.connections.pgsql', [
+                'driver' => 'pgsql',
+                'host' => env('DB_HOST', '127.0.0.1'),
+                'port' => env('DB_PORT', 5432),
+                'database' => 'cobros_siat_test',
+                'username' => env('DB_USERNAME', 'postgres'),
+                'password' => env('DB_PASSWORD', ''),
+                'timezone' => 'UTC',
+            ]);
+        }
+
         $app['config']->set('cobros.default', 'fake');
         $app['config']->set('cobros.tenant.column', 'site_id');
         $app['config']->set('cache.default', 'array');

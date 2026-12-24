@@ -36,6 +36,7 @@ final class SiatInvoiceServiceTest extends TestCase
     {
         parent::setUp();
 
+        $this->travelTo('2026-12-20 10:00:00');
         Http::preventStrayRequests();
         Storage::fake('local');
     }
@@ -209,6 +210,25 @@ final class SiatInvoiceServiceTest extends TestCase
         Event::assertDispatched(SiatInvoiceStatusUpdated::class, 1);
     }
 
+    #[Test]
+    public function no_reenvia_una_factura_pendiente_de_confirmacion(): void
+    {
+        $this->saveCredentialsForSite(1);
+        $charge = $this->createPaidCharge(1, 9500);
+        Http::fake([
+            '*/FacturacionCodigos' => Http::sequence()
+                ->push($this->cuisResponse('CUIS-10', '2027-12-31T23:59:59'))
+                ->push($this->cufdResponse('CUFD-10', 'A19E23EF34124CD', '2027-01-01T23:59:59', 'Av. Demo')),
+            '*/ServicioFacturacionCompraVenta' => Http::response($this->recepcionResponse(901, 'PENDIENTE', 'REC-10')),
+        ]);
+        $service = $this->app->make(SiatInvoiceService::class);
+        $request = new SiatEmitRequest($charge, new SiatBuyer(name: 'Cliente demo', documentNumber: '1234567'));
+        $invoice = $service->emit($request);
+        self::assertSame(SiatInvoiceStatus::Pending, $invoice->status);
+        self::assertTrue($service->emit($request)->is($invoice));
+        Http::assertSentCount(3);
+    }
+
     private function saveCredentialsForSite(int $siteId, SiatSector $sector = SiatSector::CompraVenta): void
     {
         $this->app->make(SiatCredentialRepository::class)->save(
@@ -280,5 +300,24 @@ final class SiatInvoiceServiceTest extends TestCase
             .'<codigoEstado>'.$codigoEstado.'</codigoEstado><codigoRecepcion>'.$codigoRecepcion.'</codigoRecepcion>'
             .'<transaccion>true</transaccion></RespuestaServicioFacturacion>'
             .'</ns2:recepcionFacturaResponse></soap:Body></soap:Envelope>';
+    }
+
+    #[Test]
+    public function el_detalle_debe_cuadrar_con_el_cobro_antes_de_solicitar_codigos(): void
+    {
+        $this->saveCredentialsForSite(1);
+        $charge = $this->createPaidCharge(siteId: 1, amountCents: 9900);
+        try {
+            $this->app->make(SiatInvoiceService::class)->emit(new SiatEmitRequest(
+                charge: $charge,
+                buyer: new SiatBuyer(name: 'Comprador demo', documentNumber: '1122334'),
+                items: [new SiatInvoiceItem(description: 'Servicio', unitPriceCents: 5000, quantity: 2)],
+            ));
+            self::fail('Se aceptó un total distinto del cobro.');
+        } catch (SiatException $e) {
+            self::assertSame(__('cobros-siat::messages.errors.total_mismatch'), $e->getMessage());
+        }
+        Http::assertNothingSent();
+        self::assertSame(0, SiatInvoice::query()->count());
     }
 }

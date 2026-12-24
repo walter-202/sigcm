@@ -10,6 +10,7 @@ use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
@@ -18,6 +19,7 @@ use Walter\Cobros\Siat\Filament\Resources\SiatInvoices\Tables\SiatInvoicesTable;
 use Walter\Cobros\Siat\Filament\SiatFilamentPlugin;
 use Walter\Cobros\Siat\Models\SiatInvoice;
 
+/** @extends \Filament\Resources\Resource<SiatInvoice> */
 class SiatInvoiceResource extends Resource
 {
     protected static ?string $model = SiatInvoice::class;
@@ -44,6 +46,15 @@ class SiatInvoiceResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return (string) __('cobros-siat-filament::messages.invoices.plural');
+    }
+
+    /** @return Builder<SiatInvoice> */
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $site = self::plugin()?->resolveCurrentSiteId();
+
+        return $site === null ? $query : $query->where(SiatInvoice::cobrosTenantColumn(), $site);
     }
 
     public static function canAccess(): bool

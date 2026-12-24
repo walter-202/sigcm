@@ -95,7 +95,11 @@ final class SiatFilamentPluginTest extends TestCase
             'xml_sha256' => str_repeat('a', 64),
         ]);
 
+        $other = $invoice->replicate()->forceFill(['site_id' => 2, 'cuf' => 'CUF-UI-002']);
+        $other->save();
+
         Livewire::test(ListSiatInvoices::class)
+            ->assertCanNotSeeTableRecords([$other])
             ->assertCanSeeTableRecords([$invoice]);
     }
 }
