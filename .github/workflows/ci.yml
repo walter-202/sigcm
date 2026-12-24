@@ -50,7 +50,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo_pgsql, intl, gd, zip, bcmath
+          extensions: pdo_pgsql, pdo_sqlite, intl, gd, zip, bcmath, dom, simplexml
           coverage: none
           tools: composer:v2
 
@@ -68,7 +68,7 @@ jobs:
       - name: Validar manifiestos de SIGCM y paquetes locales
         run: |
           composer validate --strict --no-check-publish
-          for package in packages/cobros/{core,baneco,filament}; do
+          for package in packages/*/*; do
             composer --working-dir="$package" validate --strict --no-check-publish
           done
 
@@ -113,6 +113,16 @@ jobs:
       - name: Larastan nivel 6 del plugin de cobros con el Filament de SIGCM
         run: vendor/bin/phpstan analyse -c packages/cobros/filament/phpstan.neon --no-progress
 
+      - name: Larastan y PHPUnit de los cinco módulos y sus plugins Filament
+        run: composer test:packages
+
+      - name: Verificar SIAT con PostgreSQL 17 en una base independiente
+        env:
+          DB_DATABASE: cobros_siat_test
+        run: |
+          PGPASSWORD="$DB_PASSWORD" createdb -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" "$DB_DATABASE"
+          vendor/bin/phpunit -c packages/cobros/siat/phpunit.xml --bootstrap vendor/autoload.php
+
       # Incluye Unit, Feature y Arch (definidas en phpunit.xml).
       - name: Pest (Unit + Feature + Arch)
         run: php artisan test --compact
@@ -150,7 +160,7 @@ jobs:
           '
 
   paquetes-cobros:
-    name: Paquetes cobros (core y baneco)
+    name: Paquetes independientes
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -159,6 +169,11 @@ jobs:
         package:
           - packages/cobros/core
           - packages/cobros/baneco
+          - packages/ai/voice-form-fill
+          - packages/cobros/siat
+          - packages/inventory/core
+          - packages/notifications/whatsapp
+          - packages/scheduling/waitlist
 
     steps:
       - name: Checkout

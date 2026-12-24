@@ -41,6 +41,116 @@
                 "reference": "config",
                 "symlink": true
             }
+        },
+        {
+            "type": "path",
+            "url": "packages/ai/voice-form-fill",
+            "options": {
+                "versions": {
+                    "walter-202/voice-form-fill": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/ai/voice-form-fill-filament",
+            "options": {
+                "versions": {
+                    "walter-202/filament-voice-form-fill": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/cobros/siat",
+            "options": {
+                "versions": {
+                    "walter-202/cobros-siat": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/cobros/siat-filament",
+            "options": {
+                "versions": {
+                    "walter-202/filament-cobros-siat": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/inventory/core",
+            "options": {
+                "versions": {
+                    "walter-202/laravel-inventory": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/inventory/filament",
+            "options": {
+                "versions": {
+                    "walter-202/filament-inventory": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/notifications/whatsapp",
+            "options": {
+                "versions": {
+                    "walter-202/laravel-whatsapp": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/notifications/whatsapp-filament",
+            "options": {
+                "versions": {
+                    "walter-202/filament-whatsapp": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/scheduling/waitlist",
+            "options": {
+                "versions": {
+                    "walter-202/laravel-waitlist": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "packages/scheduling/waitlist-filament",
+            "options": {
+                "versions": {
+                    "walter-202/filament-waitlist": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
         }
     ],
     "require": {
@@ -85,10 +195,21 @@
         "laravel/pint": "^1.27",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.6",
+        "orchestra/testbench": "^11.0",
         "pestphp/pest": "^4.7",
         "pestphp/pest-plugin-laravel": "^4.1",
         "pestphp/pest-plugin-livewire": "^4.1",
-        "phpunit/phpunit": "^12.5.12"
+        "phpunit/phpunit": "^12.5.12",
+        "walter-202/cobros-siat": "dev-local",
+        "walter-202/filament-cobros-siat": "dev-local",
+        "walter-202/filament-inventory": "dev-local",
+        "walter-202/filament-voice-form-fill": "dev-local",
+        "walter-202/filament-waitlist": "dev-local",
+        "walter-202/filament-whatsapp": "dev-local",
+        "walter-202/laravel-inventory": "dev-local",
+        "walter-202/laravel-waitlist": "dev-local",
+        "walter-202/laravel-whatsapp": "dev-local",
+        "walter-202/voice-form-fill": "dev-local"
     },
     "autoload": {
         "psr-4": {
@@ -99,10 +220,21 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "Tests\\": "tests/"
+            "Tests\\": "tests/",
+            "Walter\\VoiceFormFill\\Tests\\": "packages/ai/voice-form-fill/tests/",
+            "Walter\\VoiceFormFill\\Filament\\Tests\\": "packages/ai/voice-form-fill-filament/tests/",
+            "Walter\\Cobros\\Siat\\Tests\\": "packages/cobros/siat/tests/",
+            "Walter\\Cobros\\Siat\\Filament\\Tests\\": "packages/cobros/siat-filament/tests/",
+            "Walter\\Inventory\\Tests\\": "packages/inventory/core/tests/",
+            "Walter\\Inventory\\Filament\\Tests\\": "packages/inventory/filament/tests/",
+            "Walter\\WhatsApp\\Tests\\": "packages/notifications/whatsapp/tests/",
+            "Walter\\WhatsApp\\Filament\\Tests\\": "packages/notifications/whatsapp-filament/tests/",
+            "Walter\\Waitlist\\Tests\\": "packages/scheduling/waitlist/tests/",
+            "Walter\\Waitlist\\Filament\\Tests\\": "packages/scheduling/waitlist-filament/tests/"
         }
     },
     "scripts": {
+        "test:packages": "bash packages/test-packages.sh",
         "setup": [
             "composer install",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
@@ -141,7 +273,18 @@
     },
     "extra": {
         "laravel": {
-            "dont-discover": []
+            "dont-discover": [
+                "walter-202/cobros-siat",
+                "walter-202/filament-cobros-siat",
+                "walter-202/filament-inventory",
+                "walter-202/filament-voice-form-fill",
+                "walter-202/filament-waitlist",
+                "walter-202/filament-whatsapp",
+                "walter-202/laravel-inventory",
+                "walter-202/laravel-waitlist",
+                "walter-202/laravel-whatsapp",
+                "walter-202/voice-form-fill"
+            ]
         }
     },
     "config": {

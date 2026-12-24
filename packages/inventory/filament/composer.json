@@ -11,7 +11,7 @@
         "illuminate/contracts": "^13.0",
         "illuminate/support": "^13.0",
         "spatie/laravel-package-tools": "^1.16",
-        "walter-202/laravel-inventory": "*@dev"
+        "walter-202/laravel-inventory": "dev-local"
     },
     "require-dev": {
         "larastan/larastan": "^3.15",
@@ -41,6 +41,10 @@
             "type": "path",
             "url": "../core",
             "options": {
+                "versions": {
+                    "walter-202/laravel-inventory": "dev-local"
+                },
+                "reference": "config",
                 "symlink": true
             }
         }
