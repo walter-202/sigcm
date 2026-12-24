@@ -18,7 +18,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
-use UnitEnum;
 
 /**
  * Ajustes de agenda (#35): duración, tolerancias y horario de atención.
@@ -52,11 +51,6 @@ class AgendaSettingsPage extends SettingsPage
         return __('ajustes.agenda.nav');
     }
 
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return ConfiguracionCluster::getNavigationGroup();
-    }
-
     public static function canAccess(): bool
     {
         return Auth::user()?->can(ConfiguracionCluster::PERMISSION) ?? false;
@@ -67,12 +61,14 @@ class AgendaSettingsPage extends SettingsPage
         return $schema
             ->components([
                 Section::make(__('ajustes.agenda.section_rules'))
+                    ->columnSpanFull()
                     ->schema([
                         Select::make('slot_minutes')
                             ->label(__('ajustes.agenda.slot_minutes'))
                             ->options(fn (Get $get): array => collect($get('allowed_slot_minutes') ?? [30, 45])
                                 ->mapWithKeys(fn (int $minutes): array => [$minutes => __('ajustes.minutes', ['minutes' => $minutes])])
                                 ->all())
+                            ->native(false)
                             ->required(),
                         Select::make('allowed_slot_minutes')
                             ->label(__('ajustes.agenda.allowed_slot_minutes'))
@@ -101,6 +97,7 @@ class AgendaSettingsPage extends SettingsPage
                     ->columns(2),
                 Section::make(__('ajustes.agenda.section_hours'))
                     ->description(__('ajustes.agenda.section_hours_desc'))
+                    ->columnSpanFull()
                     ->schema([
                         Repeater::make('openings')
                             ->hiddenLabel()

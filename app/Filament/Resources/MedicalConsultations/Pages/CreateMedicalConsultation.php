@@ -7,6 +7,7 @@ use App\Actions\Clinical\SincronizarImcConsulta;
 use App\Enums\ConsultationStatus;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Filament\Resources\MedicalConsultations\Schemas\MedicalConsultationForm;
+use App\Filament\Resources\Patients\PatientResource;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\MedicalConsultation;
@@ -32,7 +33,11 @@ class CreateMedicalConsultation extends CreateRecord
 {
     protected static string $resource = MedicalConsultationResource::class;
 
+    protected static bool $canCreateAnother = false;
+
     protected ?bool $hasUnsavedDataChangesAlert = true;
+
+    public ?int $returnPatientId = null;
 
     /**
      * Una cita de otro médico no se abre ni se precarga: el formulario llegaba
@@ -40,6 +45,8 @@ class CreateMedicalConsultation extends CreateRecord
      */
     public function mount(): void
     {
+        $this->returnPatientId = request()->integer('patient_id') ?: null;
+
         parent::mount();
 
         $appointmentId = request()->integer('appointment_id') ?: null;
@@ -62,7 +69,17 @@ class CreateMedicalConsultation extends CreateRecord
     protected function getCreateFormAction(): Action
     {
         return parent::getCreateFormAction()
-            ->label(__('sigcm.consultation.actions.save_draft'));
+            ->label(__('sigcm.consultation.actions.save_draft'))
+            ->icon(Heroicon::OutlinedDocumentCheck)
+            ->color('gray');
+    }
+
+    protected function getCancelFormAction(): Action
+    {
+        return parent::getCancelFormAction()
+            ->url(fn (): string => $this->returnPatientId !== null
+                ? PatientResource::getUrl('view', ['record' => $this->returnPatientId])
+                : MedicalConsultationResource::getUrl('index'));
     }
 
     protected function getCreatedNotificationTitle(): ?string

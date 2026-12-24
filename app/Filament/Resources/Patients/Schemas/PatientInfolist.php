@@ -21,6 +21,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Lang;
 
 class PatientInfolist
 {
@@ -191,8 +192,15 @@ class PatientInfolist
                                 TextEntry::make('linked_consultations')
                                     ->label(__('sigcm.fields.consultation'))
                                     ->state(fn (CareEpisode $record): string => $record->consultations->isEmpty()
-                                        ? "Consulta #{$record->opening_consultation_id}"
-                                        : $record->consultations->map(fn (MedicalConsultation $c): string => "#{$c->id} ({$c->pivot?->relation_type})")->implode(', '))
+                                        ? __('sigcm.ui.infolist.placeholders.view_consultation', ['id' => $record->opening_consultation_id])
+                                        : $record->consultations->map(static function (MedicalConsultation $c): string {
+                                            $relationType = (string) ($c->pivot->relation_type ?? '');
+                                            $label = $relationType !== '' && Lang::has("sigcm.episodes.relation_types.{$relationType}")
+                                                ? (string) __("sigcm.episodes.relation_types.{$relationType}")
+                                                : $relationType;
+
+                                            return $label !== '' ? "#{$c->id} ({$label})" : "#{$c->id}";
+                                        })->implode(', '))
                                     ->columnSpan(2),
                             ])
                             ->placeholder(__('sigcm.ui.infolist.placeholders.record_opens_on_sign'))

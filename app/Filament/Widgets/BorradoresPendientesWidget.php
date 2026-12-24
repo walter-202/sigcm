@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Auth;
  */
 class BorradoresPendientesWidget extends TableWidget
 {
-    protected static ?int $sort = 5;
+    protected static ?int $sort = -2;
 
     protected static bool $isLazy = false;
 

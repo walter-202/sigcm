@@ -19,6 +19,8 @@ use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Support\Icons\Heroicon;
@@ -34,8 +36,9 @@ final class PatientClinicalContext
         return Section::make(__('sigcm.consultation.context_panel.heading'))
             ->description(__('sigcm.consultation.context_panel.description'))
             ->icon(Heroicon::OutlinedUserCircle)
+            ->compact()
             ->collapsible()
-            ->columnSpan(['default' => 12, 'lg' => 4])
+            ->columnSpanFull()
             ->schema([
                 Callout::make(__('sigcm.consultation.context_panel.no_patient_heading'))
                     ->info()
@@ -77,127 +80,107 @@ final class PatientClinicalContext
                         })->implode(' · ');
                     }),
 
-                TextEntry::make('context_record_code')
-                    ->label(__('sigcm.fields.clinical_record'))
-                    ->badge()
-                    ->color('success')
-                    ->visible(fn (Get $get): bool => filled($get('patient_id')))
-                    ->state(fn (Get $get, ?MedicalConsultation $record): string => self::resolve($get, $record)['record_code']
-                        ?? (string) __('sigcm.patients.no_record')),
-
-                TextEntry::make('context_allergies')
-                    ->label(__('sigcm.patients.cards.active_allergies'))
-                    ->badge()
-                    ->visible(fn (Get $get): bool => filled($get('patient_id')))
-                    ->color(function (Get $get, ?MedicalConsultation $record): string {
-                        $context = self::resolve($get, $record);
-
-                        if ($context === null || $context['allergies']->isEmpty()) {
-                            return 'gray';
-                        }
-
-                        return $context['has_severe_allergy'] ? 'danger' : 'warning';
-                    })
-                    ->state(function (Get $get, ?MedicalConsultation $record): array|string {
-                        $context = self::resolve($get, $record);
-
-                        if ($context === null || $context['allergies']->isEmpty()) {
-                            return (string) __('sigcm.patients.no_allergies');
-                        }
-
-                        return $context['allergies']->map(static function (PatientAllergy $allergy): string {
-                            $substance = (string) $allergy->getAttribute('substance');
-                            $severity = $allergy->getAttribute('severity');
-
-                            return filled($severity)
-                                ? "{$substance} (".__("enums.allergy_severity.{$severity}").')'
-                                : $substance;
-                        })->all();
-                    }),
-
-                TextEntry::make('context_conditions')
-                    ->label(__('sigcm.consultation.context_panel.chronic_conditions'))
-                    ->badge()
-                    ->color(fn (Get $get, ?MedicalConsultation $record): string => (self::resolve($get, $record)['conditions'] ?? collect())->isNotEmpty() ? 'warning' : 'gray')
-                    ->visible(fn (Get $get): bool => filled($get('patient_id')))
-                    ->state(function (Get $get, ?MedicalConsultation $record): array|string {
-                        $context = self::resolve($get, $record);
-
-                        if ($context === null || $context['conditions']->isEmpty()) {
-                            return (string) __('sigcm.patients.no_conditions');
-                        }
-
-                        return $context['conditions']
-                            ->take(6)
-                            ->map(static fn (PatientCondition $condition): string => ($condition->code ? "{$condition->code} · " : '').$condition->display)
-                            ->all();
-                    }),
-
-                TextEntry::make('context_medications')
-                    ->label(__('sigcm.consultation.context_panel.habitual_medications'))
-                    ->badge()
-                    ->color(fn (Get $get, ?MedicalConsultation $record): string => (self::resolve($get, $record)['medications'] ?? collect())->isNotEmpty() ? 'info' : 'gray')
-                    ->visible(fn (Get $get): bool => filled($get('patient_id')))
-                    ->state(function (Get $get, ?MedicalConsultation $record): array|string {
-                        $context = self::resolve($get, $record);
-
-                        if ($context === null || $context['medications']->isEmpty()) {
-                            return (string) __('sigcm.consultation.context_panel.no_medications');
-                        }
-
-                        return $context['medications']
-                            ->take(6)
-                            ->map(static function (PatientMedication $medication): string {
-                                $details = array_filter([
-                                    (string) $medication->getAttribute('medication_name'),
-                                    (string) ($medication->getAttribute('dose') ?? ''),
-                                    (string) ($medication->getAttribute('frequency') ?? ''),
-                                ]);
-
-                                return implode(' · ', $details);
-                            })
-                            ->all();
-                    }),
-
-                TextEntry::make('context_previous_vitals')
-                    ->label(function (Get $get, ?MedicalConsultation $record): string {
-                        $date = self::resolve($get, $record)['previous_vitals_date'] ?? null;
-
-                        return $date !== null
-                            ? __('sigcm.consultation.context_panel.previous_vitals')." ({$date})"
-                            : __('sigcm.consultation.context_panel.previous_vitals');
-                    })
-                    ->badge()
-                    ->color('gray')
-                    ->visible(fn (Get $get): bool => filled($get('patient_id')))
-                    ->state(function (Get $get, ?MedicalConsultation $record): array|string {
-                        $vitals = self::resolve($get, $record)['previous_vitals'] ?? [];
-
-                        if ($vitals === []) {
-                            return (string) __('sigcm.consultation.context_panel.no_previous_vitals');
-                        }
-
-                        return array_map(static function (array $row): string {
-                            /** @var ClinicalObservation $obs */
-                            $obs = $row['observation'];
-                            $assessment = $row['assessment'];
-                            $flag = $assessment->isAbnormal() ? " [{$assessment->badgeText}]" : '';
-
-                            return "{$obs->codeLabel()}: {$obs->formattedValue()} {$obs->unit_code}{$flag}";
-                        }, $vitals);
-                    }),
-
-                Section::make(__('sigcm.consultation.context_panel.recent_consultations'))
-                    ->compact()
+                Grid::make(['default' => 1, 'lg' => 3])
                     ->visible(fn (Get $get): bool => filled($get('patient_id')))
                     ->schema([
-                        TextEntry::make('no_recent_consultations')
-                            ->hiddenLabel()
-                            ->color('gray')
-                            ->visible(fn (Get $get, ?MedicalConsultation $record): bool => (self::resolve($get, $record)['recent_consultations'] ?? collect())->isEmpty())
-                            ->state(fn (): string => (string) __('sigcm.consultation.context_panel.no_recent_consultations')),
+                        Group::make([
+                            TextEntry::make('context_record_code')
+                                ->label(__('sigcm.fields.clinical_record'))
+                                ->badge()
+                                ->color('success')
+                                ->state(fn (Get $get, ?MedicalConsultation $record): string => self::resolve($get, $record)['record_code']
+                                    ?? (string) __('sigcm.patients.no_record')),
 
-                        ...array_map(static fn (int $index): TextEntry => self::recentConsultationEntry($index), [0, 1, 2]),
+                            TextEntry::make('context_allergies')
+                                ->label(__('sigcm.patients.cards.active_allergies'))
+                                ->badge()
+                                ->color('gray')
+                                ->visible(fn (Get $get, ?MedicalConsultation $record): bool => (self::resolve($get, $record)['allergies'] ?? collect())->isEmpty())
+                                ->state(fn (): string => (string) __('sigcm.patients.no_allergies')),
+
+                            TextEntry::make('context_previous_vitals')
+                                ->label(function (Get $get, ?MedicalConsultation $record): string {
+                                    $date = self::resolve($get, $record)['previous_vitals_date'] ?? null;
+
+                                    return $date !== null
+                                        ? __('sigcm.consultation.context_panel.previous_vitals')." ({$date})"
+                                        : __('sigcm.consultation.context_panel.previous_vitals');
+                                })
+                                ->badge()
+                                ->color('gray')
+                                ->state(function (Get $get, ?MedicalConsultation $record): array|string {
+                                    $vitals = self::resolve($get, $record)['previous_vitals'] ?? [];
+
+                                    if ($vitals === []) {
+                                        return (string) __('sigcm.consultation.context_panel.no_previous_vitals');
+                                    }
+
+                                    return array_map(static function (array $row): string {
+                                        /** @var ClinicalObservation $obs */
+                                        $obs = $row['observation'];
+                                        $assessment = $row['assessment'];
+                                        $flag = $assessment->isAbnormal() ? " [{$assessment->badgeText}]" : '';
+
+                                        return "{$obs->codeLabel()}: {$obs->formattedValue()} {$obs->unit_code}{$flag}";
+                                    }, $vitals);
+                                }),
+                        ]),
+
+                        Group::make([
+                            TextEntry::make('context_conditions')
+                                ->label(__('sigcm.consultation.context_panel.chronic_conditions'))
+                                ->badge()
+                                ->color(fn (Get $get, ?MedicalConsultation $record): string => (self::resolve($get, $record)['conditions'] ?? collect())->isNotEmpty() ? 'warning' : 'gray')
+                                ->state(function (Get $get, ?MedicalConsultation $record): array|string {
+                                    $context = self::resolve($get, $record);
+
+                                    if ($context === null || $context['conditions']->isEmpty()) {
+                                        return (string) __('sigcm.patients.no_conditions');
+                                    }
+
+                                    return $context['conditions']
+                                        ->take(6)
+                                        ->map(static fn (PatientCondition $condition): string => ($condition->code ? "{$condition->code} · " : '').$condition->display)
+                                        ->all();
+                                }),
+
+                            TextEntry::make('context_medications')
+                                ->label(__('sigcm.consultation.context_panel.habitual_medications'))
+                                ->badge()
+                                ->color(fn (Get $get, ?MedicalConsultation $record): string => (self::resolve($get, $record)['medications'] ?? collect())->isNotEmpty() ? 'info' : 'gray')
+                                ->state(function (Get $get, ?MedicalConsultation $record): array|string {
+                                    $context = self::resolve($get, $record);
+
+                                    if ($context === null || $context['medications']->isEmpty()) {
+                                        return (string) __('sigcm.consultation.context_panel.no_medications');
+                                    }
+
+                                    return $context['medications']
+                                        ->take(6)
+                                        ->map(static function (PatientMedication $medication): string {
+                                            $details = array_filter([
+                                                (string) $medication->getAttribute('medication_name'),
+                                                (string) ($medication->getAttribute('dose') ?? ''),
+                                                (string) ($medication->getAttribute('frequency') ?? ''),
+                                            ]);
+
+                                            return implode(' · ', $details);
+                                        })
+                                        ->all();
+                                }),
+                        ]),
+
+                        Section::make(__('sigcm.consultation.context_panel.recent_consultations'))
+                            ->compact()
+                            ->schema([
+                                TextEntry::make('no_recent_consultations')
+                                    ->hiddenLabel()
+                                    ->color('gray')
+                                    ->visible(fn (Get $get, ?MedicalConsultation $record): bool => (self::resolve($get, $record)['recent_consultations'] ?? collect())->isEmpty())
+                                    ->state(fn (): string => (string) __('sigcm.consultation.context_panel.no_recent_consultations')),
+
+                                ...array_map(static fn (int $index): TextEntry => self::recentConsultationEntry($index), [0, 1, 2]),
+                            ]),
                     ]),
             ]);
     }

@@ -91,16 +91,6 @@ class ViewPatient extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
-            ChargeShortcutAction::forPatient(),
-            EditAction::make(),
-            Action::make('nuevaCita')
-                ->label(__('sigcm.actions.new_appointment'))
-                ->icon(Heroicon::OutlinedCalendarDays)
-                ->color('info')
-                ->visible(fn (): bool => Auth::user()?->can('create', Appointment::class) ?? false)
-                ->url(fn (): string => AppointmentResource::getUrl('create', [
-                    'patient_id' => $this->getRecord()->getKey(),
-                ])),
             Action::make('nuevaConsulta')
                 ->label(__('sigcm.actions.new_consultation'))
                 ->icon(Heroicon::OutlinedClipboardDocumentCheck)
@@ -109,10 +99,21 @@ class ViewPatient extends ViewRecord
                 ->url(fn (): string => MedicalConsultationResource::getUrl('create', [
                     'patient_id' => $this->getRecord()->getKey(),
                 ])),
+            Action::make('nuevaCita')
+                ->label(__('sigcm.actions.new_appointment'))
+                ->icon(Heroicon::OutlinedCalendarDays)
+                ->color(fn (): string => (Auth::user()?->can('create', MedicalConsultation::class) ?? false) ? 'info' : 'primary')
+                ->visible(fn (): bool => Auth::user()?->can('create', Appointment::class) ?? false)
+                ->url(fn (): string => AppointmentResource::getUrl('create', [
+                    'patient_id' => $this->getRecord()->getKey(),
+                ])),
+            ChargeShortcutAction::forPatient(),
+            EditAction::make()
+                ->color('gray'),
             Action::make('registrarConsentimiento')
                 ->label(__('sigcm.patients.consent.action'))
                 ->icon(Heroicon::OutlinedShieldCheck)
-                ->color('gray')
+                ->color('warning')
                 ->requiresConfirmation()
                 ->modalHeading(__('sigcm.patients.consent.modal_heading'))
                 ->modalDescription(__('sigcm.patients.consent.modal_description'))

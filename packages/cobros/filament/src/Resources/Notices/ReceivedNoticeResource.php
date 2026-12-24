@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Walter\Cobros\Filament\Resources\Notices;
 
 use BackedEnum;
+use Filament\Facades\Filament;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -45,6 +46,16 @@ class ReceivedNoticeResource extends Resource
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
+        $panel = Filament::getCurrentPanel();
+
+        if ($panel !== null && $panel->hasPlugin('filament-cobros')) {
+            $plugin = $panel->getPlugin('filament-cobros');
+
+            if ($plugin instanceof CobrosPlugin) {
+                return $plugin->getNavigationGroup();
+            }
+        }
+
         return CobrosPlugin::make()->getNavigationGroup();
     }
 

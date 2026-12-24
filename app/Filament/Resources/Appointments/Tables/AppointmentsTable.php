@@ -7,6 +7,7 @@ use App\Filament\Exports\AppointmentExporter;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Filament\Resources\MedicalConsultations\MedicalConsultationResource;
 use App\Models\Appointment;
+use App\Support\Sites\ClinicTimezone;
 use Filament\Actions\EditAction;
 use Filament\Actions\ExportAction;
 use Filament\Actions\ViewAction;
@@ -23,21 +24,28 @@ class AppointmentsTable
                 TextColumn::make('id')
                     ->label(__('sigcm.fields.id'))
                     ->numeric()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('patient.full_name')
                     ->label(__('sigcm.fields.patient'))
+                    ->wrap()
                     ->searchable(['first_names', 'last_names']),
                 TextColumn::make('doctor.full_name')
                     ->label(__('sigcm.fields.doctor'))
+                    ->limit(26)
                     ->searchable(['first_names', 'last_names']),
                 TextColumn::make('starts_at')
-                    ->label(__('sigcm.fields.starts_at'))
+                    ->label(__('sigcm.fields.schedule_slot'))
                     ->dateTime()
+                    ->description(fn (Appointment $record): string => $record->ends_at
+                        ->setTimezone(app(ClinicTimezone::class)->forCurrentSite())
+                        ->format('H:i'))
                     ->sortable(),
                 TextColumn::make('ends_at')
                     ->label(__('sigcm.fields.ends_at'))
-                    ->dateTime()
-                    ->sortable(),
+                    ->dateTime('d/m/Y H:i')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('status')
                     ->label(__('sigcm.fields.status'))
                     ->badge()

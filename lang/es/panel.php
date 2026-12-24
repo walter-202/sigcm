@@ -4,6 +4,7 @@ return [
     'clusters' => [
         'agenda' => 'Agenda',
         'clinical_care' => 'Atención clínica',
+        'billing' => 'Cobros y caja',
         'security' => 'Seguridad',
     ],
 

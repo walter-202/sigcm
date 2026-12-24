@@ -31,7 +31,7 @@ class DoctorResource extends Resource
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return NavigationGroup::Security;
+        return NavigationGroup::ClinicalCare;
     }
 
     public static function getModelLabel(): string

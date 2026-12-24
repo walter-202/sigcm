@@ -22,6 +22,7 @@ enum NavigationGroup: string implements HasLabel
 {
     case Agenda = 'agenda';
     case ClinicalCare = 'clinical_care';
+    case Billing = 'billing';
     case Security = 'security';
 
     public function getLabel(): string

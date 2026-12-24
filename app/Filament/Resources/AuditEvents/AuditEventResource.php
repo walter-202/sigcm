@@ -42,6 +42,11 @@ class AuditEventResource extends Resource
         return __('panel.resources.audit_events');
     }
 
+    public static function getBreadcrumb(): string
+    {
+        return __('sigcm.nav.audit_events');
+    }
+
     protected static ?int $navigationSort = 2;
 
     public static function getNavigationLabel(): string

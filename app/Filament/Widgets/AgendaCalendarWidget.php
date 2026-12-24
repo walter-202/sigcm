@@ -95,9 +95,9 @@ class AgendaCalendarWidget extends CalendarWidget
         }
     }
 
-    public function getHeading(): string
+    public function getHeading(): ?string
     {
-        return __('sigcm.schedule.title');
+        return null;
     }
 
     /**

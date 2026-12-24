@@ -14,7 +14,7 @@ use App\Models\User;
 use App\Queries\LaboratorioDclQuery;
 use App\Queries\ResumenClinicoDashboardQuery;
 use App\Support\Database\PostgresErrorTranslator;
-use Carbon\Carbon;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -159,25 +159,25 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
     public function test_trigger_impide_solapamiento_de_citas_del_mismo_medico(): void
     {
-        $this->travelTo(Carbon::parse('2026-12-24 08:00:00', 'America/La_Paz'));
-
         $connection = DB::connection('pgsql');
         $connection->beginTransaction();
 
         try {
+            $day = Carbon::now('America/La_Paz')->addDays(2)->nextWeekday()->format('Y-m-d');
+
             $baseAppointment = Appointment::factory()->create([
                 'patient_id' => 1,
                 'doctor_id' => 1,
-                'starts_at' => '2026-12-24 11:00:00-04',
-                'ends_at' => '2026-12-24 11:30:00-04',
+                'starts_at' => "{$day} 10:00:00-04",
+                'ends_at' => "{$day} 11:00:00-04",
                 'status' => 'confirmed',
             ]);
 
             $secondAppointment = Appointment::factory()->create([
                 'patient_id' => 2,
                 'doctor_id' => 1,
-                'starts_at' => '2026-12-24 14:00:00-04',
-                'ends_at' => '2026-12-24 15:00:00-04',
+                'starts_at' => "{$day} 14:00:00-04",
+                'ends_at' => "{$day} 15:00:00-04",
                 'status' => 'confirmed',
                 'reason' => 'Cita sin solapamiento para test',
             ]);
@@ -188,8 +188,8 @@ class SigcmDatabaseAndFilamentTest extends TestCase
                     appointment: $secondAppointment,
                     actorUserId: 1,
                     data: new ReprogramarCitaData(
-                        newStart: '2026-12-24 11:00:00',
-                        newEnd: '2026-12-24 11:30:00',
+                        newStart: "{$day} 10:00:00",
+                        newEnd: "{$day} 11:00:00",
                         reason: 'Prueba de solapamiento esperado',
                     ),
                 );

@@ -8,6 +8,7 @@ use Closure;
 use Filament\Contracts\Plugin;
 use Filament\Panel;
 use Filament\Support\Icons\Heroicon;
+use UnitEnum;
 use Walter\Cobros\Filament\Pages\CobrosCredentials;
 use Walter\Cobros\Filament\Resources\Notices\ReceivedNoticeResource;
 
@@ -26,7 +27,7 @@ use Walter\Cobros\Filament\Resources\Notices\ReceivedNoticeResource;
  */
 class CobrosPlugin implements Plugin
 {
-    protected ?string $navigationGroup = null;
+    protected string|UnitEnum|Closure|null $navigationGroup = null;
 
     protected ?string $navigationLabel = null;
 
@@ -45,16 +46,18 @@ class CobrosPlugin implements Plugin
     /**
      * Grupo de navegación del recurso de avisos recibidos.
      */
-    public function navigationGroup(string|Closure|null $group): static
+    public function navigationGroup(string|UnitEnum|Closure|null $group): static
     {
-        $this->navigationGroup = $group instanceof Closure ? $group() : $group;
+        $this->navigationGroup = $group;
 
         return $this;
     }
 
-    public function getNavigationGroup(): ?string
+    public function getNavigationGroup(): string|UnitEnum|null
     {
-        return $this->navigationGroup;
+        $group = $this->navigationGroup;
+
+        return $group instanceof Closure ? $group() : $group;
     }
 
     public function navigationLabel(string|Closure|null $label): static
