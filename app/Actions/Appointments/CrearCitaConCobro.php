@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Appointments;
 
 use App\Actions\Cobros\SincronizarCobroDeCita;
+use App\Contracts\ClinicalNotifier;
 use App\Models\Appointment;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
@@ -21,12 +22,14 @@ final class CrearCitaConCobro
     ) {}
 
     /**
-     * @param  Closure(): Model  $createAppointment
-     * @return array{appointment: Model, charge: ?Charge}
+     * @template T of Model
+     *
+     * @param  Closure(): T  $createAppointment
+     * @return array{appointment: T, charge: ?Charge}
      */
     public function handle(Closure $createAppointment): array
     {
-        return DB::transaction(function () use ($createAppointment): array {
+        $result = DB::transaction(function () use ($createAppointment): array {
             $appointment = $createAppointment();
             $charge = $appointment instanceof Appointment
                 ? $this->sincronizarCobroDeCita->execute($appointment)
@@ -37,5 +40,13 @@ final class CrearCitaConCobro
                 'charge' => $charge,
             ];
         });
+
+        // Una falla de la campana no invalida la reserva ya guardada.
+        $appointment = $result['appointment'];
+        if ($appointment instanceof Appointment) {
+            rescue(fn () => app(ClinicalNotifier::class)->appointmentCreated($appointment, $appointment->created_by_user_id));
+        }
+
+        return $result;
     }
 }

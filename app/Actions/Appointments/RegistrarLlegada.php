@@ -25,7 +25,7 @@ final class RegistrarLlegada
             actorUserId: $actorUserId,
         );
 
-        app(ClinicalNotifier::class)->patientCheckedIn($checkedIn, $actorUserId);
+        rescue(fn () => app(ClinicalNotifier::class)->patientCheckedIn($checkedIn, $actorUserId));
 
         return $checkedIn;
     }

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Appointments;
 
-use App\Actions\Cobros\SincronizarCobroDeCita;
-use App\Contracts\ClinicalNotifier;
 use App\Data\Appointments\ReservarCitaData;
 use App\Enums\AppointmentStatus;
 use App\Exceptions\Domain\EstadoNoAgendable;
@@ -16,7 +14,6 @@ use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Database\PostgresErrorTranslator;
 use App\Support\Sites\CurrentSite;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -62,8 +59,8 @@ final class ReservarCita
         $this->assertDoctorWorksAtSite($doctor, $siteId);
 
         try {
-            $appointment = DB::transaction(function () use ($data, $siteId, $start, $end): Appointment {
-                $appointment = Appointment::query()->create([
+            $result = app(CrearCitaConCobro::class)->handle(
+                fn (): Appointment => Appointment::query()->create([
                     'patient_id' => $data->patientId,
                     'doctor_id' => $data->doctorId,
                     'site_id' => $siteId,
@@ -73,22 +70,13 @@ final class ReservarCita
                     'ends_at' => $end,
                     'status' => $data->status,
                     'reason' => $data->reason,
-                ]);
-
-                // La cita nace con su cobro y el precio de esa sede congelado,
-                // igual que desde la página de alta: si no, crear desde el
-                // calendario dejaba citas sin cobro.
-                app(SincronizarCobroDeCita::class)->execute($appointment);
-
-                return $appointment;
-            });
+                ]),
+            );
         } catch (\Throwable $exception) {
             throw $this->translator->translate($exception);
         }
 
-        app(ClinicalNotifier::class)->appointmentCreated($appointment, $data->createdByUserId);
-
-        return $appointment;
+        return $result['appointment'];
     }
 
     /**

@@ -13,13 +13,13 @@ use App\Models\DiagnosticReport;
 use App\Models\Doctor;
 use App\Models\MedicalConsultation;
 use App\Models\User;
+use App\Notifications\UnsignedDraftReminder;
 use App\Support\Settings\SettingsReader;
 use App\Support\Sites\ClinicTimezone;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Despacha notificaciones internas en la campana de Filament (`database`) (#29).
@@ -49,8 +49,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             return;
         }
 
-        $this->send(
-            recipients: [$doctorUser],
+        $this->message(
             title: (string) __('sigcm.notifications.patient_checked_in.title'),
             body: (string) __('sigcm.notifications.patient_checked_in.body', [
                 'id' => $appointment->getKey(),
@@ -59,7 +58,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             icon: 'heroicon-o-check-badge',
             iconColor: 'primary',
             url: AppointmentResource::getUrl('view', ['record' => $appointment->getKey()], panel: 'admin'),
-        );
+        )->sendToDatabase([$doctorUser]);
     }
 
     public function appointmentCreated(Appointment $appointment, ?int $actorUserId = null): void
@@ -80,8 +79,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             return;
         }
 
-        $this->send(
-            recipients: [$doctorUser],
+        $this->message(
             title: (string) __('sigcm.notifications.appointment_created.title'),
             body: (string) __('sigcm.notifications.appointment_created.body', [
                 'id' => $appointment->getKey(),
@@ -90,7 +88,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             icon: 'heroicon-o-calendar-days',
             iconColor: 'info',
             url: AppointmentResource::getUrl('view', ['record' => $appointment->getKey()], panel: 'admin'),
-        );
+        )->sendToDatabase([$doctorUser]);
     }
 
     public function appointmentRescheduled(
@@ -114,8 +112,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             return;
         }
 
-        $this->send(
-            recipients: [$doctorUser],
+        $this->message(
             title: (string) __('sigcm.notifications.appointment_rescheduled.title'),
             body: (string) __('sigcm.notifications.appointment_rescheduled.body', [
                 'id' => $appointment->getKey(),
@@ -125,7 +122,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             icon: 'heroicon-o-arrow-path',
             iconColor: 'warning',
             url: AppointmentResource::getUrl('view', ['record' => $appointment->getKey()], panel: 'admin'),
-        );
+        )->sendToDatabase([$doctorUser]);
     }
 
     public function appointmentCancelled(Appointment $appointment, ?int $actorUserId = null): void
@@ -150,8 +147,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             return;
         }
 
-        $this->send(
-            recipients: [$doctorUser],
+        $this->message(
             title: (string) __('sigcm.notifications.appointment_cancelled.title'),
             body: (string) __('sigcm.notifications.appointment_cancelled.body', [
                 'id' => $appointment->getKey(),
@@ -160,7 +156,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             icon: 'heroicon-o-x-circle',
             iconColor: 'danger',
             url: AppointmentResource::getUrl('view', ['record' => $appointment->getKey()], panel: 'admin'),
-        );
+        )->sendToDatabase([$doctorUser]);
     }
 
     public function appointmentExpired(Appointment $appointment): void
@@ -185,8 +181,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             return;
         }
 
-        $this->send(
-            recipients: array_values($recipients),
+        $this->message(
             title: (string) __('sigcm.notifications.appointment_expired.title'),
             body: (string) __('sigcm.notifications.appointment_expired.body', [
                 'id' => $appointment->getKey(),
@@ -195,7 +190,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             icon: 'heroicon-o-clock',
             iconColor: 'warning',
             url: AppointmentResource::getUrl('view', ['record' => $appointment->getKey()], panel: 'admin'),
-        );
+        )->sendToDatabase(array_values($recipients));
     }
 
     public function unsignedDraftOverdue(MedicalConsultation $consultation, int $hours = 24): void
@@ -215,12 +210,11 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
         $siteId = $consultation->appointment instanceof Appointment ? $this->siteIdOf($consultation->appointment) : null;
         $url = MedicalConsultationResource::getUrl('edit', ['record' => $consultation->getKey()], panel: 'admin');
 
-        if ($this->wasDraftAlreadyNotifiedRecently($doctorUser, (int) $consultation->getKey(), $title)) {
+        if (UnsignedDraftReminder::recentlySent($doctorUser, $consultation->id, $title)) {
             return;
         }
 
-        $this->send(
-            recipients: [$doctorUser],
+        $message = $this->message(
             title: $title,
             body: (string) __('sigcm.notifications.unsigned_draft_24h.body', [
                 'id' => $consultation->getKey(),
@@ -231,6 +225,8 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             iconColor: 'warning',
             url: $url,
         );
+
+        $doctorUser->notify(new UnsignedDraftReminder($message->getDatabaseMessage(), $consultation->id));
     }
 
     public function diagnosticReportRegistered(DiagnosticReport $report): void
@@ -253,8 +249,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             return;
         }
 
-        $this->send(
-            recipients: [$doctorUser],
+        $this->message(
             title: (string) __('sigcm.notifications.diagnostic_report_registered.title'),
             body: (string) __('sigcm.notifications.diagnostic_report_registered.body', [
                 'order_id' => $order->getKey(),
@@ -263,7 +258,7 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
             icon: 'heroicon-o-beaker',
             iconColor: 'success',
             url: MedicalConsultationResource::getUrl('view', ['record' => $consultation->getKey()], panel: 'admin'),
-        );
+        )->sendToDatabase([$doctorUser]);
     }
 
     private function isDatabaseActive(): bool
@@ -339,29 +334,14 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
         return $moment->copy()->setTimezone($this->timezones->forSite($siteId))->format('d/m/Y H:i');
     }
 
-    private function wasDraftAlreadyNotifiedRecently(User $recipient, int $consultationId, string $title): bool
-    {
-        return DB::table('notifications')
-            ->where('notifiable_type', User::class)
-            ->where('notifiable_id', $recipient->getKey())
-            ->where('created_at', '>=', now()->subHours(24))
-            ->whereRaw("data::jsonb->>'title' = ?", [$title])
-            ->whereRaw("data::jsonb->>'body' LIKE ?", ["%#{$consultationId} (%"])
-            ->exists();
-    }
-
-    /**
-     * @param  list<User>  $recipients
-     */
-    private function send(
-        array $recipients,
+    private function message(
         string $title,
         string $body,
         string $icon,
         string $iconColor,
         string $url,
-    ): void {
-        Notification::make()
+    ): Notification {
+        return Notification::make()
             ->title($title)
             ->body($body)
             ->icon($icon)
@@ -372,7 +352,6 @@ final class FilamentClinicalNotifier implements ClinicalNotifier
                     ->url($url)
                     ->button()
                     ->markAsRead(),
-            ])
-            ->sendToDatabase($recipients);
+            ]);
     }
 }

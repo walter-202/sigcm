@@ -53,7 +53,7 @@ final class RegistrarResultadoOrden
             return $report;
         });
 
-        app(ClinicalNotifier::class)->diagnosticReportRegistered($report);
+        rescue(fn () => app(ClinicalNotifier::class)->diagnosticReportRegistered($report));
 
         return $report;
     }

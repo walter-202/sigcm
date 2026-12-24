@@ -9,10 +9,13 @@ use App\Actions\Appointments\RegistrarLlegada;
 use App\Actions\Appointments\ReprogramarCita;
 use App\Actions\Appointments\ReservarCita;
 use App\Actions\Clinical\RegistrarResultadoOrden;
+use App\Contracts\ClinicalNotifier;
 use App\Data\Appointments\ReprogramarCitaData;
 use App\Data\Appointments\ReservarCitaData;
 use App\Enums\AppointmentStatus;
 use App\Enums\ConsultationStatus;
+use App\Filament\Resources\Appointments\Pages\CreateAppointment;
+use App\Filament\Widgets\AgendaCalendarWidget;
 use App\Models\Appointment;
 use App\Models\ClinicalOrder;
 use App\Models\Doctor;
@@ -25,6 +28,8 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -349,6 +354,91 @@ class NotificacionesInternasTest extends TestCase
             app(RegistrarLlegada::class)->handle($appointment, $ctx['recepcion']->id);
 
             $this->assertSame($before, $ctx['medico']->notifications()->count());
+        });
+    }
+
+    /** @return array<string, mixed> */
+    private function datosDeCita(Patient $patient, Doctor $doctor): array
+    {
+        return [
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'starts_at' => '2026-12-28 10:00:00',
+            'ends_at' => '2026-12-28 10:30:00',
+            'reason' => 'Cita de prueba',
+            'status' => AppointmentStatus::Pending->value,
+        ];
+    }
+
+    public function test_nueva_cita_desde_el_formulario_avisa_una_vez_al_medico(): void
+    {
+        $this->enTransaccion(function (): void {
+            $this->travelTo('2026-12-28 08:00:00');
+            $ctx = $this->contextoClinico();
+            $this->actingAs($ctx['recepcion']);
+            $before = $ctx['medico']->notifications()->count();
+
+            Livewire::test(CreateAppointment::class)
+                ->fillForm($this->datosDeCita($ctx['patient'], $ctx['doctor']))
+                ->call('create')
+                ->assertHasNoFormErrors();
+
+            $this->assertSame(1, Appointment::where('patient_id', $ctx['patient']->id)->count());
+            $this->assertSame($before + 1, $ctx['medico']->notifications()->count());
+        });
+    }
+
+    public function test_el_calendario_confirma_la_cita_guardada_aunque_falle_el_aviso(): void
+    {
+        $this->enTransaccion(function (): void {
+            $this->travelTo('2026-12-28 08:00:00');
+            $ctx = $this->contextoClinico();
+            $this->actingAs($ctx['recepcion']);
+            $this->mock(ClinicalNotifier::class)->shouldReceive('appointmentCreated')
+                ->once()->andThrow(new RuntimeException('Fallo de prueba'));
+
+            Livewire::test(AgendaCalendarWidget::class)
+                ->callAction('createAppointment', data: $this->datosDeCita($ctx['patient'], $ctx['doctor']))
+                ->assertNotified(__('sigcm.schedule.created_ok'))
+                ->assertNotNotified(__('sigcm.schedule.create_error'));
+
+            $this->assertSame(1, Appointment::where('patient_id', $ctx['patient']->id)->count());
+        });
+    }
+
+    public function test_dos_ejecuciones_con_cola_retrasada_entregan_un_solo_recordatorio(): void
+    {
+        $this->enTransaccion(function (): void {
+            $this->travelTo('2026-12-28 08:00:00');
+            $ctx = $this->contextoClinico();
+            $draft = MedicalConsultation::factory()->create([
+                'patient_id' => $ctx['patient']->id,
+                'doctor_id' => $ctx['doctor']->id,
+                'status' => ConsultationStatus::Draft,
+                'occurred_at' => now()->subHours(28),
+            ]);
+
+            $queue = 'test-borrador-'.$draft->id;
+            config(['queue.default' => 'database', 'queue.connections.database.queue' => $queue]);
+            $notifier = app(ClinicalNotifier::class);
+            $notifier->unsignedDraftOverdue($draft);
+            $this->travel(1)->hour();
+            $notifier->unsignedDraftOverdue($draft);
+
+            $worker = app('queue')->connection('database');
+            $this->assertSame(2, $worker->size($queue));
+            $before = $ctx['medico']->notifications()->count();
+            for ($i = 0; $i < 2; $i++) {
+                $job = $worker->pop($queue);
+                $this->assertNotNull($job);
+                $job->fire();
+                $job->delete();
+            }
+            $this->assertSame($before + 1, $ctx['medico']->notifications()->count());
+
+            $this->travel(24)->hours();
+            $notifier->unsignedDraftOverdue($draft);
+            $this->assertSame(1, $worker->size($queue));
         });
     }
 }

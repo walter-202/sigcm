@@ -75,7 +75,7 @@ final class ReprogramarCita
         }
 
         $refreshed = $appointment->refresh();
-        app(ClinicalNotifier::class)->appointmentRescheduled($refreshed, $previousStart, $actorUserId);
+        rescue(fn () => app(ClinicalNotifier::class)->appointmentRescheduled($refreshed, $previousStart, $actorUserId));
 
         return $refreshed;
     }

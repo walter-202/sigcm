@@ -73,7 +73,7 @@ final class CancelarCita
             throw $this->translator->translate($exception);
         }
 
-        app(ClinicalNotifier::class)->appointmentCancelled($cancelled, $actorUserId);
+        rescue(fn () => app(ClinicalNotifier::class)->appointmentCancelled($cancelled, $actorUserId));
 
         return $cancelled;
     }

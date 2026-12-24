@@ -70,7 +70,7 @@ class CerrarCitasVencidas extends Command
                 });
 
                 if ($expiredAppointment instanceof Appointment) {
-                    $notifier->appointmentExpired($expiredAppointment);
+                    rescue(fn () => $notifier->appointmentExpired($expiredAppointment));
                     $expired++;
                 }
             } catch (Throwable $exception) {
