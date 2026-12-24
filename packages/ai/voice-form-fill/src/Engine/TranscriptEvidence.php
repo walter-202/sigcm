@@ -15,6 +15,13 @@ final class TranscriptEvidence
             return false;
         }
 
+        // Un fragmento de otro número no acredita el documento dictado.
+        if (ctype_digit($needle)) {
+            $digits = preg_replace('/(?<=\d)[\s.-]+(?=\d)/u', '', $transcript);
+
+            return $digits !== null && preg_match('/(?<!\d)'.$needle.'(?!\d)/u', $digits) === 1;
+        }
+
         return str_contains($haystack, $needle);
     }
 

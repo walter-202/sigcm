@@ -61,4 +61,28 @@ final class ProposalSanitizerTest extends TestCase
         self::assertSame(['document_number'], $proposal->unfilled);
         self::assertSame('Revisar documento de identidad.', $proposal->notes);
     }
+
+    #[Test]
+    public function rechaza_identificadores_parciales_desbordamientos_y_datos_mal_formados(): void
+    {
+        $form = new FormDefinition('demo', 'Demo', [
+            new FormField('document', 'Documento', required: true, requireTranscriptEvidence: true),
+            new FormField('count', 'Unidades', FormFieldType::Integer),
+            new FormField('flag', 'Activo', FormFieldType::Boolean),
+        ]);
+        $rows = [
+            ['name' => 'document', 'value' => '1234'],
+            ['name' => 'count', 'value' => str_repeat('9', 40)],
+            ['name' => 'flag', 'value' => []],
+            ['name' => ['flag'], 'value' => true],
+        ];
+        $sanitizer = new ProposalSanitizer;
+        $proposal = $sanitizer->sanitize($form, ['fields' => $rows], 'Documento 912345.');
+        self::assertSame([], $proposal->values());
+        self::assertSame(['document'], $proposal->unfilled);
+
+        $valid = $sanitizer->sanitize($form, ['fields' => $rows], 'Documento 12-34.');
+        self::assertSame(['document' => '1234'], $valid->values());
+        self::assertTrue($valid->reviewRequired);
+    }
 }

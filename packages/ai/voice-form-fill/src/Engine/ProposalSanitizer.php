@@ -35,7 +35,11 @@ final class ProposalSanitizer
         $seen = [];
 
         foreach ($this->extractFieldRows($raw) as $row) {
-            $name = (string) ($row['name'] ?? '');
+            $name = $row['name'] ?? null;
+            if (! is_string($name)) {
+                continue;
+            }
+
             $definition = $form->field($name);
 
             if ($definition === null || ! $definition->fillable || isset($seen[$name])) {
@@ -107,7 +111,7 @@ final class ProposalSanitizer
 
     private function coerce(FormField $field, mixed $value, string $transcript): string|int|float|bool|null
     {
-        if ($value === null) {
+        if (! is_scalar($value)) {
             return null;
         }
 
@@ -115,7 +119,7 @@ final class ProposalSanitizer
             return null;
         }
 
-        $string = is_scalar($value) ? trim((string) $value) : '';
+        $string = trim((string) $value);
         if ($string === '' && $field->type !== FormFieldType::Boolean) {
             return null;
         }
@@ -236,7 +240,11 @@ final class ProposalSanitizer
             return null;
         }
 
-        return (int) $value;
+        $digits = ltrim($value, '-0');
+        $canonical = $digits === '' ? '0' : (str_starts_with($value, '-') ? '-' : '').$digits;
+        $number = filter_var($canonical, FILTER_VALIDATE_INT);
+
+        return $number === false ? null : $number;
     }
 
     private function coerceDecimal(string $value): ?float
@@ -247,7 +255,9 @@ final class ProposalSanitizer
             return null;
         }
 
-        return (float) $normalized;
+        $number = (float) $normalized;
+
+        return is_finite($number) ? $number : null;
     }
 
     private function coerceBoolean(mixed $value): ?bool
