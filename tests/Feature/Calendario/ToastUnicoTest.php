@@ -6,6 +6,7 @@ namespace Tests\Feature\Calendario;
 
 use App\Filament\Widgets\AgendaCalendarWidget;
 use App\Models\User;
+use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Filament\Notifications\NotificationMailbox;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,8 @@ class ToastUnicoTest extends TestCase
 
     public function test_crear_desde_el_calendario_avisa_una_sola_vez(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-21 08:00:00', 'America/La_Paz'));
+
         config(['database.default' => 'pgsql']);
         DB::purge('pgsql');
         $this->actingAs(User::query()->where('email', 'recepcion@sigcm.local')->firstOrFail());
