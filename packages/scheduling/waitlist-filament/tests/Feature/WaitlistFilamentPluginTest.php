@@ -36,6 +36,7 @@ final class WaitlistFilamentPluginTest extends TestCase
         self::assertSame('2', WaitlistEntryResource::getNavigationBadge());
 
         Livewire::test(ListWaitlistEntries::class)
+            ->assertSeeHtml('fi-ta-table-stacked-on-mobile')
             ->assertCanNotSeeTableRecords([$other])
             ->assertCanSeeTableRecords([$first, $second])
             ->callTableAction('reconcile', $first)

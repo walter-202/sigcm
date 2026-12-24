@@ -22,6 +22,7 @@ final class WaitlistEntriesTable
     public static function configure(Table $table): Table
     {
         return $table
+            ->stackedOnMobile()
             ->defaultSort('slot_starts_at', 'asc')
             ->columns([
                 TextColumn::make('resource_key')
