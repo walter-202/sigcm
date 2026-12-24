@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Queries\LaboratorioDclQuery;
 use App\Queries\ResumenClinicoDashboardQuery;
 use App\Support\Database\PostgresErrorTranslator;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -158,6 +159,8 @@ class SigcmDatabaseAndFilamentTest extends TestCase
 
     public function test_trigger_impide_solapamiento_de_citas_del_mismo_medico(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-24 08:00:00', 'America/La_Paz'));
+
         $connection = DB::connection('pgsql');
         $connection->beginTransaction();
 
@@ -165,8 +168,8 @@ class SigcmDatabaseAndFilamentTest extends TestCase
             $baseAppointment = Appointment::factory()->create([
                 'patient_id' => 1,
                 'doctor_id' => 1,
-                'starts_at' => '2026-12-24 10:00:00-04',
-                'ends_at' => '2026-12-24 11:00:00-04',
+                'starts_at' => '2026-12-24 11:00:00-04',
+                'ends_at' => '2026-12-24 11:30:00-04',
                 'status' => 'confirmed',
             ]);
 
@@ -185,8 +188,8 @@ class SigcmDatabaseAndFilamentTest extends TestCase
                     appointment: $secondAppointment,
                     actorUserId: 1,
                     data: new ReprogramarCitaData(
-                        newStart: '2026-12-24 10:00:00',
-                        newEnd: '2026-12-24 11:00:00',
+                        newStart: '2026-12-24 11:00:00',
+                        newEnd: '2026-12-24 11:30:00',
                         reason: 'Prueba de solapamiento esperado',
                     ),
                 );

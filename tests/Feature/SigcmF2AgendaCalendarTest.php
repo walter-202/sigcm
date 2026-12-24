@@ -10,6 +10,7 @@ use App\Filament\Widgets\AgendaCalendarWidget;
 use App\Models\Appointment;
 use App\Models\AppointmentReschedule;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -42,6 +43,8 @@ class SigcmF2AgendaCalendarTest extends TestCase
 
     public function test_widget_calendario_carga_eventos_y_crea_cita_respetando_gist(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-21 08:00:00', 'America/La_Paz'));
+
         $recepcion = User::query()->where('email', 'recepcion@sigcm.local')->firstOrFail();
         $connection = DB::connection('pgsql');
         $connection->beginTransaction();
@@ -97,6 +100,8 @@ class SigcmF2AgendaCalendarTest extends TestCase
                 'status' => AppointmentStatus::Pending->value,
                 'reason' => 'Solapamiento esperado',
             ])->assertNotified(__('sigcm.schedule.create_error'));
+
+            $this->assertDatabaseMissing('appointments', ['reason' => 'Solapamiento esperado']);
 
             // Reprogramación directa vía sp_reprogramar_cita_segura
             $this->assertDatabaseMissing('appointment_reschedules', [

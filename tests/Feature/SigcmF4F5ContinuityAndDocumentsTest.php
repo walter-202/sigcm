@@ -19,6 +19,7 @@ use App\Models\MedicalConsultation;
 use App\Models\Prescription;
 use App\Models\Referral;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -103,6 +104,8 @@ class SigcmF4F5ContinuityAndDocumentsTest extends TestCase
 
     public function test_ordenes_informes_interconsultas_seguimientos_y_planes_de_cuidado(): void
     {
+        $this->travelTo(Carbon::parse('2026-12-24 08:00:00', 'America/La_Paz'));
+
         $medico = User::query()->where('email', 'medico@sigcm.local')->firstOrFail();
         $consultation = MedicalConsultation::query()->where('status', 'signed')->orderBy('id')->firstOrFail();
         $clinicalRecord = ClinicalRecord::query()->where('patient_id', $consultation->patient_id)->firstOrFail();
