@@ -2,6 +2,7 @@
 
 return [
     'nav' => 'Sedes',
+    'singular' => 'Sede',
     'title' => 'Sedes de la clínica',
     'section' => 'Datos de la sede',
     'fields' => [
@@ -13,6 +14,7 @@ return [
         'is_active' => 'Sede activa',
         'users' => 'Usuarios asignados',
         'doctors' => 'Médicos que atienden aquí',
+        'appointments' => 'Citas',
     ],
     'selector' => [
         'label' => 'Sede',

@@ -5,14 +5,20 @@ declare(strict_types=1);
 namespace App\Filament\Resources\CashSessions\Tables;
 
 use App\Filament\Exports\CashSessionExporter;
+use App\Filament\Pages\RecepcionHoy;
+use App\Filament\Resources\Charges\ChargeResource;
 use App\Models\CashSession;
+use App\Models\Charge;
+use Filament\Actions\Action;
 use Filament\Actions\ExportAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Walter\Cobros\Money;
 
 class CashSessionsTable
@@ -54,6 +60,22 @@ class CashSessionsTable
             ])
             ->recordActions([
                 ViewAction::make(),
+            ])
+            ->emptyStateHeading(__('caja.empty_heading'))
+            ->emptyStateDescription(__('caja.empty_description'))
+            ->emptyStateActions([
+                Action::make('irCobrosDesdeCaja')
+                    ->label(__('caja.charges.nav'))
+                    ->icon(Heroicon::OutlinedBanknotes)
+                    ->color('gray')
+                    ->visible(fn (): bool => Auth::user()?->can('viewAny', Charge::class) ?? false)
+                    ->url(fn (): string => ChargeResource::getUrl('index')),
+                Action::make('irRecepcionDesdeCaja')
+                    ->label(__('caja.charges.go_reception_today'))
+                    ->icon(Heroicon::OutlinedQueueList)
+                    ->color('gray')
+                    ->visible(fn (): bool => RecepcionHoy::canAccess())
+                    ->url(fn (): string => RecepcionHoy::getUrl()),
             ]);
     }
 }

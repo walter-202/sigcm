@@ -13,7 +13,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
-use UnitEnum;
 
 /**
  * Canales y eventos de aviso (#35, decisión D9).
@@ -43,11 +42,6 @@ class NotificationSettingsPage extends SettingsPage
         return __('ajustes.notifications.nav');
     }
 
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return ConfiguracionCluster::getNavigationGroup();
-    }
-
     public static function canAccess(): bool
     {
         return Auth::user()?->can(ConfiguracionCluster::PERMISSION) ?? false;
@@ -59,6 +53,7 @@ class NotificationSettingsPage extends SettingsPage
             ->components([
                 Section::make(__('ajustes.notifications.section_channels'))
                     ->description(__('ajustes.notifications.section_channels_desc'))
+                    ->columnSpanFull()
                     ->schema([
                         Toggle::make('database_channel_enabled')
                             ->label(__('ajustes.notifications.database_channel_enabled')),
@@ -71,6 +66,7 @@ class NotificationSettingsPage extends SettingsPage
                     ])
                     ->columns(3),
                 Section::make(__('ajustes.notifications.section_events'))
+                    ->columnSpanFull()
                     ->schema([
                         Toggle::make('notify_appointment_confirmed')
                             ->label(__('ajustes.notifications.notify_appointment_confirmed')),

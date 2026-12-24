@@ -13,7 +13,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
-use UnitEnum;
 
 /**
  * Marca del panel (#35, decisión D10).
@@ -43,11 +42,6 @@ class BrandSettingsPage extends SettingsPage
         return __('ajustes.brand.nav');
     }
 
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return ConfiguracionCluster::getNavigationGroup();
-    }
-
     public static function canAccess(): bool
     {
         return Auth::user()?->can(ConfiguracionCluster::PERMISSION) ?? false;
@@ -58,6 +52,7 @@ class BrandSettingsPage extends SettingsPage
         return $schema
             ->components([
                 Section::make(__('ajustes.brand.section'))
+                    ->columnSpanFull()
                     ->schema([
                         TextInput::make('name')
                             ->label(__('ajustes.brand.name'))

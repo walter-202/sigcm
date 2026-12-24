@@ -17,7 +17,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
 use Spatie\Permission\Models\Role;
-use UnitEnum;
 
 /**
  * Ajustes de seguridad y firma (#35).
@@ -47,11 +46,6 @@ class SecuritySettingsPage extends SettingsPage
         return __('ajustes.security.nav');
     }
 
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return ConfiguracionCluster::getNavigationGroup();
-    }
-
     public static function canAccess(): bool
     {
         return Auth::user()?->can(ConfiguracionCluster::PERMISSION) ?? false;
@@ -62,6 +56,7 @@ class SecuritySettingsPage extends SettingsPage
         return $schema
             ->components([
                 Section::make(__('ajustes.security.section'))
+                    ->columnSpanFull()
                     ->schema([
                         Select::make('mfa_required_roles')
                             ->label(__('ajustes.security.mfa_required_roles'))

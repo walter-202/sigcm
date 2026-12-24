@@ -17,6 +17,7 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Lang;
 
 class AuditEventsTable
 {
@@ -27,10 +28,14 @@ class AuditEventsTable
                 TextColumn::make('id')
                     ->label(__('sigcm.fields.id'))
                     ->formatStateUsing(fn ($state): string => "#{$state}")
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('operation')
                     ->label(__('sigcm.fields.operation'))
                     ->badge()
+                    ->formatStateUsing(fn (string $state): string => Lang::has("sigcm.audit.operations.{$state}")
+                        ? (string) __("sigcm.audit.operations.{$state}")
+                        : $state)
                     ->color(fn (string $state): string => match ($state) {
                         'SIGN' => 'success',
                         'INSERT' => 'info',
@@ -51,10 +56,13 @@ class AuditEventsTable
                     ->label(__('sigcm.fields.entity_id'))
                     ->formatStateUsing(fn ($state): string => "#{$state}")
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('actor.email')
                     ->label(__('sigcm.fields.actor'))
-                    ->placeholder('Sistema / Interno')
+                    ->placeholder(__('sigcm.ui.audit.system_actor'))
+                    ->limit(20)
+                    ->tooltip(fn (AuditEvent $record): ?string => $record->actor?->email)
                     ->searchable(),
                 TextColumn::make('changed_fields')
                     ->label(__('sigcm.fields.summary'))
@@ -62,7 +70,7 @@ class AuditEventsTable
                     // arreglo del cast se recorre y se ve el JSON crudo en la celda.
                     ->state(fn (AuditEvent $record): string => AuditSummary::inline($record->changed_fields))
                     ->wrap()
-                    ->limit(120)
+                    ->limit(48)
                     // La celda queda acotada; el tooltip muestra el resumen completo.
                     ->tooltip(fn (AuditEvent $record): string => AuditSummary::inline($record->changed_fields, ' · ') ?: '—')
                     ->searchable(query: function (Builder $query, string $search): Builder {
@@ -70,7 +78,7 @@ class AuditEventsTable
                     }),
                 TextColumn::make('occurred_at')
                     ->label(__('sigcm.fields.date_time'))
-                    ->dateTime()
+                    ->dateTime('d/m/Y H:i')
                     ->sortable(),
             ])
             ->defaultSort('id', 'desc')

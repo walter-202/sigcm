@@ -32,7 +32,7 @@ use Throwable;
  */
 class CitasVencidasMedicoWidget extends TableWidget
 {
-    protected static ?int $sort = 6;
+    protected static ?int $sort = 3;
 
     protected static bool $isLazy = false;
 

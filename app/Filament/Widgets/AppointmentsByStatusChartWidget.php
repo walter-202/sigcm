@@ -12,7 +12,7 @@ use Filament\Widgets\ChartWidget;
 
 class AppointmentsByStatusChartWidget extends ChartWidget
 {
-    protected static ?int $sort = 2;
+    protected static ?int $sort = 5;
 
     protected static ?bool $isLazyLoaded = false;
 

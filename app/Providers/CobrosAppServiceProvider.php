@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\Charges\ChargeResource;
 use App\Listeners\Cobros\AssignReceiptNumber;
 use App\Listeners\Cobros\AttachPaymentToCashSession;
@@ -46,7 +47,9 @@ final class CobrosAppServiceProvider extends ServiceProvider
             Panel::configureUsing(function (Panel $panel): void {
                 if ($panel->getId() === (string) config('cobros-filament.panel', 'admin')) {
                     $panel->plugin(
-                        CobrosPlugin::make()->chargesIndexUrl(static fn (): string => ChargeResource::getUrl('index')),
+                        CobrosPlugin::make()
+                            ->navigationGroup(NavigationGroup::Billing)
+                            ->chargesIndexUrl(static fn (): string => ChargeResource::getUrl('index')),
                     );
                 }
             });

@@ -74,7 +74,8 @@ class PatientSummaryWidget extends Widget implements HasActions, HasSchemas
             : collect();
 
         $allergySummaryText = $this->formatAllergies($activeAllergies);
-        $hasClinicalPanel = $canViewAllergies || $canViewClinicalData;
+        $hasAllergyBanner = $canViewAllergies && $activeAllergies->isNotEmpty();
+        $hasClinicalPanel = $canViewClinicalData || ($canViewAllergies && ! $hasAllergyBanner);
 
         return $schema
             ->record($patient)
@@ -83,7 +84,7 @@ class PatientSummaryWidget extends Widget implements HasActions, HasSchemas
                     ->danger()
                     ->icon(Heroicon::OutlinedExclamationTriangle)
                     ->description(implode(' · ', $allergySummaryText))
-                    ->visible(fn (): bool => $canViewAllergies && $activeAllergies->isNotEmpty()),
+                    ->visible(fn (): bool => $hasAllergyBanner),
 
                 Grid::make(['default' => 1, 'lg' => $hasClinicalPanel ? 3 : 2])
                     ->schema([
@@ -187,11 +188,9 @@ class PatientSummaryWidget extends Widget implements HasActions, HasSchemas
                                 TextEntry::make('active_allergies_list')
                                     ->label(__('sigcm.patients.cards.active_allergies'))
                                     ->badge()
-                                    ->visible($canViewAllergies)
-                                    ->color(fn (): string => $activeAllergies->isNotEmpty() ? 'danger' : 'gray')
-                                    ->state(fn (): array|string => $allergySummaryText !== []
-                                        ? $allergySummaryText
-                                        : (string) __('sigcm.patients.no_allergies')),
+                                    ->visible($canViewAllergies && ! $hasAllergyBanner)
+                                    ->color('gray')
+                                    ->state(fn (): string => (string) __('sigcm.patients.no_allergies')),
 
                                 TextEntry::make('active_conditions_list')
                                     ->label(__('sigcm.patients.cards.chronic_conditions'))

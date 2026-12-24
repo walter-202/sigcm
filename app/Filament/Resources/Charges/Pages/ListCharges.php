@@ -144,22 +144,21 @@ class ListCharges extends ListRecords
      */
     public function getTabs(): array
     {
-        $tabs = [
-            'todos' => Tab::make(__('caja.charges.tabs.all')),
-        ];
+        if (! (auth()->user()?->can('Verify:Payment') ?? false)) {
+            return [];
+        }
 
-        if (auth()->user()?->can('Verify:Payment') ?? false) {
-            $tabs['por_verificar'] = Tab::make(__('caja.charges.tabs.pending'))
+        return [
+            'todos' => Tab::make(__('caja.charges.tabs.all')),
+            'por_verificar' => Tab::make(__('caja.charges.tabs.pending'))
                 ->icon('heroicon-o-banknotes')
                 ->badge(fn (): ?string => $this->pendingBadge())
                 ->badgeColor('warning')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereHas(
                     'payments',
                     fn (Builder $payments): Builder => $payments->where('status', 'pending_verification'),
-                ));
-        }
-
-        return $tabs;
+                )),
+        ];
     }
 
     /**

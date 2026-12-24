@@ -10,6 +10,11 @@ class ListSites extends ListRecords
 {
     protected static string $resource = SiteResource::class;
 
+    public function getTitle(): string
+    {
+        return __('sedes.title');
+    }
+
     protected function getHeaderActions(): array
     {
         return [

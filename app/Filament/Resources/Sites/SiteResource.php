@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Sites;
 
+use App\Enums\NavigationGroup;
 use App\Filament\Resources\Sites\Pages\CreateSite;
 use App\Filament\Resources\Sites\Pages\EditSite;
 use App\Filament\Resources\Sites\Pages\ListSites;
@@ -35,7 +36,7 @@ class SiteResource extends Resource
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return __('sigcm.nav.security_admin');
+        return NavigationGroup::Security;
     }
 
     public static function getNavigationLabel(): string
@@ -45,10 +46,15 @@ class SiteResource extends Resource
 
     public static function getModelLabel(): string
     {
-        return __('sedes.nav');
+        return __('sedes.singular');
     }
 
     public static function getPluralModelLabel(): string
+    {
+        return __('sedes.title');
+    }
+
+    public static function getBreadcrumb(): string
     {
         return __('sedes.title');
     }

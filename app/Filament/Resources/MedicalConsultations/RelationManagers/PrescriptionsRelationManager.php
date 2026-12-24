@@ -32,9 +32,15 @@ class PrescriptionsRelationManager extends RelationManager
 
     protected static bool $isLazy = false;
 
-    protected static ?string $modelLabel = 'Receta médica';
+    public static function getModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.prescription');
+    }
 
-    protected static ?string $pluralModelLabel = 'Recetas médicas';
+    public static function getPluralModelLabel(): string
+    {
+        return (string) __('sigcm.ui.relation_managers.models.prescriptions');
+    }
 
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
@@ -180,6 +186,8 @@ class PrescriptionsRelationManager extends RelationManager
                         'created_at' => now(),
                     ]),
             ])
+            ->emptyStateHeading(__('sigcm.clinical.prescriptions_empty_heading'))
+            ->emptyStateDescription(__('sigcm.clinical.prescriptions_empty_description'))
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make()

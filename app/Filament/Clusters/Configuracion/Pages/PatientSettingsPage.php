@@ -14,7 +14,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
-use UnitEnum;
 
 /**
  * Reglas de registro de pacientes (#35).
@@ -44,11 +43,6 @@ class PatientSettingsPage extends SettingsPage
         return __('ajustes.patients.nav');
     }
 
-    public static function getNavigationGroup(): string|UnitEnum|null
-    {
-        return ConfiguracionCluster::getNavigationGroup();
-    }
-
     public static function canAccess(): bool
     {
         return Auth::user()?->can(ConfiguracionCluster::PERMISSION) ?? false;
@@ -59,6 +53,7 @@ class PatientSettingsPage extends SettingsPage
         return $schema
             ->components([
                 Section::make(__('ajustes.patients.section'))
+                    ->columnSpanFull()
                     ->schema([
                         CheckboxList::make('document_types')
                             ->label(__('ajustes.patients.document_types'))

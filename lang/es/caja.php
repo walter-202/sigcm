@@ -33,7 +33,14 @@ return [
             'all' => 'Todos',
             'pending' => 'Por verificar',
         ],
+        'empty_heading' => 'Sin cobros registrados en esta sede',
+        'empty_description' => 'Los cobros se generan automáticamente al agendar una cita con servicio o desde el botón «Nuevo cobro».',
+        'empty_description_readonly' => 'Los cobros se generan automáticamente al agendar una cita con servicio desde Recepción o Agenda médica.',
+        'go_reception_today' => 'Ir a Hoy en recepción',
+        'go_agenda' => 'Ir a Agenda médica',
     ],
+    'empty_heading' => 'Sin cajas abiertas ni cerradas',
+    'empty_description' => 'Abre una caja en tu sede actual para registrar cobros en efectivo y llevar el arqueo diario.',
 
     'charge_states' => [
         'open' => 'Pendiente',

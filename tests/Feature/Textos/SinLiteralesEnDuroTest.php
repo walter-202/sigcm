@@ -80,8 +80,10 @@ class SinLiteralesEnDuroTest extends TestCase
 
         $infracciones = [];
 
+        $basePath = str_replace('\\', '/', base_path()).'/';
+
         foreach ($archivos as $archivo) {
-            $relativa = str_replace(base_path().'/', '', $archivo);
+            $relativa = str_replace($basePath, '', str_replace('\\', '/', $archivo));
 
             if ($this->estaExcluido($relativa)) {
                 continue;

@@ -13,7 +13,7 @@ use Filament\Widgets\ChartWidget;
 
 class ClinicalActivityByDoctorChartWidget extends ChartWidget
 {
-    protected static ?int $sort = 3;
+    protected static ?int $sort = 6;
 
     protected static ?bool $isLazyLoaded = false;
 

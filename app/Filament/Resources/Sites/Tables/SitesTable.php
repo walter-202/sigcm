@@ -26,17 +26,19 @@ class SitesTable
                 TextColumn::make('address')
                     ->label(__('sedes.fields.address'))
                     ->placeholder('-')
-                    ->limit(40),
+                    ->limit(24)
+                    ->toggleable(),
                 TextColumn::make('phone')
                     ->label(__('sedes.fields.phone'))
-                    ->placeholder('-'),
+                    ->placeholder('-')
+                    ->toggleable(),
                 TextColumn::make('doctors_count')
-                    ->label(__('sedes.fields.doctors'))
+                    ->label(__('sigcm.nav.doctors'))
                     ->counts('doctors')
                     ->badge()
                     ->color('gray'),
                 TextColumn::make('appointments_count')
-                    ->label(__('sedes.nav'))
+                    ->label(__('sedes.fields.appointments'))
                     ->counts('appointments')
                     ->badge()
                     ->color('primary'),

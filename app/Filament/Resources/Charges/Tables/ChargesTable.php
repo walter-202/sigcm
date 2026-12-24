@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\Charges\Tables;
 
+use App\Filament\Pages\AgendaMedicaPage;
+use App\Filament\Pages\RecepcionHoy;
 use App\Models\Appointment;
 use App\Models\Charge;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\Service;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Money;
 
@@ -149,6 +154,23 @@ class ChargesTable
             ])
             ->recordActions([
                 ViewAction::make(),
+            ])
+            ->emptyStateHeading(__('caja.charges.empty_heading'))
+            ->emptyStateDescription(fn (): string => (Auth::user()?->can('Create:Charge') ?? false)
+                ? (string) __('caja.charges.empty_description')
+                : (string) __('caja.charges.empty_description_readonly'))
+            ->emptyStateActions([
+                Action::make('irRecepcionHoy')
+                    ->label(__('caja.charges.go_reception_today'))
+                    ->icon(Heroicon::OutlinedQueueList)
+                    ->visible(fn (): bool => RecepcionHoy::canAccess())
+                    ->url(fn (): string => RecepcionHoy::getUrl()),
+                Action::make('irAgendaMedica')
+                    ->label(__('caja.charges.go_agenda'))
+                    ->icon(Heroicon::OutlinedCalendarDateRange)
+                    ->color('gray')
+                    ->visible(fn (): bool => Auth::user()?->can('viewAny', Appointment::class) ?? false)
+                    ->url(fn (): string => AgendaMedicaPage::getUrl()),
             ]);
     }
 

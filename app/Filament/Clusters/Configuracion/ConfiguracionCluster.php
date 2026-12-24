@@ -37,6 +37,11 @@ class ConfiguracionCluster extends Cluster
         return __('ajustes.nav.cluster');
     }
 
+    public static function getClusterBreadcrumb(): ?string
+    {
+        return __('ajustes.nav.cluster');
+    }
+
     public static function canAccess(): bool
     {
         return Auth::user()?->can(self::PERMISSION) ?? false;

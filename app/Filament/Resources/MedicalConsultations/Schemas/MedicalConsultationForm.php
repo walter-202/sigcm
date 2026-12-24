@@ -86,13 +86,9 @@ class MedicalConsultationForm
 
         return $schema
             ->components([
-                Grid::make(12)
-                    ->columnSpanFull()
-                    ->schema([
-                        Group::make([$mainFlow])
-                            ->columnSpan(['default' => 12, 'lg' => 8]),
-                        PatientClinicalContext::make(),
-                    ]),
+                PatientClinicalContext::make(),
+                Group::make([$mainFlow])
+                    ->columnSpanFull(),
             ]);
     }
 

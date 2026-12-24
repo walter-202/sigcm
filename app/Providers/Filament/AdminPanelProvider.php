@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Enums\NavigationGroup;
 use App\Filament\Pages\Auth\LoginPage;
 use App\Filament\Pages\Auth\SetUpMultiFactorAuthenticationPage;
+use App\Filament\Widgets\AccesosRapidosWidget;
 use App\Filament\Widgets\AppointmentsByStatusChartWidget;
 use App\Filament\Widgets\BorradoresPendientesWidget;
 use App\Filament\Widgets\CitasVencidasMedicoWidget;
@@ -30,7 +31,6 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\View\PanelsRenderHook;
-use Filament\Widgets\AccountWidget;
 use Guava\Calendar\CalendarPlugin;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -119,11 +119,11 @@ class AdminPanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')
             ->widgets([
-                AccountWidget::class,
-                SigcmStatsOverviewWidget::class,
+                AccesosRapidosWidget::class,
                 MedicoHoyWidget::class,
                 BorradoresPendientesWidget::class,
                 CitasVencidasMedicoWidget::class,
+                SigcmStatsOverviewWidget::class,
                 AppointmentsByStatusChartWidget::class,
                 ClinicalActivityByDoctorChartWidget::class,
             ])

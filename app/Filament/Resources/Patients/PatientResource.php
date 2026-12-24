@@ -116,9 +116,16 @@ class PatientResource extends Resource
                 PatientClinicalOrdersRelationManager::class,
                 PatientReferralsRelationManager::class,
             ]),
-            AllergiesRelationManager::class,
-            ConditionsRelationManager::class,
-            MedicationsRelationManager::class,
+            RelationGroup::make(
+                fn (): string => (auth()->user()?->can('ViewAny:ClinicalRecord') ?? false)
+                    ? __('sigcm.patients.clinical_history_tab')
+                    : __('sigcm.patients.allergies_tab'),
+                [
+                    AllergiesRelationManager::class,
+                    ConditionsRelationManager::class,
+                    MedicationsRelationManager::class,
+                ],
+            ),
             DocumentsRelationManager::class,
         ];
     }

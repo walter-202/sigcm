@@ -56,30 +56,35 @@ class MedicalConsultationsRelationManager extends RelationManager
                 TextColumn::make('id')
                     ->label(__('sigcm.fields.id'))
                     ->formatStateUsing(fn ($state): string => "#{$state}")
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('occurred_at')
                     ->label(__('sigcm.fields.occurred_at'))
-                    ->dateTime()
+                    ->dateTime('d/m/Y H:i')
                     ->sortable(),
                 TextColumn::make('chief_complaint')
                     ->label(__('sigcm.fields.chief_complaint'))
-                    ->limit(45)
+                    ->limit(36)
+                    ->wrap()
                     ->searchable(),
                 TextColumn::make('doctor.full_name')
                     ->label(__('sigcm.fields.attending_doctor'))
+                    ->limit(26)
                     ->searchable(['first_names', 'last_names']),
                 TextColumn::make('careEpisodes.title')
                     ->label(__('sigcm.fields.episode'))
                     ->badge()
                     ->color('info')
+                    ->limit(24)
+                    ->toggleable()
                     ->placeholder(__('sigcm.ui.infolist.placeholders.no_episode')),
                 TextColumn::make('diagnoses_count')
-                    ->label(__('sigcm.fields.diagnoses_entries'))
+                    ->label(__('sigcm.clinical.diagnoses_short'))
                     ->counts('diagnoses')
                     ->badge()
                     ->color('gray'),
                 TextColumn::make('prescriptions_count')
-                    ->label(__('sigcm.clinical.prescriptions_tab'))
+                    ->label(__('sigcm.clinical.prescriptions_short'))
                     ->counts('prescriptions')
                     ->badge()
                     ->color('primary'),

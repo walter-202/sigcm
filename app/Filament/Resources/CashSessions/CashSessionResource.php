@@ -28,11 +28,11 @@ class CashSessionResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedInboxStack;
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 2;
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
-        return NavigationGroup::Agenda;
+        return NavigationGroup::Billing;
     }
 
     public static function getNavigationLabel(): string

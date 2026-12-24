@@ -11,8 +11,10 @@ use App\Actions\Appointments\RegistrarLlegada;
 use App\Enums\AppointmentStatus;
 use App\Enums\NavigationGroup;
 use App\Filament\Resources\Appointments\AppointmentResource;
+use App\Filament\Resources\CashSessions\CashSessionResource;
 use App\Filament\Resources\Patients\PatientResource;
 use App\Models\Appointment;
+use App\Models\CashSession;
 use App\Queries\RecepcionHoyQuery;
 use App\Support\Appointments\AppointmentStatusPolicy;
 use App\Support\Database\PostgresErrorTranslator;
@@ -110,6 +112,18 @@ class RecepcionHoy extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('agendaMedica')
+                ->label(__('sigcm.reception_today.actions.go_agenda'))
+                ->icon(Heroicon::OutlinedCalendarDateRange)
+                ->color('gray')
+                ->visible(fn (): bool => Auth::user()?->can('viewAny', Appointment::class) ?? false)
+                ->url(fn (): string => AgendaMedicaPage::getUrl()),
+            Action::make('irCaja')
+                ->label(__('sigcm.reception_today.actions.go_cash'))
+                ->icon(Heroicon::OutlinedInboxStack)
+                ->color('gray')
+                ->visible(fn (): bool => Auth::user()?->can('viewAny', CashSession::class) ?? false)
+                ->url(fn (): string => CashSessionResource::getUrl('index')),
             Action::make('nuevaCita')
                 ->label(__('sigcm.actions.new_appointment'))
                 ->icon(Heroicon::OutlinedPlus)
@@ -334,6 +348,12 @@ class RecepcionHoy extends Page implements HasTable
                     ->icon(Heroicon::OutlinedPlus)
                     ->visible(fn (): bool => Auth::user()?->can('create', Appointment::class) ?? false)
                     ->url(fn (): string => AppointmentResource::getUrl('create')),
+                Action::make('verAgendaVacio')
+                    ->label(__('sigcm.reception_today.actions.go_agenda'))
+                    ->icon(Heroicon::OutlinedCalendarDateRange)
+                    ->color('gray')
+                    ->visible(fn (): bool => Auth::user()?->can('viewAny', Appointment::class) ?? false)
+                    ->url(fn (): string => AgendaMedicaPage::getUrl()),
             ]);
     }
 
