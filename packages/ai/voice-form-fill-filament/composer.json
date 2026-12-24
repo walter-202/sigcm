@@ -1,0 +1,53 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "walter-202/filament-voice-form-fill",
+    "description": "Acción y plugin Filament 5 de dictado por voz a borrador revisable sobre walter-202/voice-form-fill.",
+    "type": "library",
+    "license": "proprietary",
+    "keywords": ["filament", "voice", "ai", "forms", "laravel"],
+    "require": {
+        "php": "^8.3",
+        "filament/filament": "^5.12",
+        "illuminate/contracts": "^13.0",
+        "illuminate/support": "^13.0",
+        "spatie/laravel-package-tools": "^1.16",
+        "walter-202/voice-form-fill": "*@dev"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.15",
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Walter\\VoiceFormFill\\Filament\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Walter\\VoiceFormFill\\Filament\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Walter\\VoiceFormFill\\Filament\\VoiceFormFillFilamentServiceProvider"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../voice-form-fill",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

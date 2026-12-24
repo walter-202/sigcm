@@ -1,0 +1,53 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "walter-202/filament-whatsapp",
+    "description": "Plugin Filament 5 para gestionar credenciales WhatsApp Cloud API por sede y enviar mensajes de prueba.",
+    "type": "library",
+    "license": "proprietary",
+    "keywords": ["filament", "whatsapp", "notifications", "laravel"],
+    "require": {
+        "php": "^8.3",
+        "filament/filament": "^5.12",
+        "illuminate/contracts": "^13.0",
+        "illuminate/support": "^13.0",
+        "spatie/laravel-package-tools": "^1.16",
+        "walter-202/laravel-whatsapp": "*@dev"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.15",
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Walter\\WhatsApp\\Filament\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Walter\\WhatsApp\\Filament\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Walter\\WhatsApp\\Filament\\WhatsAppFilamentServiceProvider"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../whatsapp",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

@@ -1,0 +1,52 @@
+{
+    "$schema": "https://getcomposer.org/schema.json",
+    "name": "walter-202/cobros-siat",
+    "description": "Facturación electrónica SIAT Bolivia (compra-venta y sector 17 hospitales/clínicas) sobre el núcleo de cobros.",
+    "type": "library",
+    "license": "proprietary",
+    "keywords": ["cobros", "siat", "facturacion", "bolivia", "impuestos"],
+    "require": {
+        "php": "^8.3",
+        "ext-dom": "*",
+        "ext-simplexml": "*",
+        "ext-zlib": "*",
+        "walter-202/laravel-cobros": "*@dev"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.15",
+        "laravel/pint": "^1.27",
+        "orchestra/testbench": "^11.0",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Walter\\Cobros\\Siat\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Walter\\Cobros\\Siat\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Walter\\Cobros\\Siat\\SiatServiceProvider"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../core",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

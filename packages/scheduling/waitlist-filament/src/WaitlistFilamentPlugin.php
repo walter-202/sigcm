@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Walter\Waitlist\Filament;
+
+use Closure;
+use Filament\Contracts\Plugin;
+use Filament\Panel;
+use UnitEnum;
+use Walter\Waitlist\Filament\Resources\WaitlistEntries\WaitlistEntryResource;
+use Walter\Waitlist\Models\WaitlistEntry;
+
+class WaitlistFilamentPlugin implements Plugin
+{
+    protected string|UnitEnum|Closure|null $navigationGroup = null;
+
+    /** @var (Closure(mixed): bool)|null */
+    protected ?Closure $authorizer = null;
+
+    /** @var (Closure(WaitlistEntry): string)|null */
+    protected ?Closure $subscriberLabelResolver = null;
+
+    public static function make(): static
+    {
+        return app(static::class);
+    }
+
+    public function getId(): string
+    {
+        return 'filament-waitlist';
+    }
+
+    public function navigationGroup(string|UnitEnum|Closure|null $group): static
+    {
+        $this->navigationGroup = $group;
+
+        return $this;
+    }
+
+    public function getNavigationGroup(): string|UnitEnum|null
+    {
+        return $this->navigationGroup instanceof Closure
+            ? ($this->navigationGroup)()
+            : $this->navigationGroup;
+    }
+
+    /**
+     * @param  Closure(mixed): bool  $authorizer
+     */
+    public function authorizeUsing(Closure $authorizer): static
+    {
+        $this->authorizer = $authorizer;
+
+        return $this;
+    }
+
+    public function canAccess(mixed $user): bool
+    {
+        return $this->authorizer !== null ? (bool) ($this->authorizer)($user) : $user !== null;
+    }
+
+    /**
+     * @param  Closure(WaitlistEntry): string  $resolver
+     */
+    public function subscriberLabelUsing(Closure $resolver): static
+    {
+        $this->subscriberLabelResolver = $resolver;
+
+        return $this;
+    }
+
+    public function formatSubscriber(WaitlistEntry $entry): string
+    {
+        if ($this->subscriberLabelResolver !== null) {
+            return (string) ($this->subscriberLabelResolver)($entry);
+        }
+
+        return "{$entry->subscriber_type}#{$entry->subscriber_id}";
+    }
+
+    public function register(Panel $panel): void
+    {
+        $panel->resources([WaitlistEntryResource::class]);
+    }
+
+    public function boot(Panel $panel): void {}
+}

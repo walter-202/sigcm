@@ -1,0 +1,284 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Walter\Cobros\Siat\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Test;
+use Walter\Cobros\Enums\ChargeState;
+use Walter\Cobros\Enums\PaymentMethod;
+use Walter\Cobros\Models\Charge;
+use Walter\Cobros\Money;
+use Walter\Cobros\Siat\Data\SiatBuyer;
+use Walter\Cobros\Siat\Data\SiatCredentials;
+use Walter\Cobros\Siat\Data\SiatEmitRequest;
+use Walter\Cobros\Siat\Data\SiatInvoiceItem;
+use Walter\Cobros\Siat\Enums\SiatInvoiceStatus;
+use Walter\Cobros\Siat\Enums\SiatSector;
+use Walter\Cobros\Siat\Events\SiatInvoiceEmitted;
+use Walter\Cobros\Siat\Events\SiatInvoiceFailed;
+use Walter\Cobros\Siat\Events\SiatInvoiceStatusUpdated;
+use Walter\Cobros\Siat\Exceptions\SiatException;
+use Walter\Cobros\Siat\Models\SiatInvoice;
+use Walter\Cobros\Siat\Services\SiatInvoiceService;
+use Walter\Cobros\Siat\Support\SiatCredentialRepository;
+use Walter\Cobros\Siat\Tests\TestCase;
+
+final class SiatInvoiceServiceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Http::preventStrayRequests();
+        Storage::fake('local');
+    }
+
+    #[Test]
+    public function emite_factura_sector_17_obteniendo_cuis_y_cufd_y_es_idempotente(): void
+    {
+        Event::fake([SiatInvoiceEmitted::class]);
+
+        $this->saveCredentialsForSite(1, SiatSector::HospitalesClinicas);
+        $charge = $this->createPaidCharge(siteId: 1, amountCents: 18000);
+
+        Http::fake([
+            '*/FacturacionCodigos' => Http::sequence()
+                ->push($this->cuisResponse('CUIS-DEMO-01', '2027-12-31T23:59:59'), 200, ['Content-Type' => 'text/xml'])
+                ->push($this->cufdResponse('CUFD-DEMO-01', 'A19E23EF34124CD', '2027-01-01T23:59:59', 'Av. Camacho 100'), 200, ['Content-Type' => 'text/xml']),
+            '*/ServicioFacturacionComputarizada' => Http::response(
+                $this->recepcionResponse(908, 'VALIDADA', 'REC-SIAT-0001'),
+                200,
+                ['Content-Type' => 'text/xml'],
+            ),
+        ]);
+
+        $service = $this->app->make(SiatInvoiceService::class);
+        $request = new SiatEmitRequest(
+            charge: $charge,
+            buyer: new SiatBuyer(name: 'Maria Quispe', documentNumber: '7788990'),
+            items: [
+                new SiatInvoiceItem(
+                    description: 'Consulta especializada',
+                    unitPriceCents: 18000,
+                    especialidad: 'Medicina Interna',
+                    nombreApellidoMedico: 'Dr. Jorge Arce',
+                ),
+            ],
+            issuedBy: 'recepcion.central',
+        );
+
+        $invoice = $service->emit($request);
+
+        self::assertSame(SiatInvoiceStatus::Accepted, $invoice->status);
+        self::assertSame(SiatSector::HospitalesClinicas, $invoice->sector_code);
+        self::assertSame(1, $invoice->invoice_number);
+        self::assertSame(908, $invoice->codigo_estado);
+        self::assertSame('REC-SIAT-0001', $invoice->codigo_recepcion);
+        self::assertNotNull($invoice->xml_path);
+        Storage::disk('local')->assertExists((string) $invoice->xml_path);
+
+        // Segunda llamada sobre el mismo cobro retorna la misma factura sin llamadas HTTP nuevas.
+        $second = $service->emit($request);
+        self::assertSame($invoice->getKey(), $second->getKey());
+        Http::assertSentCount(3);
+        Event::assertDispatched(SiatInvoiceEmitted::class, 1);
+
+        // Los códigos CUIS y CUFD quedaron persistidos en las credenciales de la sede 1.
+        $cached = $this->app->make(SiatCredentialRepository::class)->forTenant(1, 'pilot');
+        self::assertSame('CUIS-DEMO-01', $cached->cuis);
+        self::assertSame('CUFD-DEMO-01', $cached->cufd);
+    }
+
+    #[Test]
+    public function rechaza_cobro_pendiente_sin_realizar_llamadas_http(): void
+    {
+        $this->saveCredentialsForSite(1);
+
+        $charge = Charge::query()->create([
+            'site_id' => 1,
+            'status' => ChargeState::Open,
+            'currency' => 'BOB',
+            'amount_cents' => 10000,
+            'paid_amount_cents' => 0,
+            'concept' => 'Consulta sin pagar',
+        ]);
+
+        $service = $this->app->make(SiatInvoiceService::class);
+
+        try {
+            $service->emit(new SiatEmitRequest(
+                charge: $charge,
+                buyer: new SiatBuyer(name: 'Luis Mamani', documentNumber: '4455667'),
+            ));
+            self::fail('Debió rechazar un cobro pendiente.');
+        } catch (SiatException $exception) {
+            self::assertStringContainsString('pagado', $exception->getMessage());
+        }
+
+        Http::assertNothingSent();
+        self::assertSame(0, SiatInvoice::query()->count());
+    }
+
+    #[Test]
+    public function aisla_credenciales_por_sede_y_preserva_intento_fallido_sin_alterar_cobro_pagado(): void
+    {
+        Event::fake([SiatInvoiceFailed::class]);
+
+        // Sede 1 configurada; Sede 2 sin credenciales.
+        $this->saveCredentialsForSite(1);
+        $chargeSite2 = $this->createPaidCharge(siteId: 2, amountCents: 12000);
+        $service = $this->app->make(SiatInvoiceService::class);
+
+        try {
+            $service->emit(new SiatEmitRequest(
+                charge: $chargeSite2,
+                buyer: new SiatBuyer(name: 'Pedro Flores', documentNumber: '6677889'),
+            ));
+            self::fail('La sede 2 no debería usar credenciales de la sede 1.');
+        } catch (SiatException $exception) {
+            self::assertStringContainsString('incompleta', $exception->getMessage());
+        }
+
+        Http::assertNothingSent();
+
+        // Ahora simulamos un error HTTP 500 en sede 1: debe persistir factura fallida y mantener el cobro pagado.
+        $chargeSite1 = $this->createPaidCharge(siteId: 1, amountCents: 12000);
+
+        Http::fake([
+            '*/FacturacionCodigos' => Http::sequence()
+                ->push($this->cuisResponse('CUIS-01', '2027-12-31T23:59:59'), 200, ['Content-Type' => 'text/xml'])
+                ->push($this->cufdResponse('CUFD-01', 'B29E23EF34124CD', '2027-01-01T23:59:59', 'Av. Arce 50'), 200, ['Content-Type' => 'text/xml']),
+            '*/ServicioFacturacionCompraVenta' => Http::response('Service Unavailable', 503),
+        ]);
+
+        try {
+            $service->emit(new SiatEmitRequest(
+                charge: $chargeSite1,
+                buyer: new SiatBuyer(name: 'Pedro Flores', documentNumber: '6677889'),
+            ));
+            self::fail('Debió propagar el fallo HTTP 503.');
+        } catch (SiatException $exception) {
+            self::assertStringContainsString('503', $exception->getMessage());
+        }
+
+        $failed = SiatInvoice::query()->where('charge_id', $chargeSite1->getKey())->first();
+        self::assertInstanceOf(SiatInvoice::class, $failed);
+        self::assertSame(SiatInvoiceStatus::Failed, $failed->status);
+        self::assertTrue($chargeSite1->fresh()->isPaid());
+        Event::assertDispatched(SiatInvoiceFailed::class, 1);
+    }
+
+    #[Test]
+    public function consulta_factura_observada_y_actualiza_a_validada_sin_tocar_el_cobro(): void
+    {
+        Event::fake([SiatInvoiceStatusUpdated::class]);
+
+        $this->saveCredentialsForSite(1, SiatSector::CompraVenta);
+        $charge = $this->createPaidCharge(siteId: 1, amountCents: 9500);
+
+        Http::fake([
+            '*/FacturacionCodigos' => Http::sequence()
+                ->push($this->cuisResponse('CUIS-09', '2027-12-31T23:59:59'), 200, ['Content-Type' => 'text/xml'])
+                ->push($this->cufdResponse('CUFD-09', 'C39E23EF34124CD', '2027-01-01T23:59:59', 'Av. 6 de Agosto'), 200, ['Content-Type' => 'text/xml']),
+            '*/ServicioFacturacionCompraVenta' => Http::sequence()
+                ->push($this->recepcionResponse(904, 'OBSERVADA', 'REC-OBS-1'), 200, ['Content-Type' => 'text/xml'])
+                ->push($this->recepcionResponse(908, 'VALIDADA', 'REC-OBS-1'), 200, ['Content-Type' => 'text/xml']),
+        ]);
+
+        $service = $this->app->make(SiatInvoiceService::class);
+        $invoice = $service->emit(new SiatEmitRequest(
+            charge: $charge,
+            buyer: new SiatBuyer(name: 'Rosa Condori', documentNumber: '9988776'),
+        ));
+
+        self::assertSame(SiatInvoiceStatus::Observed, $invoice->status);
+
+        $updated = $service->consult($invoice);
+
+        self::assertSame(SiatInvoiceStatus::Accepted, $updated->status);
+        self::assertSame(908, $updated->codigo_estado);
+        self::assertNull($updated->error_message);
+        self::assertTrue($charge->fresh()->isPaid());
+        Event::assertDispatched(SiatInvoiceStatusUpdated::class, 1);
+    }
+
+    private function saveCredentialsForSite(int $siteId, SiatSector $sector = SiatSector::CompraVenta): void
+    {
+        $this->app->make(SiatCredentialRepository::class)->save(
+            tenantId: $siteId,
+            credentials: new SiatCredentials(
+                baseUrl: 'https://pilotosiatservicios.impuestos.gob.bo/v2',
+                token: 'token-secreto-piloto',
+                nit: 1020304050,
+                codigoSistema: 'SYS-SIGCM',
+                modalidad: SiatCredentials::MODALIDAD_COMPUTARIZADA,
+                ambiente: SiatCredentials::AMBIENTE_PILOTO,
+                sucursal: 0,
+                puntoVenta: 0,
+                razonSocial: 'CLINICA SIGCM SRL',
+                municipio: 'LA PAZ',
+                actividadEconomica: '862000',
+                codigoProductoSin: '86210',
+                codigoProducto: 'CONSULTA',
+                unidadMedida: 58,
+                leyenda: 'Ley N° 453: Tienes derecho a recibir información.',
+                sector: $sector,
+            ),
+            environment: 'pilot',
+        );
+    }
+
+    private function createPaidCharge(int $siteId, int $amountCents): Charge
+    {
+        /** @var Charge $charge */
+        $charge = Charge::query()->create([
+            'site_id' => $siteId,
+            'status' => ChargeState::Open,
+            'currency' => 'BOB',
+            'amount_cents' => $amountCents,
+            'paid_amount_cents' => 0,
+            'concept' => 'Consulta médica',
+        ]);
+
+        $charge->recordPayment(new Money($amountCents, 'BOB'), PaymentMethod::Cash);
+
+        return $charge->fresh() ?? $charge;
+    }
+
+    private function cuisResponse(string $codigo, string $vigencia): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8"?>'
+            .'<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">'
+            .'<soap:Body><ns2:cuisResponse xmlns:ns2="https://siat.impuestos.gob.bo/">'
+            .'<RespuestaCuis><codigo>'.$codigo.'</codigo><fechaVigencia>'.$vigencia.'</fechaVigencia><transaccion>true</transaccion></RespuestaCuis>'
+            .'</ns2:cuisResponse></soap:Body></soap:Envelope>';
+    }
+
+    private function cufdResponse(string $codigo, string $control, string $vigencia, string $direccion): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8"?>'
+            .'<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">'
+            .'<soap:Body><ns2:cufdResponse xmlns:ns2="https://siat.impuestos.gob.bo/">'
+            .'<RespuestaCufd><codigo>'.$codigo.'</codigo><codigoControl>'.$control.'</codigoControl>'
+            .'<direccion>'.$direccion.'</direccion><fechaVigencia>'.$vigencia.'</fechaVigencia><transaccion>true</transaccion></RespuestaCufd>'
+            .'</ns2:cufdResponse></soap:Body></soap:Envelope>';
+    }
+
+    private function recepcionResponse(int $codigoEstado, string $descripcion, string $codigoRecepcion): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8"?>'
+            .'<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">'
+            .'<soap:Body><ns2:recepcionFacturaResponse xmlns:ns2="https://siat.impuestos.gob.bo/">'
+            .'<RespuestaServicioFacturacion><codigoDescripcion>'.$descripcion.'</codigoDescripcion>'
+            .'<codigoEstado>'.$codigoEstado.'</codigoEstado><codigoRecepcion>'.$codigoRecepcion.'</codigoRecepcion>'
+            .'<transaccion>true</transaccion></RespuestaServicioFacturacion>'
+            .'</ns2:recepcionFacturaResponse></soap:Body></soap:Envelope>';
+    }
+}
