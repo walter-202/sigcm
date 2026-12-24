@@ -162,6 +162,17 @@
                 "reference": "config",
                 "symlink": true
             }
+        },
+        {
+            "type": "path",
+            "url": "packages/booking-slots/filament",
+            "options": {
+                "versions": {
+                    "booking-slots/filament": "dev-local"
+                },
+                "reference": "config",
+                "symlink": true
+            }
         }
     ],
     "require": {
@@ -201,6 +212,7 @@
         "walter-202/laravel-waitlist": "dev-local"
     },
     "require-dev": {
+        "booking-slots/filament": "dev-local",
         "fakerphp/faker": "^1.23",
         "larastan/larastan": "^3.15",
         "laravel/boost": "^2.10",
@@ -242,7 +254,8 @@
             "Walter\\WhatsApp\\Tests\\": "packages/notifications/whatsapp/tests/",
             "Walter\\WhatsApp\\Filament\\Tests\\": "packages/notifications/whatsapp-filament/tests/",
             "Walter\\Waitlist\\Tests\\": "packages/scheduling/waitlist/tests/",
-            "Walter\\Waitlist\\Filament\\Tests\\": "packages/scheduling/waitlist-filament/tests/"
+            "Walter\\Waitlist\\Filament\\Tests\\": "packages/scheduling/waitlist-filament/tests/",
+            "BookingSlots\\Filament\\Tests\\": "packages/booking-slots/filament/tests/"
         }
     },
     "scripts": {
@@ -286,6 +299,7 @@
     "extra": {
         "laravel": {
             "dont-discover": [
+                "booking-slots/filament",
                 "walter-202/cobros-siat",
                 "walter-202/filament-cobros-siat",
                 "walter-202/filament-inventory",
