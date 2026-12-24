@@ -110,6 +110,15 @@ class CitasFormularioYFlujoTest extends TestCase
         });
     }
 
+    public function test_al_crear_cita_se_anuncia_en_espanol_que_el_horario_es_obligatorio(): void
+    {
+        $this->actingAs($this->recepcion)
+            ->get('/admin/appointments/create')
+            ->assertOk()
+            ->assertDontSee('filament::components/required-mark.label')
+            ->assertSeeTextInOrder(['Inicio', '(obligatorio)', 'Fin', '(obligatorio)']);
+    }
+
     public function test_cita_nueva_solo_ofrece_pendiente_y_confirmada(): void
     {
         $this->inRollback(function (): void {
