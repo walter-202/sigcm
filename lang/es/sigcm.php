@@ -863,6 +863,7 @@ return [
     'medico_dashboard' => [
         'today' => [
             'heading' => 'Mis pacientes de hoy',
+            'search' => 'Nombre o apellido',
             'description' => 'Ordenados por llegada en sala de espera, citas confirmadas y citas pendientes del día.',
             'empty_heading' => 'Sin citas activas para hoy',
             'empty_description' => 'Cuando recepción confirme o pase a sala a tus pacientes del día, aparecerán aquí.',
@@ -894,6 +895,7 @@ return [
     'reception_today' => [
         'nav' => 'Hoy en recepción',
         'title' => 'Hoy en recepción',
+        'search' => 'Nombre, doc. o celular',
         'subtitle' => 'Recepción de pacientes, verificación de llegadas y control rápido de agenda del día.',
         'badge_tooltip' => ':in_room en sala · :expired vencidas hoy',
         'counters' => [

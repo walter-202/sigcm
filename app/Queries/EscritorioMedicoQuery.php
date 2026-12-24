@@ -40,14 +40,13 @@ final class EscritorioMedicoQuery
      */
     public function todayAppointments(int $doctorId): Builder
     {
-        $localNow = app(ClinicTimezone::class)->now();
-        $dayStart = $localNow->startOfDay()->setTimezone('UTC');
-        $dayEnd = $localNow->endOfDay()->setTimezone('UTC');
+        [$dayStart, $dayEnd] = app(ClinicTimezone::class)->todayBounds();
 
         return Appointment::query()
             ->with(['patient', 'doctor', 'medicalConsultation'])
             ->where('doctor_id', $doctorId)
-            ->whereBetween('starts_at', [$dayStart, $dayEnd])
+            ->where('starts_at', '>=', $dayStart)
+            ->where('starts_at', '<', $dayEnd)
             ->whereIn('status', AppointmentStatus::activeValues())
             ->orderByRaw("CASE status WHEN 'checked_in' THEN 1 WHEN 'confirmed' THEN 2 WHEN 'pending' THEN 3 ELSE 4 END ASC")
             ->orderByRaw("CASE WHEN status = 'checked_in' THEN updated_at ELSE starts_at END ASC");

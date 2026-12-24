@@ -46,6 +46,7 @@ class BorradoresPendientesWidget extends TableWidget
             ->heading(__('sigcm.medico_dashboard.drafts.heading'))
             ->description(__('sigcm.medico_dashboard.drafts.description'))
             ->poll('30s')
+            ->stackedOnMobile()
             ->columns([
                 TextColumn::make('occurred_at')
                     ->label(__('sigcm.fields.occurred_at'))

@@ -56,6 +56,7 @@ class CitasVencidasMedicoWidget extends TableWidget
             ->heading(__('sigcm.medico_dashboard.expired.heading'))
             ->description(__('sigcm.medico_dashboard.expired.description'))
             ->poll('30s')
+            ->stackedOnMobile()
             ->columns([
                 TextColumn::make('starts_at')
                     ->label(__('sigcm.fields.starts_at'))

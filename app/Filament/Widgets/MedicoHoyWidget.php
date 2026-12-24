@@ -46,12 +46,15 @@ class MedicoHoyWidget extends TableWidget
             ->heading(__('sigcm.medico_dashboard.today.heading'))
             ->description(__('sigcm.medico_dashboard.today.description'))
             ->poll('30s')
+            ->stackedOnMobile()
+            ->searchPlaceholder(__('sigcm.medico_dashboard.today.search'))
             ->columns([
                 TextColumn::make('starts_at')
                     ->label(__('sigcm.medico_dashboard.columns.time'))
                     ->dateTime('H:i', timezone: fn (): string => app(ClinicTimezone::class)->forCurrentSite()),
                 TextColumn::make('patient.full_name')
                     ->label(__('sigcm.fields.patient'))
+                    ->searchable(['first_names', 'last_names'])
                     ->color('primary')
                     ->url(fn (Appointment $record): string => PatientResource::getUrl('view', ['record' => $record->patient_id])),
                 TextColumn::make('status')

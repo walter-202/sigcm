@@ -114,9 +114,10 @@ class EscritorioMedicoWidgetsTest extends TestCase
             $otherDoctor->sites()->syncWithoutDetaching([$site->id]);
             $patient = Patient::query()->orderBy('id')->firstOrFail();
 
+            $this->travelTo(now()->setDate(2030, 1, 7)->setTime(12, 0));
             $localNow = app(ClinicTimezone::class)->now();
-            $dayStart = $localNow->startOfDay()->setTimezone('UTC');
-            $dayEnd = $localNow->endOfDay()->setTimezone('UTC');
+            $dayStart = $localNow->startOfDay();
+            $dayEnd = $localNow->endOfDay();
 
             DB::table('appointments')
                 ->where('doctor_id', $doctor->id)
@@ -127,16 +128,14 @@ class EscritorioMedicoWidgetsTest extends TestCase
                     'cancellation_reason' => 'Aislamiento de prueba',
                 ]);
 
-            $anchor = $localNow->hour < 1
-                ? $localNow->addMinutes(10)
-                : $localNow->subMinutes(35);
+            $anchor = $localNow->subMinutes(35);
 
             $pending = Appointment::factory()->create([
                 'patient_id' => $patient->id,
                 'doctor_id' => $doctor->id,
                 'site_id' => $site->id,
-                'starts_at' => $anchor->addMinutes(45)->setTimezone('UTC'),
-                'ends_at' => $anchor->addMinutes(60)->setTimezone('UTC'),
+                'starts_at' => $anchor->addMinutes(45),
+                'ends_at' => $anchor->addMinutes(60),
                 'status' => AppointmentStatus::Pending,
                 'reason' => 'Cita pendiente de hoy',
             ]);
@@ -145,8 +144,8 @@ class EscritorioMedicoWidgetsTest extends TestCase
                 'patient_id' => $patient->id,
                 'doctor_id' => $doctor->id,
                 'site_id' => $site->id,
-                'starts_at' => $anchor->addMinutes(30)->setTimezone('UTC'),
-                'ends_at' => $anchor->addMinutes(45)->setTimezone('UTC'),
+                'starts_at' => $anchor->addMinutes(30),
+                'ends_at' => $anchor->addMinutes(45),
                 'status' => AppointmentStatus::Confirmed,
                 'reason' => 'Cita confirmada de hoy',
             ]);
@@ -155,8 +154,8 @@ class EscritorioMedicoWidgetsTest extends TestCase
                 'patient_id' => $patient->id,
                 'doctor_id' => $doctor->id,
                 'site_id' => $site->id,
-                'starts_at' => $anchor->addMinutes(15)->setTimezone('UTC'),
-                'ends_at' => $anchor->addMinutes(30)->setTimezone('UTC'),
+                'starts_at' => $anchor->addMinutes(15),
+                'ends_at' => $anchor->addMinutes(30),
                 'status' => AppointmentStatus::CheckedIn,
                 'reason' => 'En sala recién llegado',
             ]);
@@ -166,8 +165,8 @@ class EscritorioMedicoWidgetsTest extends TestCase
                 'patient_id' => $patient->id,
                 'doctor_id' => $doctor->id,
                 'site_id' => $site->id,
-                'starts_at' => $anchor->setTimezone('UTC'),
-                'ends_at' => $anchor->addMinutes(15)->setTimezone('UTC'),
+                'starts_at' => $anchor,
+                'ends_at' => $anchor->addMinutes(15),
                 'status' => AppointmentStatus::CheckedIn,
                 'reason' => 'En sala con mayor espera',
             ]);
@@ -179,8 +178,8 @@ class EscritorioMedicoWidgetsTest extends TestCase
                 'patient_id' => $otherPatient->id,
                 'doctor_id' => $otherDoctor->id,
                 'site_id' => $site->id,
-                'starts_at' => $anchor->setTimezone('UTC'),
-                'ends_at' => $anchor->addMinutes(15)->setTimezone('UTC'),
+                'starts_at' => $anchor,
+                'ends_at' => $anchor->addMinutes(15),
                 'status' => AppointmentStatus::CheckedIn,
                 'reason' => 'Cita de otro médico hoy',
             ]);
@@ -234,6 +233,7 @@ class EscritorioMedicoWidgetsTest extends TestCase
 
             Livewire::test(BorradoresPendientesWidget::class)
                 ->assertOk()
+                ->assertSeeHtml('fi-ta-table-stacked-on-mobile')
                 ->assertCanSeeTableRecords([$ownDraft])
                 ->assertCanNotSeeTableRecords([$ownSigned, $foreignDraft]);
         });

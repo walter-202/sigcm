@@ -82,6 +82,19 @@ final class ClinicTimezone
         return CarbonImmutable::now($this->forCurrentSite());
     }
 
+    /**
+     * Medianoches de la sede, con el desplazamiento explícito para timestamptz.
+     * Los parámetros DateTime de Laravel pierden el desplazamiento al formatearse.
+     *
+     * @return array{string, string} Inicio incluido y fin excluido.
+     */
+    public function todayBounds(): array
+    {
+        $start = $this->now()->startOfDay();
+
+        return [$start->toIso8601String(), $start->addDay()->toIso8601String()];
+    }
+
     private function isValid(string $timezone): bool
     {
         return $timezone !== '' && in_array($timezone, timezone_identifiers_list(), true);

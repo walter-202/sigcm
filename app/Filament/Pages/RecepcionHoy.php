@@ -15,6 +15,7 @@ use App\Filament\Resources\CashSessions\CashSessionResource;
 use App\Filament\Resources\Patients\PatientResource;
 use App\Models\Appointment;
 use App\Models\CashSession;
+use App\Models\Doctor;
 use App\Queries\RecepcionHoyQuery;
 use App\Support\Appointments\AppointmentStatusPolicy;
 use App\Support\Database\PostgresErrorTranslator;
@@ -172,9 +173,13 @@ class RecepcionHoy extends Page implements HasTable
         return $table
             ->query(fn (): Builder => app(RecepcionHoyQuery::class)->todayAppointments())
             ->poll('30s')
+            ->stackedOnMobile()
+            ->searchPlaceholder(__('sigcm.reception_today.search'))
+            ->defaultSort(fn (Builder $query): Builder => app(RecepcionHoyQuery::class)->orderByArrival($query, $this->getTableGrouping() !== null))
             ->persistFiltersInSession()
             ->groups([
                 Group::make('doctor.last_names')
+                    ->getKeyFromRecordUsing(fn (Appointment $record): int => $record->doctor_id)
                     ->label(__('sigcm.fields.doctor'))
                     ->getTitleFromRecordUsing(fn (Appointment $record): string => $record->doctor->full_name ?? '-')
                     ->collapsible(),
@@ -186,6 +191,7 @@ class RecepcionHoy extends Page implements HasTable
                     ->dateTime('H:i', timezone: fn (): string => app(ClinicTimezone::class)->forCurrentSite()),
                 TextColumn::make('patient.full_name')
                     ->label(__('sigcm.fields.patient'))
+                    ->searchable(['first_names', 'last_names', 'document_number', 'phone'])
                     ->color('primary')
                     ->url(fn (Appointment $record): string => PatientResource::getUrl('view', ['record' => $record->patient_id]))
                     ->description(fn (Appointment $record): string => app(RecepcionHoyQuery::class)->patientMetaLine($record))
@@ -224,7 +230,11 @@ class RecepcionHoy extends Page implements HasTable
                     ->options(AppointmentStatus::class),
                 SelectFilter::make('doctor_id')
                     ->label(__('sigcm.fields.doctor'))
-                    ->relationship('doctor', 'last_names'),
+                    ->relationship('doctor', 'last_names', modifyQueryUsing: fn (Builder $query): Builder => $query
+                        ->whereIn('doctors.id', app(RecepcionHoyQuery::class)->todayAppointments()->select('doctor_id')))
+                    ->getOptionLabelFromRecordUsing(fn (Doctor $record): string => $record->full_name)
+                    ->searchable(['first_names', 'last_names'])
+                    ->preload(),
             ])
             ->recordActions([
                 Action::make('confirmar')

@@ -10,7 +10,6 @@ use App\Models\Patient;
 use App\Models\PatientAllergy;
 use App\Models\User;
 use App\Support\Sites\ClinicTimezone;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -28,14 +27,13 @@ final class RecepcionHoyQuery
     }
 
     /**
-     * Citas del día actual en la sede vigente (`SiteScope`), ordenadas por
-     * llegada en sala primero y luego por hora programada.
+     * Citas del día actual en la sede vigente (`SiteScope`).
      *
      * @return Builder<Appointment>
      */
     public function todayAppointments(): Builder
     {
-        [$dayStart, $dayEnd] = $this->utcTodayBounds();
+        [$dayStart, $dayEnd] = app(ClinicTimezone::class)->todayBounds();
 
         return Appointment::query()
             ->with([
@@ -46,27 +44,45 @@ final class RecepcionHoyQuery
                 'medicalConsultation',
                 'charge',
             ])
-            ->whereBetween('starts_at', [$dayStart, $dayEnd])
+            ->where('starts_at', '>=', $dayStart)
+            ->where('starts_at', '<', $dayEnd);
+    }
+
+    /**
+     * Orden de atención dentro de cada grupo de médico o de la lista sin agrupar.
+     *
+     * @param  Builder<Appointment>  $query
+     * @return Builder<Appointment>
+     */
+    public function orderByArrival(Builder $query, bool $grouped): Builder
+    {
+        if ($grouped) {
+            $query->orderBy('doctor_id');
+        }
+
+        return $query
             ->orderByRaw("CASE status WHEN 'checked_in' THEN 1 WHEN 'confirmed' THEN 2 WHEN 'pending' THEN 3 ELSE 4 END ASC")
             ->orderByRaw("CASE WHEN status = 'checked_in' THEN updated_at ELSE starts_at END ASC");
     }
 
     public function checkedInCountToday(): int
     {
-        [$dayStart, $dayEnd] = $this->utcTodayBounds();
+        [$dayStart, $dayEnd] = app(ClinicTimezone::class)->todayBounds();
 
         return Appointment::query()
-            ->whereBetween('starts_at', [$dayStart, $dayEnd])
+            ->where('starts_at', '>=', $dayStart)
+            ->where('starts_at', '<', $dayEnd)
             ->where('status', AppointmentStatus::CheckedIn->value)
             ->count();
     }
 
     public function expiredCountToday(): int
     {
-        [$dayStart, $dayEnd] = $this->utcTodayBounds();
+        [$dayStart, $dayEnd] = app(ClinicTimezone::class)->todayBounds();
 
         return Appointment::query()
-            ->whereBetween('starts_at', [$dayStart, $dayEnd])
+            ->where('starts_at', '>=', $dayStart)
+            ->where('starts_at', '<', $dayEnd)
             ->where('status', AppointmentStatus::Expired->value)
             ->count();
     }
@@ -139,18 +155,5 @@ final class RecepcionHoyQuery
         }
 
         return implode(' · ', $parts);
-    }
-
-    /**
-     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
-     */
-    private function utcTodayBounds(): array
-    {
-        $localNow = app(ClinicTimezone::class)->now();
-
-        return [
-            $localNow->startOfDay()->setTimezone('UTC'),
-            $localNow->endOfDay()->setTimezone('UTC'),
-        ];
     }
 }

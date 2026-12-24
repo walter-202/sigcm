@@ -174,6 +174,7 @@ final class PatientClinicalContext
                             ->compact()
                             ->schema([
                                 TextEntry::make('no_recent_consultations')
+                                    ->label(__('sigcm.consultation.context_panel.recent_consultations'))
                                     ->hiddenLabel()
                                     ->color('gray')
                                     ->visible(fn (Get $get, ?MedicalConsultation $record): bool => (self::resolve($get, $record)['recent_consultations'] ?? collect())->isEmpty())
