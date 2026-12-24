@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'credentials' => [
+        'nav' => 'Credenciales SIAT',
+        'title' => 'Credenciales SIAT Bolivia',
+        'subtitle' => 'Configure el NIT, token delegado cifrado y catálogo SIN por sede.',
+        'sections' => [
+            'context' => 'Sede y ambiente',
+            'issuer' => 'Datos fiscales del emisor',
+            'catalog' => 'Catálogo SIN y sector',
+            'secret' => 'Token delegado (cifrado)',
+        ],
+        'fields' => [
+            'site_id' => 'Sede',
+            'environment' => 'Ambiente',
+            'base_url' => 'URL base SIAT',
+            'nit' => 'NIT emisor',
+            'codigo_sistema' => 'Código de sistema',
+            'modalidad' => 'Modalidad',
+            'ambiente' => 'Código ambiente SIN',
+            'sucursal' => 'Código sucursal',
+            'punto_venta' => 'Punto de venta',
+            'razon_social' => 'Razón social emisor',
+            'municipio' => 'Municipio',
+            'sector' => 'Documento sector',
+            'actividad_economica' => 'Actividad económica',
+            'codigo_producto_sin' => 'Código producto SIN',
+            'codigo_producto' => 'Código producto interno',
+            'unidad_medida' => 'Unidad de medida',
+            'leyenda' => 'Leyenda Ley N° 453',
+            'token' => 'Token delegado SIN',
+            'token_helper' => 'Por seguridad nunca se muestra el token guardado. Déjelo vacío para conservar el actual.',
+        ],
+        'environments' => [
+            'pilot' => 'Piloto (pruebas SIN)',
+            'production' => 'Producción',
+        ],
+        'actions' => [
+            'save' => 'Guardar credenciales',
+            'sync_codes' => 'Renovar CUIS / CUFD',
+        ],
+        'messages' => [
+            'saved' => 'Credenciales SIAT guardadas correctamente.',
+            'codes_synced' => 'Códigos CUIS y CUFD renovados y almacenados.',
+            'codes_failed' => 'No se pudieron obtener los códigos SIAT.',
+            'incomplete' => 'Complete las credenciales SIAT antes de renovar códigos.',
+            'token_configured' => 'Token delegado configurado en bóveda cifrada.',
+            'token_missing' => 'Sin token delegado guardado todavía.',
+            'cuis_status' => 'CUIS vigente: :code (hasta :until)',
+            'cufd_status' => 'CUFD vigente: :code (hasta :until)',
+            'codes_pending' => 'Sin CUIS/CUFD vigente en caché; se solicitarán al emitir.',
+        ],
+    ],
+    'invoices' => [
+        'nav' => 'Facturas SIAT',
+        'singular' => 'Factura SIAT',
+        'plural' => 'Facturas SIAT',
+        'columns' => [
+            'invoice_number' => 'N° Factura',
+            'cuf' => 'CUF',
+            'sector' => 'Sector',
+            'buyer' => 'Comprador',
+            'document' => 'Documento',
+            'amount' => 'Monto',
+            'status' => 'Estado',
+            'issued_at' => 'Emitida',
+        ],
+        'actions' => [
+            'emit' => 'Emitir factura SIAT',
+            'consult' => 'Consultar estado',
+            'download_xml' => 'Descargar XML',
+        ],
+        'messages' => [
+            'emitted' => 'Factura SIAT emitida (N° :number · :status).',
+            'emit_failed' => 'Error al emitir factura SIAT',
+            'consulted' => 'Estado actualizado: :status.',
+            'consult_failed' => 'Error al consultar factura SIAT',
+            'xml_missing' => 'No se encontró el archivo XML de esta factura.',
+        ],
+    ],
+    'emit_form' => [
+        'buyer_name' => 'Nombre o razón social',
+        'buyer_document' => 'CI o NIT',
+        'buyer_complement' => 'Complemento (opcional)',
+        'buyer_doc_type' => 'Tipo de documento',
+        'sector' => 'Documento sector',
+    ],
+];

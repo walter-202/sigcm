@@ -1,0 +1,367 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Walter\Cobros\Siat\Services;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Walter\Cobros\CobrosServiceProvider;
+use Walter\Cobros\Enums\PaymentMethod;
+use Walter\Cobros\Enums\PaymentStatus;
+use Walter\Cobros\Models\Charge;
+use Walter\Cobros\Models\Payment;
+use Walter\Cobros\Siat\Data\SiatCredentials;
+use Walter\Cobros\Siat\Data\SiatEmitRequest;
+use Walter\Cobros\Siat\Data\SiatInvoiceItem;
+use Walter\Cobros\Siat\Enums\SiatInvoiceStatus;
+use Walter\Cobros\Siat\Events\SiatInvoiceEmitted;
+use Walter\Cobros\Siat\Events\SiatInvoiceFailed;
+use Walter\Cobros\Siat\Events\SiatInvoiceStatusUpdated;
+use Walter\Cobros\Siat\Exceptions\SiatException;
+use Walter\Cobros\Siat\Http\SiatClient;
+use Walter\Cobros\Siat\Models\SiatInvoice;
+use Walter\Cobros\Siat\Support\SiatCredentialRepository;
+use Walter\Cobros\Siat\Support\SiatCuf;
+use Walter\Cobros\Siat\Support\SiatInvoiceXml;
+
+/**
+ * Orquesta emisión y verificación de facturas SIAT sin alterar jamás el estado del cobro.
+ *
+ * A diferencia de guardar el intento fallido dentro de una transacción que se revierte,
+ * este servicio reserva el correlativo en una transacción corta, ejecuta el SOAP fuera
+ * del lock de base de datos y persiste siempre el resultado (validada, observada o fallida).
+ */
+final class SiatInvoiceService
+{
+    public function __construct(
+        private readonly SiatCredentialRepository $credentialsRepository,
+    ) {}
+
+    public function emit(SiatEmitRequest $request): SiatInvoice
+    {
+        $charge = $this->reloadCharge($request->charge);
+        $this->assertChargeBillable($charge);
+
+        /** @var SiatInvoice|null $existingAccepted */
+        $existingAccepted = SiatInvoice::query()
+            ->withoutGlobalScopes()
+            ->where('charge_id', $charge->getKey())
+            ->where('status', SiatInvoiceStatus::Accepted->value)
+            ->first();
+
+        if ($existingAccepted instanceof SiatInvoice) {
+            return $existingAccepted;
+        }
+
+        $tenantColumn = Charge::cobrosTenantColumn();
+        $tenantId = $charge->getAttribute($tenantColumn);
+        $tenantId = $tenantId === null ? null : (int) $tenantId;
+
+        $credentials = $this->credentialsRepository->forTenant($tenantId, $request->environment);
+
+        if (! $credentials->isComplete()) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.incomplete_credentials'));
+        }
+
+        if (! $credentials->isComputarizada()) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.unsupported_modality'));
+        }
+
+        [$buyerDoc, $buyerComplement] = $request->buyer->resolvedDocument();
+
+        if ($buyerDoc === '') {
+            throw new SiatException((string) __('cobros-siat::messages.errors.missing_buyer_document'));
+        }
+
+        $sector = $request->sector ?? $credentials->sector;
+        $timezone = (string) config('cobros-siat.timezone', 'America/La_Paz');
+        $issuedAt = $request->issuedAt !== null
+            ? CarbonImmutable::instance($request->issuedAt)->setTimezone($timezone)
+            : CarbonImmutable::now($timezone);
+
+        $client = new SiatClient($credentials);
+        $credentials = $this->ensureFreshCodes($tenantId, $credentials, $client, $request->environment, $request->emittedByUserId);
+        $cuis = $credentials->freshCuis($issuedAt);
+        $cufd = $credentials->freshCufd($issuedAt);
+
+        if ($cuis === null || $cufd === null) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.codes_unavailable'));
+        }
+
+        $items = $request->items !== []
+            ? $request->items
+            : [
+                new SiatInvoiceItem(
+                    description: trim((string) $charge->concept) !== ''
+                        ? (string) $charge->concept
+                        : (string) __('cobros-siat::messages.generic_service'),
+                    unitPriceCents: $charge->amount->cents,
+                ),
+            ];
+
+        $paymentMethod = $request->paymentMethod ?? $this->resolvePaymentMethod($charge);
+        $issuerAddress = trim($request->issuerAddress) !== ''
+            ? trim($request->issuerAddress)
+            : ($cufd['direccion'] ?? $credentials->municipio);
+
+        /** @var array{invoice: SiatInvoice, xml: string} $prepared */
+        $prepared = DB::transaction(function () use (
+            $charge,
+            $tenantColumn,
+            $tenantId,
+            $credentials,
+            $sector,
+            $request,
+            $buyerDoc,
+            $buyerComplement,
+            $cufd,
+            $issuedAt,
+            $items,
+            $paymentMethod,
+            $issuerAddress,
+        ): array {
+            $existing = SiatInvoice::query()
+                ->withoutGlobalScopes()
+                ->where('charge_id', $charge->getKey())
+                ->where('status', SiatInvoiceStatus::Accepted->value)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing instanceof SiatInvoice) {
+                return ['invoice' => $existing, 'xml' => ''];
+            }
+
+            $number = $this->nextInvoiceNumber($tenantColumn, $tenantId);
+            $cuf = SiatCuf::make(
+                nit: $credentials->nit,
+                issuedAt: $issuedAt,
+                sucursal: $credentials->sucursal,
+                modalidad: $credentials->modalidad,
+                tipoEmision: SiatCredentials::EMISION_ONLINE,
+                tipoFactura: SiatCredentials::TIPO_FACTURA_CREDITO_FISCAL,
+                tipoDocumentoSector: $sector->value,
+                numeroFactura: $number,
+                puntoVenta: $credentials->puntoVenta,
+                codigoControl: $cufd['control'],
+            );
+
+            $xml = SiatInvoiceXml::build(
+                credentials: $credentials,
+                sector: $sector,
+                buyer: $request->buyer,
+                items: $items,
+                invoiceNumber: $number,
+                cuf: $cuf,
+                cufd: $cufd['codigo'],
+                issuedAt: $issuedAt,
+                issuerAddress: $issuerAddress,
+                issuerPhone: $request->issuerPhone,
+                paymentMethod: $paymentMethod,
+                usuario: $request->issuedBy,
+                hospitalMetadata: $request->hospitalMetadata,
+            );
+
+            $disk = (string) config('cobros-siat.storage.disk', 'local');
+            $prefix = trim((string) config('cobros-siat.storage.prefix', 'siat-invoices'), '/');
+            $tenantSegment = $tenantId === null ? 'global' : 'site-'.$tenantId;
+            $path = sprintf('%s/%s/charge-%d-%s.xml', $prefix, $tenantSegment, (int) $charge->getKey(), $cuf);
+
+            Storage::disk($disk)->put($path, $xml);
+
+            /** @var SiatInvoice $invoice */
+            $invoice = SiatInvoice::query()->create([
+                $tenantColumn => $tenantId,
+                'charge_id' => $charge->getKey(),
+                'sector_code' => $sector,
+                'invoice_number' => $number,
+                'cuf' => $cuf,
+                'cufd' => $cufd['codigo'],
+                'status' => SiatInvoiceStatus::Pending,
+                'issued_at' => $issuedAt,
+                'amount_cents' => $charge->amount->cents,
+                'currency' => $charge->amount->currency,
+                'buyer_document' => $buyerDoc,
+                'buyer_complement' => $buyerComplement,
+                'buyer_name' => mb_substr(trim($request->buyer->name), 0, 160),
+                'xml_sha256' => hash('sha256', $xml),
+                'xml_disk' => $disk,
+                'xml_path' => $path,
+                'emitted_by' => $request->emittedByUserId,
+            ]);
+
+            return ['invoice' => $invoice, 'xml' => $xml];
+        });
+
+        $invoice = $prepared['invoice'];
+
+        if ($prepared['xml'] === '' && $invoice->isAccepted()) {
+            return $invoice;
+        }
+
+        try {
+            $result = $client->recepcionFactura($cuis, $cufd['codigo'], $prepared['xml'], $issuedAt, $sector);
+        } catch (SiatException $exception) {
+            $invoice->forceFill([
+                'status' => SiatInvoiceStatus::Failed,
+                'error_message' => $exception->getMessage(),
+            ])->save();
+
+            SiatInvoiceFailed::dispatch($invoice, $exception->getMessage());
+
+            throw $exception;
+        }
+
+        $invoice->forceFill([
+            'status' => $result->status,
+            'codigo_estado' => $result->codigoEstado,
+            'codigo_recepcion' => $result->codigoRecepcion,
+            'error_message' => $result->status === SiatInvoiceStatus::Accepted ? null : $result->mensaje,
+        ])->save();
+
+        $invoice = $invoice->fresh() ?? $invoice;
+        SiatInvoiceEmitted::dispatch($invoice);
+
+        return $invoice;
+    }
+
+    public function consult(SiatInvoice $invoice, ?string $environment = null): SiatInvoice
+    {
+        $tenantColumn = Charge::cobrosTenantColumn();
+        $tenantId = $invoice->getAttribute($tenantColumn);
+        $tenantId = $tenantId === null ? null : (int) $tenantId;
+
+        $credentials = $this->credentialsRepository->forTenant($tenantId, $environment);
+
+        if (! $credentials->isComplete()) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.incomplete_credentials'));
+        }
+
+        $client = new SiatClient($credentials);
+        $credentials = $this->ensureFreshCodes($tenantId, $credentials, $client, $environment, null);
+        $cuis = $credentials->freshCuis();
+        $cufd = $credentials->freshCufd();
+
+        if ($cuis === null || $cufd === null) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.codes_unavailable'));
+        }
+
+        $result = $client->verificacionEstadoFactura(
+            cuis: $cuis,
+            cufd: $cufd['codigo'],
+            cuf: (string) $invoice->cuf,
+            sector: $invoice->sector_code,
+        );
+
+        $invoice->forceFill([
+            'status' => $result->status,
+            'codigo_estado' => $result->codigoEstado,
+            'codigo_recepcion' => $result->codigoRecepcion ?? $invoice->codigo_recepcion,
+            'error_message' => $result->status === SiatInvoiceStatus::Accepted ? null : $result->mensaje,
+        ])->save();
+
+        $invoice = $invoice->fresh() ?? $invoice;
+        SiatInvoiceStatusUpdated::dispatch($invoice);
+
+        return $invoice;
+    }
+
+    private function reloadCharge(Charge $charge): Charge
+    {
+        /** @var class-string<Charge> $chargeModel */
+        $chargeModel = CobrosServiceProvider::chargeModel();
+
+        /** @var Charge $fresh */
+        $fresh = $chargeModel::query()
+            ->withoutGlobalScopes()
+            ->with('payments')
+            ->whereKey($charge->getKey())
+            ->firstOrFail();
+
+        return $fresh;
+    }
+
+    private function assertChargeBillable(Charge $charge): void
+    {
+        if ($charge->isVoided()) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.charge_voided'));
+        }
+
+        if (! $charge->isPaid() || $charge->balance()->cents > 0) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.charge_not_paid'));
+        }
+
+        if (strtoupper($charge->amount->currency) !== 'BOB') {
+            throw new SiatException((string) __('cobros-siat::messages.errors.unsupported_currency', [
+                'currency' => $charge->amount->currency,
+            ]));
+        }
+    }
+
+    private function resolvePaymentMethod(Charge $charge): PaymentMethod
+    {
+        $completed = $charge->payments->first(
+            static fn (Payment $payment): bool => $payment->status === PaymentStatus::Completed,
+        );
+
+        if (! $completed instanceof Payment) {
+            return PaymentMethod::Cash;
+        }
+
+        return $completed->method;
+    }
+
+    private function ensureFreshCodes(
+        ?int $tenantId,
+        SiatCredentials $credentials,
+        SiatClient $client,
+        ?string $environment,
+        ?int $actorId,
+    ): SiatCredentials {
+        $codes = [];
+
+        if ($credentials->freshCuis() === null) {
+            $cuis = $client->cuis();
+            $codes['cuis'] = $cuis['codigo'];
+            $codes['cuis_expires_at'] = $cuis['fechaVigencia']->toIso8601String();
+            $credentials = $credentials->withCodes($codes);
+        }
+
+        if ($credentials->freshCufd() === null) {
+            $cuisCode = $credentials->freshCuis();
+
+            if ($cuisCode === null) {
+                throw new SiatException((string) __('cobros-siat::messages.errors.codes_unavailable'));
+            }
+
+            $cufd = $client->cufd($cuisCode);
+            $codes['cufd'] = $cufd['codigo'];
+            $codes['cufd_control'] = $cufd['codigoControl'];
+            $codes['cufd_expires_at'] = $cufd['fechaVigencia']->toIso8601String();
+            $codes['cufd_address'] = $cufd['direccion'];
+            $credentials = $credentials->withCodes($codes);
+        }
+
+        if ($codes !== []) {
+            $this->credentialsRepository->save($tenantId, $credentials, $environment, $actorId);
+        }
+
+        return $credentials;
+    }
+
+    private function nextInvoiceNumber(string $tenantColumn, ?int $tenantId): int
+    {
+        $query = SiatInvoice::query()->withoutGlobalScopes();
+
+        if ($tenantId === null) {
+            $query->whereNull($tenantColumn);
+        } else {
+            $query->where($tenantColumn, $tenantId);
+        }
+
+        $max = (int) $query->lockForUpdate()->max('invoice_number');
+
+        return $max + 1;
+    }
+}

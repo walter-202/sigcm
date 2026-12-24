@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'credentials' => [
+        'nav' => 'SIAT Credentials',
+        'title' => 'SIAT Bolivia Credentials',
+        'subtitle' => 'Configure NIT, encrypted delegated token, and SIN catalog per site.',
+        'sections' => [
+            'context' => 'Site & environment',
+            'issuer' => 'Issuer fiscal details',
+            'catalog' => 'SIN catalog & sector',
+            'secret' => 'Delegated token (encrypted)',
+        ],
+        'fields' => [
+            'site_id' => 'Site',
+            'environment' => 'Environment',
+            'base_url' => 'SIAT Base URL',
+            'nit' => 'Issuer NIT',
+            'codigo_sistema' => 'System code',
+            'modalidad' => 'Modality',
+            'ambiente' => 'SIN environment code',
+            'sucursal' => 'Branch code',
+            'punto_venta' => 'POS code',
+            'razon_social' => 'Issuer legal name',
+            'municipio' => 'Municipality',
+            'sector' => 'Document sector',
+            'actividad_economica' => 'Economic activity',
+            'codigo_producto_sin' => 'SIN product code',
+            'codigo_producto' => 'Internal product code',
+            'unidad_medida' => 'Unit of measure',
+            'leyenda' => 'Ley N° 453 legend',
+            'token' => 'SIN delegated token',
+            'token_helper' => 'Stored tokens are never displayed. Leave blank to keep the current token.',
+        ],
+        'environments' => [
+            'pilot' => 'Pilot (testing)',
+            'production' => 'Production',
+        ],
+        'actions' => [
+            'save' => 'Save credentials',
+            'sync_codes' => 'Refresh CUIS / CUFD',
+        ],
+        'messages' => [
+            'saved' => 'SIAT credentials saved.',
+            'codes_synced' => 'CUIS and CUFD codes refreshed.',
+            'codes_failed' => 'Could not refresh SIAT codes.',
+            'incomplete' => 'Complete SIAT credentials before refreshing codes.',
+            'token_configured' => 'Delegated token stored in encrypted vault.',
+            'token_missing' => 'No delegated token stored yet.',
+            'cuis_status' => 'Valid CUIS: :code (until :until)',
+            'cufd_status' => 'Valid CUFD: :code (until :until)',
+            'codes_pending' => 'No cached CUIS/CUFD; they will be requested on emit.',
+        ],
+    ],
+    'invoices' => [
+        'nav' => 'SIAT Invoices',
+        'singular' => 'SIAT Invoice',
+        'plural' => 'SIAT Invoices',
+        'columns' => [
+            'invoice_number' => 'Invoice #',
+            'cuf' => 'CUF',
+            'sector' => 'Sector',
+            'buyer' => 'Buyer',
+            'document' => 'Document',
+            'amount' => 'Amount',
+            'status' => 'Status',
+            'issued_at' => 'Issued',
+        ],
+        'actions' => [
+            'emit' => 'Emit SIAT invoice',
+            'consult' => 'Consult status',
+            'download_xml' => 'Download XML',
+        ],
+        'messages' => [
+            'emitted' => 'SIAT invoice emitted (# :number · :status).',
+            'emit_failed' => 'SIAT invoice emission failed',
+            'consulted' => 'Status updated: :status.',
+            'consult_failed' => 'SIAT status check failed',
+            'xml_missing' => 'XML file for this invoice was not found.',
+        ],
+    ],
+    'emit_form' => [
+        'buyer_name' => 'Buyer name / legal name',
+        'buyer_document' => 'ID or NIT',
+        'buyer_complement' => 'Complement (optional)',
+        'buyer_doc_type' => 'Document type',
+        'sector' => 'Document sector',
+    ],
+];
