@@ -172,6 +172,8 @@ return [
     ],
 
     'notifications' => [
+        'reported_title' => 'Pago informado',
+        'reported_body' => 'Se registró un pago pendiente de verificación en tu sede.',
         'pending_title' => 'Transferencia por verificar',
         'pending_body' => 'Llegó un pago de :amount con referencia :reference. Revísalo y confírmalo.',
         'verified_title' => 'Pago verificado',

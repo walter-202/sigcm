@@ -6,6 +6,7 @@ namespace App\Actions\Cobros;
 
 use App\Models\User;
 use App\Notifications\Cobros\PaymentVerificationResultNotification;
+use App\Support\Settings\SettingsReader;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use RuntimeException;
@@ -120,6 +121,10 @@ final class VerificarPago
      */
     private function notifyRegisteredBy(Payment $payment, string $result, ?string $reason = null): void
     {
+        if (! app(SettingsReader::class)->databaseNotificationsEnabled()) {
+            return;
+        }
+
         $registeredBy = $payment->getAttribute('registered_by');
 
         if ($registeredBy === null) {

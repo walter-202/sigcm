@@ -66,6 +66,9 @@ class NotificationSettings extends Settings
      */
     public bool $notify_diagnostic_report_registered = true;
 
+    /** Aviso informativo a recepción, independiente de la tarea del verificador. */
+    public bool $notify_payment_reported = true;
+
     public static function group(): string
     {
         return 'notifications';

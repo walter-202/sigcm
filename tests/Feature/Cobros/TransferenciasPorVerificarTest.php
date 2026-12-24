@@ -18,6 +18,7 @@ use App\Models\Service;
 use App\Models\ServicePrice;
 use App\Models\Site;
 use App\Models\User;
+use App\Settings\NotificationSettings;
 use App\Support\Sites\CurrentSite;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Placeholder;
@@ -456,6 +457,88 @@ class TransferenciasPorVerificarTest extends TestCase
 
             Livewire::test(ListCharges::class)->assertOk();
             $this->assertNull(ChargeResource::getNavigationBadge());
+        });
+    }
+
+    public function test_pago_informado_avisa_solo_a_recepcion_de_la_sede_sin_datos_del_pago(): void
+    {
+        $this->enTransaccion(function (): void {
+            $sedes = $this->sedes();
+            $recepcion = $this->usuario('recepcion@sigcm.local', 'recepcion', $sedes['central']);
+            $adminSede = $this->usuario('admin@sigcm.local', 'admin_sede', $sedes['central']);
+
+            $otraSede = $this->usuario('recepcion.norte@sigcm.local', 'recepcion', $sedes['norte']);
+            $this->actingAs($recepcion);
+            app(CurrentSite::class)->set($sedes['central']->id);
+
+            $cobro = $this->cobroEn($sedes['central']);
+            $this->transferenciaPendiente($cobro);
+
+            $notifications = $adminSede->notifications()->get();
+
+            $this->assertCount(1, $notifications, 'El administrador de la sede debe recibir el aviso.');
+
+            $this->assertSame(0, $otraSede->notifications()->count());
+            $data = $recepcion->notifications()->sole()->data;
+            $this->assertSame(__('caja.notifications.reported_title'), $data['title']);
+            $this->assertSame(__('sigcm.notifications.view_action'), $data['actions'][0]['label']);
+            $this->assertStringContainsString('/charges/'.$cobro->id, $data['actions'][0]['url']);
+            $this->assertStringNotContainsString('TRF-PENDIENTE-1', $data['body']);
+            $this->assertStringNotContainsString('100', $data['body']);
+            $this->assertFalse($recepcion->can('Verify:Payment'));
+        });
+    }
+
+    public function test_desactivar_el_aviso_a_recepcion_conserva_la_tarea_del_verificador(): void
+    {
+        $this->enTransaccion(function (): void {
+            $settings = app(NotificationSettings::class);
+            $settings->notify_payment_reported = false;
+            $settings->save();
+            $site = $this->sedes()['central'];
+            $recepcion = $this->usuario('recepcion@sigcm.local', 'recepcion', $site);
+            $admin = $this->usuario('admin@sigcm.local', 'admin_sede', $site);
+            $this->actingAs($recepcion);
+            app(CurrentSite::class)->set($site->id);
+
+            $this->transferenciaPendiente($this->cobroEn($site));
+
+            $this->assertSame(1, $admin->notifications()->count());
+            $this->assertSame(0, $recepcion->notifications()->count());
+        });
+    }
+
+    public function test_canal_desactivado_no_envia_resultado(): void
+    {
+        $this->enTransaccion(function (): void {
+            $settings = app(NotificationSettings::class);
+            $settings->database_channel_enabled = false;
+            $settings->save();
+            $sedes = $this->sedes();
+            $recepcion = $this->usuario('recepcion@sigcm.local', 'recepcion', $sedes['central']);
+            $adminSede = $this->usuario('admin@sigcm.local', 'admin_sede', $sedes['central']);
+
+            $this->actingAs($recepcion);
+            app(CurrentSite::class)->set($sedes['central']->id);
+
+            $cobro = $this->cobroEn($sedes['central']);
+            $this->transferenciaPendiente($cobro);
+
+            $this->assertCount(0, $adminSede->notifications()->get());
+            $this->assertCount(0, $recepcion->notifications()->get());
+
+            $payment = $cobro->payments()->where('status', PaymentStatus::PendingVerification->value)->firstOrFail();
+
+            $this->actingAs($adminSede);
+
+            Livewire::test(ViewCharge::class, ['record' => $cobro->getRouteKey()])
+                ->callAction('verificarPago', data: ['payment_id' => $payment->id])
+                ->assertHasNoActionErrors();
+
+            $this->assertSame(PaymentStatus::Completed, $payment->refresh()->status);
+
+            $notifications = $recepcion->notifications()->get();
+            $this->assertCount(0, $notifications);
         });
     }
 }

@@ -64,6 +64,7 @@ return [
         'notify_appointment_today_tomorrow_changed' => 'Citas de hoy o mañana creadas, reprogramadas o canceladas (aviso al médico)',
         'notify_appointment_expired' => 'Cita marcada como vencida (aviso al médico y recepción)',
         'notify_unsigned_draft_24h' => 'Borrador clínico sin firmar con más de 24 h (aviso al médico)',
+        'notify_payment_reported' => 'Pago informado (aviso a recepción de la sede)',
         'notify_diagnostic_report_registered' => 'Informe diagnóstico registrado (aviso al médico solicitante)',
         'notify_appointment_confirmed' => 'Avisar cuando se confirma una cita',
         'notify_appointment_cancelled' => 'Avisar cuando se cancela una cita',

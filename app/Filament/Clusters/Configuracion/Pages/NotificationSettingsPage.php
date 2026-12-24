@@ -78,6 +78,8 @@ class NotificationSettingsPage extends SettingsPage
                             ->label(__('ajustes.notifications.notify_unsigned_draft_24h')),
                         Toggle::make('notify_diagnostic_report_registered')
                             ->label(__('ajustes.notifications.notify_diagnostic_report_registered')),
+                        Toggle::make('notify_payment_reported')
+                            ->label(__('ajustes.notifications.notify_payment_reported')),
                         Toggle::make('notify_appointment_confirmed')
                             ->label(__('ajustes.notifications.notify_appointment_confirmed')),
                         Toggle::make('notify_appointment_cancelled')

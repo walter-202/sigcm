@@ -208,6 +208,11 @@ final class SettingsReader
         return $this->guard(fn (): bool => (bool) $this->notifications()->notify_unsigned_draft_24h, true);
     }
 
+    public function notifyPaymentReported(): bool
+    {
+        return $this->guard(fn (): bool => (bool) $this->notifications()->notify_payment_reported, true);
+    }
+
     public function notifyDiagnosticReportRegistered(): bool
     {
         return $this->guard(fn (): bool => (bool) $this->notifications()->notify_diagnostic_report_registered, true);

@@ -20,6 +20,16 @@ use Walter\Cobros\Models\Payment;
  */
 final class PaymentNotificationFactory
 {
+    public static function reported(Payment $payment): Notification
+    {
+        return Notification::make()
+            ->title(__('caja.notifications.reported_title'))
+            ->body(__('caja.notifications.reported_body'))
+            ->icon('heroicon-o-banknotes')
+            ->iconColor('info')
+            ->actions([self::openChargeAction($payment, __('sigcm.notifications.view_action'))]);
+    }
+
     /**
      * Transferencia recién registrada que espera verificación.
      */

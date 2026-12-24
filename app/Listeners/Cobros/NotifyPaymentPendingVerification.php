@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Listeners\Cobros;
 
 use App\Events\Cobros\PaymentPendingVerification;
+use App\Models\User;
 use App\Support\Cobros\PaymentNotificationFactory;
 use App\Support\Cobros\PaymentVerificationRecipients;
 use App\Support\Settings\SettingsReader;
+use Illuminate\Database\Eloquent\Builder;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
 
@@ -25,7 +27,9 @@ final class NotifyPaymentPendingVerification
 
     public function handle(PaymentPendingVerification $event): void
     {
-        if (! app(SettingsReader::class)->databaseNotificationsEnabled()) {
+        $settings = app(SettingsReader::class);
+
+        if (! $settings->databaseNotificationsEnabled()) {
             return;
         }
 
@@ -48,13 +52,26 @@ final class NotifyPaymentPendingVerification
 
         $recipients = PaymentVerificationRecipients::forSite((int) $siteId);
 
-        if ($recipients === []) {
+        if ($recipients !== []) {
+            PaymentNotificationFactory::pendingVerification($payment)->sendToDatabase($recipients);
+        }
+
+        if (! $settings->notifyPaymentReported()) {
             return;
         }
 
-        // Constructor de Filament + `sendToDatabase()`: agrega `format=filament`
-        // y la acción al cobro, así la campana la pinta y se puede abrir.
-        PaymentNotificationFactory::pendingVerification($payment)
-            ->sendToDatabase($recipients);
+        // Recepción recibe solo el aviso informativo. Un verificador con dos
+        // roles ya recibió la tarea y no debe recibir una segunda campana.
+        $reception = User::query()
+            ->where('is_active', true)
+            ->whereHas('sites', fn (Builder $sites): Builder => $sites->whereKey($siteId))
+            ->whereHas('roles', fn (Builder $roles): Builder => $roles->where('name', 'recepcion'))
+            ->whereKeyNot(array_map(static fn (User $user): int => $user->id, $recipients))
+            ->get()
+            ->filter(static fn (User $user): bool => $user->can('View:RecepcionHoy') && $user->can('View:Charge'));
+
+        if ($reception->isNotEmpty()) {
+            PaymentNotificationFactory::reported($payment)->sendToDatabase($reception);
+        }
     }
 }
