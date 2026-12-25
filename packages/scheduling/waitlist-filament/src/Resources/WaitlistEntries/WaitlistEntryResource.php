@@ -49,6 +49,11 @@ class WaitlistEntryResource extends Resource
         return (string) __('waitlist-filament::messages.plural');
     }
 
+    public static function getBreadcrumb(): string
+    {
+        return (string) __('waitlist-filament::messages.plural');
+    }
+
     public static function getNavigationBadge(): ?string
     {
         $count = static::getEloquentQuery()

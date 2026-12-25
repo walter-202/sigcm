@@ -15,6 +15,11 @@ class ListWaitlistEntries extends ListRecords
 {
     protected static string $resource = WaitlistEntryResource::class;
 
+    public function getTitle(): string
+    {
+        return (string) __('waitlist-filament::messages.plural');
+    }
+
     /**
      * @return array<int, Action>
      */

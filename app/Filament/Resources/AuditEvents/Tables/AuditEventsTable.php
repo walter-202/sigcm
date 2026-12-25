@@ -61,7 +61,7 @@ class AuditEventsTable
                 TextColumn::make('actor.email')
                     ->label(__('sigcm.fields.actor'))
                     ->placeholder(__('sigcm.ui.audit.system_actor'))
-                    ->limit(20)
+                    ->limit(16)
                     ->tooltip(fn (AuditEvent $record): ?string => $record->actor?->email)
                     ->searchable(),
                 TextColumn::make('changed_fields')
@@ -70,7 +70,7 @@ class AuditEventsTable
                     // arreglo del cast se recorre y se ve el JSON crudo en la celda.
                     ->state(fn (AuditEvent $record): string => AuditSummary::inline($record->changed_fields))
                     ->wrap()
-                    ->limit(48)
+                    ->limit(34)
                     // La celda queda acotada; el tooltip muestra el resumen completo.
                     ->tooltip(fn (AuditEvent $record): string => AuditSummary::inline($record->changed_fields, ' · ') ?: '—')
                     ->searchable(query: function (Builder $query, string $search): Builder {
@@ -127,7 +127,9 @@ class AuditEventsTable
                     ->authorize(fn (): bool => auth()->user()?->can('export', AuditEvent::class) ?? false),
             ])
             ->recordActions([
-                ViewAction::make(),
+                ViewAction::make()
+                    ->iconButton()
+                    ->tooltip(__('sigcm.actions.view_detail')),
             ]);
     }
 }

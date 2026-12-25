@@ -64,7 +64,7 @@ class NotificationSettingsPage extends SettingsPage
                             ->label(__('ajustes.notifications.whatsapp_channel_enabled'))
                             ->disabled(),
                     ])
-                    ->columns(3),
+                    ->columns(1),
                 Section::make(__('ajustes.notifications.section_events'))
                     ->columnSpanFull()
                     ->schema([
