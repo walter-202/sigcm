@@ -36,19 +36,24 @@ final class VerificarPago
         $voidedCharge = false;
 
         $result = DB::transaction(function () use ($payment, $verifiedBy, &$voidedCharge): Payment {
+            // Igual que al anular una cita, primero el cobro y luego el pago.
+            // Dos abonos distintos comparten saldo aunque no compartan fila de pago.
+            $charge = $payment->charge()->lockForUpdate()->first();
             $locked = $this->lockPending($payment);
 
-            $charge = $locked->charge;
-
-            if (! $charge instanceof Charge) {
+            if (! $charge instanceof Charge || (string) $charge->getKey() !== (string) $locked->getAttribute('charge_id')) {
                 throw new RuntimeException('El pago no tiene cobro asociado.');
             }
 
             if ($charge->isVoided()) {
-                // El cobro anulado no se resucita. La marca de revisión se
-                // escribe fuera de la transacción (abajo), porque el `throw`
-                // revierte lo que se guarde aquí.
+                // Se guarda bajo los dos bloqueos. La excepción se lanza tras confirmar.
                 $voidedCharge = true;
+                $locked->forceFill([
+                    'status' => PaymentStatus::RequiresReview,
+                    'review_reason' => __('caja.errors.charge_voided_verification'),
+                    'verified_by' => $verifiedBy,
+                    'verified_at' => now(),
+                ])->save();
 
                 return $locked;
             }
@@ -70,13 +75,6 @@ final class VerificarPago
         });
 
         if ($voidedCharge) {
-            $result->forceFill([
-                'status' => PaymentStatus::RequiresReview,
-                'review_reason' => __('caja.errors.charge_voided_verification'),
-                'verified_by' => $verifiedBy,
-                'verified_at' => now(),
-            ])->save();
-
             throw new InvalidArgumentException(__('caja.errors.charge_voided_verification'));
         }
 

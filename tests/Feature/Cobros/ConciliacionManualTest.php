@@ -20,6 +20,7 @@ use App\Notifications\Cobros\PaymentVerificationResultNotification;
 use App\Support\Sites\CurrentSite;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
@@ -83,6 +84,34 @@ final class ConciliacionManualTest extends TestCase
             reference: $reference,
             receiptPath: 'comprobantes/'.$reference.'.pdf',
         );
+    }
+
+    public function test_las_aprobaciones_bloquean_primero_el_cobro_compartido_y_recalculan_el_saldo(): void
+    {
+        $this->conCobroDeCienBolivianos(function (Charge $charge, Appointment $appointment, User $recepcion, User $admin): void {
+            $first = $this->transferencia($charge, '50.00', 'QA-PARCIAL-A');
+            $second = $this->transferencia($charge, '50.00', 'QA-PARCIAL-B');
+            $second->load('charge');
+            $this->actingAs($admin);
+            $locks = [];
+            DB::listen(static function (QueryExecuted $event) use (&$locks): void {
+                if (str_contains($event->sql, 'for update') && preg_match('/from "(cobros_charges|cobros_payments)"/', $event->sql, $match)) {
+                    $locks[] = $match[1];
+                }
+            });
+
+            foreach ([$first, $second] as $payment) {
+                $locks = [];
+                app(VerificarPago::class)->approve($payment, $admin->id);
+                $this->assertSame(['cobros_charges', 'cobros_payments'], array_slice($locks, 0, 2));
+            }
+
+            $this->assertSame(ChargeState::Paid, $charge->refresh()->status);
+            $this->assertSame(0, $charge->balance()->cents);
+            $this->assertSame(5000, (int) $first->refresh()->balance_after_cents);
+            $this->assertSame(0, (int) $second->refresh()->balance_after_cents);
+            $this->assertNotSame($first->receipt_number, $second->receipt_number);
+        });
     }
 
     public function test_el_excedente_en_revision_no_emite_recibo_ni_se_anuncia_como_verificado(): void
