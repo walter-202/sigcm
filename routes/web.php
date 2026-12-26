@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\PrintConsentController;
 use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Models\MedicalConsultation;
@@ -29,6 +30,9 @@ Route::middleware([
     EnsureUserIsActive::class,
     EnsureRoleMultiFactorAuthenticationIsEnabled::class,
 ])->group(function (): void {
+    Route::get('/pacientes/{patient}/consentimientos/{template}/imprimir', PrintConsentController::class)
+        ->whereNumber(['patient', 'template'])->name('sigcm.print.consent');
+
     Route::get('/consultas/{consultation}/imprimir', function (MedicalConsultation $consultation): View {
         $actor = Auth::user();
         abort_unless($actor?->can('view', $consultation) ?? false, 403);

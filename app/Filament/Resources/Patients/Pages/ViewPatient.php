@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Queries\AuditoriaContextualQuery;
 use App\Support\Audit\ClinicalAccess;
 use App\Support\Audit\ClinicalCrossSiteAccess;
+use App\Support\Clinical\ConsentActions;
 use App\Support\Cobros\ChargeShortcutAction;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -92,7 +93,11 @@ class ViewPatient extends ViewRecord
 
     protected function getHeaderActions(): array
     {
+        /** @var Patient $subject */
+        $subject = $this->getRecord();
+
         return [
+            ConsentActions::make($subject),
             Action::make('nuevaConsulta')
                 ->label(__('sigcm.actions.new_consultation'))
                 ->icon(Heroicon::OutlinedClipboardDocumentCheck)

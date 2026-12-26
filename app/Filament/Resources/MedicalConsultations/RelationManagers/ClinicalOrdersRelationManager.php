@@ -26,6 +26,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class ClinicalOrdersRelationManager extends RelationManager
@@ -178,6 +179,12 @@ class ClinicalOrdersRelationManager extends RelationManager
                     ->icon(Heroicon::OutlinedDocumentPlus)
                     ->color('info')
                     ->visible(fn (ClinicalOrder $record): bool => $record->status !== 'cancelled')
+                    ->beforeFormFilled(function (ClinicalOrder $record, Action $action): void {
+                        if ($record->status === 'ordered' && $record->requiresConsent() && ! $record->hasCurrentConsent()) {
+                            Notification::make()->warning()->title(__('consents.errors.required'))->send();
+                            $action->cancel();
+                        }
+                    })
                     ->schema([
                         Textarea::make('interpretation')
                             ->label(__('sigcm.fields.interpretation'))
@@ -265,6 +272,8 @@ class ClinicalOrdersRelationManager extends RelationManager
         try {
             $callback();
             Notification::make()->title($successTitle)->success()->send();
+        } catch (ValidationException $exception) {
+            Notification::make()->title($errorTitle)->body($exception->validator->errors()->first())->danger()->send();
         } catch (Throwable $exception) {
             Notification::make()
                 ->title($errorTitle)

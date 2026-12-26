@@ -30,6 +30,7 @@ trait AuditsClinicalRelationReads
             'conditions' => 'patient_conditions',
             'medications' => 'patient_medications',
             'documents' => 'clinical_documents',
+            'consents' => 'patient_consents',
             'medicalConsultations' => 'medical_consultations',
             'clinicalOrders' => 'clinical_orders',
             'prescriptions' => 'prescriptions',

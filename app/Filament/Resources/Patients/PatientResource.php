@@ -11,6 +11,7 @@ use App\Filament\Resources\Patients\Pages\ViewPatient;
 use App\Filament\Resources\Patients\RelationManagers\AllergiesRelationManager;
 use App\Filament\Resources\Patients\RelationManagers\AppointmentsRelationManager;
 use App\Filament\Resources\Patients\RelationManagers\ConditionsRelationManager;
+use App\Filament\Resources\Patients\RelationManagers\ConsentsRelationManager;
 use App\Filament\Resources\Patients\RelationManagers\DocumentsRelationManager;
 use App\Filament\Resources\Patients\RelationManagers\MedicalConsultationsRelationManager;
 use App\Filament\Resources\Patients\RelationManagers\MedicationsRelationManager;
@@ -120,6 +121,7 @@ class PatientResource extends Resource
             ConditionsRelationManager::class,
             MedicationsRelationManager::class,
             DocumentsRelationManager::class,
+            ConsentsRelationManager::class,
         ];
     }
 

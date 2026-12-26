@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Queries\AuditoriaContextualQuery;
 use App\Support\Audit\ClinicalAccess;
 use App\Support\Audit\ClinicalCrossSiteAccess;
+use App\Support\Clinical\ConsentActions;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
@@ -41,7 +42,11 @@ class ViewMedicalConsultation extends ViewRecord
 
     protected function getHeaderActions(): array
     {
+        /** @var MedicalConsultation $subject */
+        $subject = $this->getRecord();
+
         return [
+            ConsentActions::make($subject),
             Action::make('guardarBorrador')
                 ->label(__('sigcm.consultation.actions.save_draft'))
                 ->icon(Heroicon::OutlinedDocumentCheck)
