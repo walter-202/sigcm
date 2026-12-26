@@ -28,6 +28,7 @@ use Walter\Cobros\Siat\Jobs\EmitSiatInvoiceJob;
 use Walter\Cobros\Siat\Models\SiatInvoice;
 use Walter\Cobros\Siat\Services\SiatInvoiceService;
 use Walter\Cobros\Siat\Support\SiatCredentialRepository;
+use Walter\Cobros\Siat\Tests\PilotContract;
 use Walter\Cobros\Siat\Tests\TestCase;
 
 final class SiatInvoiceServiceTest extends TestCase
@@ -508,5 +509,89 @@ final class SiatInvoiceServiceTest extends TestCase
         }
         Http::assertNothingSent();
         self::assertSame(0, SiatInvoice::query()->count());
+    }
+
+    #[Test]
+    public function piloto_sector_17_concilia_sin_reemitir_y_conserva_el_archivo_enviado(): void
+    {
+        $this->saveCredentialsForSite(1, SiatSector::HospitalesClinicas);
+        $charge = $this->createPaidCharge(1, 10000);
+        $request = new SiatEmitRequest(
+            charge: $charge,
+            buyer: new SiatBuyer(name: 'CLIENTE FICTICIO', documentNumber: '1111111'),
+            items: [new SiatInvoiceItem(
+                description: 'Prueba sin valor fiscal', unitPriceCents: 10000,
+                nroQuirofanoSalaOperaciones: 1, nombreApellidoMedico: 'PROFESIONAL FICTICIO',
+                nitDocumentoMedico: '2222222',
+            )],
+            environment: 'pilot',
+        );
+        $base = 'https://pilotosiatservicios.impuestos.gob.bo/v2/';
+        Http::fake([
+            $base.'FacturacionCodigos' => Http::sequence()
+                ->push($this->cuisResponse('CUIS-QA', '2027-12-31T23:59:59'))
+                ->push($this->cufdResponse('CUFD-QA', 'A19E23EF34124CD', '2027-01-01T23:59:59', 'DOMICILIO QA')),
+            $base.'ServicioFacturacionComputarizada' => Http::sequence()
+                ->push('', 504)
+                ->push(str_replace('recepcionFacturaResponse', 'verificacionEstadoFacturaResponse',
+                    $this->recepcionResponse(908, 'VALIDADA', 'REC-QA'))),
+        ]);
+
+        $service = $this->app->make(SiatInvoiceService::class);
+        try {
+            $service->emit($request);
+            self::fail('La recepción sin respuesta debe quedar pendiente.');
+        } catch (SiatException) {
+            $invoice = SiatInvoice::query()->sole();
+        }
+
+        self::assertSame(SiatInvoiceStatus::Failed, $invoice->status);
+        self::assertTrue($invoice->needsConfirmation());
+        self::assertTrue($service->emit($request)->is($invoice));
+        Http::assertSentCount(3);
+        $confirmed = $service->consult($invoice);
+        self::assertTrue($confirmed->isAccepted());
+        self::assertSame('REC-QA', $confirmed->codigo_recepcion);
+        self::assertSame($invoice->cuf, $confirmed->cuf);
+        self::assertSame(1, SiatInvoice::query()->count());
+        self::assertTrue($charge->refresh()->isPaid());
+        Http::assertSentCount(4);
+
+        $operations = ['cuis', 'cufd', 'recepcionFactura', 'verificacionEstadoFactura'];
+        foreach (Http::recorded() as $index => [$sent]) {
+            $envelope = new \DOMDocument;
+            self::assertTrue($envelope->loadXML($sent->body(), LIBXML_NONET));
+            $body = $envelope->getElementsByTagNameNS('http://schemas.xmlsoap.org/soap/envelope/', 'Body')->item(0);
+            self::assertInstanceOf(\DOMElement::class, $body);
+            self::assertSame(1, $body->childElementCount);
+            $operation = $body->firstElementChild;
+            self::assertInstanceOf(\DOMElement::class, $operation);
+            self::assertSame($operations[$index], $operation->localName);
+            self::assertSame('https://siat.impuestos.gob.bo/', $operation->namespaceURI);
+            self::assertSame('2', $operation->getElementsByTagName('codigoAmbiente')->item(0)?->textContent);
+            self::assertSame('2', $operation->getElementsByTagName('codigoModalidad')->item(0)?->textContent);
+            if ($index >= 2) {
+                self::assertSame('17', $operation->getElementsByTagName('codigoDocumentoSector')->item(0)?->textContent);
+                self::assertSame('CUIS-QA', $operation->getElementsByTagName('cuis')->item(0)?->textContent);
+                self::assertSame('CUFD-QA', $operation->getElementsByTagName('cufd')->item(0)?->textContent);
+            }
+            if ($index === 2) {
+                $gzip = base64_decode((string) $operation->getElementsByTagName('archivo')->item(0)?->textContent, true);
+                self::assertIsString($gzip);
+                self::assertSame(hash('sha256', $gzip), $operation->getElementsByTagName('hashArchivo')->item(0)?->textContent);
+                $xml = gzdecode($gzip);
+                self::assertIsString($xml);
+                self::assertSame(Storage::disk('local')->get($invoice->xml_path), $xml);
+                self::assertSame($confirmed->xml_sha256, hash('sha256', $xml));
+                self::assertStringContainsString('<cuf>'.$confirmed->cuf.'</cuf>', $xml);
+            }
+            if ($index === 3) {
+                self::assertSame($confirmed->cuf, $operation->getElementsByTagName('cuf')->item(0)?->textContent);
+            }
+            $directory = getenv('SIAT_PILOT_CONTRACT_DIR');
+            if (is_string($directory) && $directory !== '') {
+                PilotContract::validate($directory, $operation);
+            }
+        }
     }
 }
