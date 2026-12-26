@@ -56,13 +56,24 @@ Antes del arranque, montar el volumen persistente privado compartido por web y t
 - **MFA:** configurable por rol en **Configuración → Seguridad y firma**; en producción desactivar `allow_mfa_deferral` para impedir posponer el enrolamiento.
 - **Salud web.** El endpoint `/up` verifica el arranque de Laravel. Comprobar por separado las dependencias y el progreso de los procesos de consola.
 
-## 5. Respaldo y restauración (procedimiento base)
+## 5. Comprobación y restauración de respaldos
 
-```bash
-# Respaldo lógico comprimido (con rol dueño o de solo lectura con acceso completo)
-pg_dump --format=custom --no-owner --file="sigcm-$(date -u +%Y%m%dT%H%M%SZ).dump" "$DATABASE_URL"
+En el equipo de respaldo se necesitan PHP y las dependencias de SIGCM, un cliente PostgreSQL 17 compatible y una carpeta privada de copias finalizadas. Mantener las copias fuera de la raíz pública y del directorio de la aplicación. No montar el repositorio de copias en las réplicas web.
 
-# Restauración verificada en una base limpia de prueba
-createdb db_sigcm_restore_test
-pg_restore --no-owner --exit-on-error --dbname="db_sigcm_restore_test" sigcm-*.dump
-```
+El proceso autorizado de respaldo debe escribir el volcado en formato personalizado de PostgreSQL con extensión temporal .partial y renombrarlo solo después de completarlo. El nombre final sigue el formato `sigcm-AAAAMMDDTHHMMSSZ.dump`, con la hora de inicio en UTC. Registrar junto con ese corte la instantánea del almacenamiento privado `SIGCM_PRIVATE_ROOT`, sus huellas y la versión de la aplicación.
+
+En un proceso de mantenimiento con acceso de solo lectura, ejecutar después de cada copia y desde la supervisión periódica del operador.
+
+~~~bash
+php artisan sigcm:backup-check --directory=/mnt/respaldos/sigcm --max-age=24
+~~~
+
+El comando toma la fecha del nombre del último archivo finalizado. Cambiar su fecha de modificación no rejuvenece la copia. El límite predeterminado de 24 horas es configurable. El código de salida 1 requiere atención si falta la copia, es antigua, la fecha no es válida, el archivo es un enlace o falla `pg_restore --list`. Revisar también que el cliente esté instalado. El resultado se registra como `sigcm.backup-check` sin rutas ni contenido del catálogo. El comando no genera copias, programa tareas ni contacta al servidor PostgreSQL para listar el catálogo.
+
+Un catálogo legible puede coexistir con datos incompletos. Para validar recuperación, elegir una única copia autorizada, comprobar las huellas del corte y restaurarla en una base desechable vacía y aislada. Usar un servicio de PostgreSQL de ensayo que apunte exclusivamente a esa base, con las credenciales fuera de la línea de comandos.
+
+~~~bash
+pg_restore --no-owner --no-privileges --single-transaction --exit-on-error --dbname="service=sigcm_restore_test" "$COPIA_VERIFICADA"
+~~~
+
+Restituir el volumen privado del mismo corte en una ubicación de prueba y aplicar los permisos mínimos del rol de aplicación. Comparar las filas, las secuencias, las particiones y las huellas de documentos y comprobantes. Confirmar la lectura con el rol limitado y las relaciones entre factura SIAT, cobro y sede. Registrar tiempos, desfase del corte y anomalías antes de dar por comprobada la restauración. La homologación fiscal, los pagos y los envíos externos deben permanecer desactivados durante el ensayo.
