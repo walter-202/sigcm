@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\AgendaDePrueba;
 use Tests\TestCase;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
@@ -74,19 +75,6 @@ class UxP0RegresionesTest extends TestCase
         parent::tearDown();
     }
 
-    /**
-     * @return array{starts_at: Carbon, ends_at: Carbon}
-     */
-    private function huecoLibre(): array
-    {
-        $day = Carbon::now()->addDays(random_int(1, 300))->setTime(random_int(7, 17), random_int(0, 1) * 30);
-
-        return [
-            'starts_at' => Carbon::parse($day),
-            'ends_at' => Carbon::parse($day)->addMinutes(45),
-        ];
-    }
-
     private function paciente(string $apellido = 'Rojas', ?string $documento = null): Patient
     {
         return Patient::factory()->create([
@@ -108,7 +96,7 @@ class UxP0RegresionesTest extends TestCase
         ServicePrice::factory()->for($service)->price($price)->create(['site_id' => $this->site->id]);
 
         $slot = $startsAt === null
-            ? $this->huecoLibre()
+            ? AgendaDePrueba::paraCobro((int) $doctor->getKey())
             : ['starts_at' => $startsAt, 'ends_at' => $startsAt->copy()->addMinutes(45)];
 
         $appointment = Appointment::factory()->create([

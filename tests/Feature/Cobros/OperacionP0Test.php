@@ -36,6 +36,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\AgendaDePrueba;
 use Tests\TestCase;
 use Walter\Cobros\Enums\PaymentMethod;
 use Walter\Cobros\Enums\PaymentStatus;
@@ -93,27 +94,30 @@ class OperacionP0Test extends TestCase
             'site_id' => $this->site->id,
             'service_id' => $service->id,
             'status' => AppointmentStatus::Pending,
-            ...$this->huecoLibre(),
+            ...AgendaDePrueba::paraCobro((int) $doctor->getKey()),
         ]);
 
         return app(SincronizarCobroDeCita::class)->execute($appointment);
     }
 
-    /**
-     * Hueco de agenda distinto por cobro: la base rechaza citas solapadas del
-     * mismo médico, así que cada prueba usa un día/hora propio.
-     *
-     * @return array{starts_at: Carbon, ends_at: Carbon}
-     */
-    private function huecoLibre(): array
+    public function test_las_citas_de_cobro_saltan_el_solapamiento_y_admiten_franjas_contiguas(): void
     {
-        $day = Carbon::now()->addDays(random_int(1, 300))->setTime(random_int(7, 17), random_int(0, 1) * 30);
-        $start = Carbon::parse($day);
+        $doctor = Doctor::factory()->create();
+        Appointment::factory()->create([
+            'doctor_id' => $doctor->getKey(),
+            'starts_at' => '2026-12-11 09:00:00',
+            'ends_at' => '2026-12-11 09:45:00',
+            'status' => AppointmentStatus::Confirmed,
+        ]);
 
-        return [
-            'starts_at' => $start,
-            'ends_at' => $start->copy()->addMinutes(45),
-        ];
+        $this->assertSame([
+            'starts_at' => '2026-12-11 09:45:00',
+            'ends_at' => '2026-12-11 10:30:00',
+        ], AgendaDePrueba::paraCobro((int) $doctor->getKey()));
+
+        $this->assertSame('2026-12-11 10:15:00', AgendaDePrueba::intervaloLibre(
+            (int) $doctor->getKey(), '2026-12-11 09:30:00', 45,
+        )['starts_at']);
     }
 
     private function pacienteConApellido(string $apellido): Patient

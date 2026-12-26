@@ -36,6 +36,7 @@ use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
+use Tests\Support\AgendaDePrueba;
 use Tests\TestCase;
 
 class SigcmBacklogValidationTest extends TestCase
@@ -261,7 +262,7 @@ class SigcmBacklogValidationTest extends TestCase
             $appointment = Appointment::factory()->create([
                 'doctor_id' => 1,
                 'patient_id' => 1,
-                ...$this->intervaloLibreDelMedicoUno('2026-12-23 09:00:00'),
+                ...AgendaDePrueba::intervaloLibre(1, '2026-12-23 09:00:00', 30),
                 'status' => AppointmentStatus::Pending,
             ]);
 
@@ -395,7 +396,7 @@ class SigcmBacklogValidationTest extends TestCase
             $pendingAppointment = Appointment::factory()->create([
                 'patient_id' => $patient->id,
                 'doctor_id' => 1,
-                ...$this->intervaloLibreDelMedicoUno('2026-12-26 09:00:00'),
+                ...AgendaDePrueba::intervaloLibre(1, '2026-12-26 09:00:00', 30),
                 'status' => AppointmentStatus::Confirmed,
                 'reason' => 'Control ambulatorio en agenda',
             ]);
@@ -430,7 +431,7 @@ class SigcmBacklogValidationTest extends TestCase
                 ->assertCanSeeTableRecords([$plan])
                 ->callTableAction('programarCitaControl', $plan, data: [
                     'doctor_id' => 1,
-                    ...$this->intervaloLibreDelMedicoUno('2026-12-28 10:00:00'),
+                    ...AgendaDePrueba::intervaloLibre(1, '2026-12-28 10:00:00', 30),
                 ])
                 ->assertNotified('Cita de control programada');
 
@@ -457,37 +458,6 @@ class SigcmBacklogValidationTest extends TestCase
         } finally {
             $connection->rollBack();
         }
-    }
-
-    /**
-     * El seeder ocupa las 09:00 del día real aunque el test viaje en el tiempo.
-     * Conservamos el día del escenario y buscamos media hora sin solapamientos.
-     *
-     * @return array{starts_at: string, ends_at: string}
-     */
-    private function intervaloLibreDelMedicoUno(string $desde): array
-    {
-        $inicio = Carbon::parse($desde, 'America/La_Paz');
-
-        while ($inicio->hour < 17) {
-            $fin = $inicio->copy()->addMinutes(30);
-            $ocupado = DB::table('appointments')
-                ->where('doctor_id', 1)
-                ->where('starts_at', '<', $fin->toIso8601String())
-                ->where('ends_at', '>', $inicio->toIso8601String())
-                ->exists();
-
-            if (! $ocupado) {
-                return [
-                    'starts_at' => $inicio->toDateTimeString(),
-                    'ends_at' => $fin->toDateTimeString(),
-                ];
-            }
-
-            $inicio = $fin;
-        }
-
-        $this->fail("Sin intervalo disponible para el médico 1 desde {$desde}.");
     }
 
     /**
