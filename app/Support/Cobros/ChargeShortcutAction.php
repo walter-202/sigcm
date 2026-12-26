@@ -71,6 +71,13 @@ final class ChargeShortcutAction
      */
     public static function openChargeForAppointment(Appointment $appointment): ?Charge
     {
+        if ($appointment->relationLoaded('charge')) {
+            $loaded = $appointment->getRelation('charge');
+
+            return $loaded instanceof Charge && $loaded->isOpen() && $loaded->site_id === $appointment->site_id
+                ? $loaded : null;
+        }
+
         /** @var Charge|null $charge */
         $charge = Charge::query()
             ->where('appointment_id', $appointment->getKey())

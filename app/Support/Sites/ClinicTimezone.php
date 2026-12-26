@@ -6,6 +6,7 @@ namespace App\Support\Sites;
 
 use App\Models\Site;
 use Carbon\CarbonImmutable;
+use Illuminate\Container\Attributes\Scoped;
 use Throwable;
 
 /**
@@ -20,8 +21,12 @@ use Throwable;
  * PostgreSQL guarda `timestamptz`, es decir el **instante**; la conversión a
  * hora local ocurre siempre aquí, en la app.
  */
+#[Scoped]
 final class ClinicTimezone
 {
+    /** @var array<int,string> Zonas de la sede elegida durante esta petición. */
+    private array $currentZones = [];
+
     public const string DEFAULT = 'America/La_Paz';
 
     /**
@@ -71,7 +76,11 @@ final class ClinicTimezone
             return $this->app();
         }
 
-        return $siteId === null ? $this->app() : $this->forSite($siteId);
+        if ($siteId === null) {
+            return $this->app();
+        }
+
+        return $this->currentZones[$siteId] ??= $this->forSite($siteId);
     }
 
     /**
