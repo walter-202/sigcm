@@ -6,6 +6,7 @@ namespace Walter\Cobros\Siat\Filament\Actions;
 
 use Closure;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -14,8 +15,10 @@ use Illuminate\Support\Facades\Auth;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Siat\Data\SiatBuyer;
 use Walter\Cobros\Siat\Data\SiatEmitRequest;
+use Walter\Cobros\Siat\Data\SiatInvoiceItem;
 use Walter\Cobros\Siat\Enums\SiatSector;
 use Walter\Cobros\Siat\Exceptions\SiatException;
+use Walter\Cobros\Siat\Filament\SiatFilamentPlugin;
 use Walter\Cobros\Siat\Services\SiatInvoiceService;
 
 /**
@@ -25,14 +28,24 @@ final class EmitSiatInvoiceAction
 {
     /**
      * @param  (Closure(Charge): SiatBuyer)|null  $buyerResolver
+     * @param  (Closure(Charge): list<SiatInvoiceItem>)|null  $hospitalItemsResolver
      */
-    public static function make(?Closure $buyerResolver = null, ?SiatSector $defaultSector = null): Action
-    {
+    public static function make(
+        ?Closure $buyerResolver = null,
+        ?SiatSector $defaultSector = null,
+        ?Closure $hospitalItemsResolver = null,
+    ): Action {
+        $sectors = [SiatSector::CompraVenta->value => SiatSector::CompraVenta->label()];
+        if ($hospitalItemsResolver !== null) {
+            $sectors[SiatSector::HospitalesClinicas->value] = SiatSector::HospitalesClinicas->label();
+        }
+
         return Action::make('emitSiatInvoice')
             ->label(__('cobros-siat-filament::messages.invoices.actions.emit'))
             ->icon(Heroicon::OutlinedDocumentText)
             ->color('primary')
-            ->visible(static fn (Charge $record): bool => $record->isPaid())
+            ->visible(static fn (Charge $record): bool => self::canEmit($record)
+                && ($defaultSector !== SiatSector::HospitalesClinicas || $hospitalItemsResolver !== null))
             ->fillForm(static function (Charge $record) use ($buyerResolver, $defaultSector): array {
                 $buyer = $buyerResolver !== null ? $buyerResolver($record) : null;
 
@@ -68,18 +81,27 @@ final class EmitSiatInvoiceAction
                     ->required(),
                 Select::make('sector')
                     ->label(__('cobros-siat-filament::messages.emit_form.sector'))
-                    ->options([
-                        SiatSector::CompraVenta->value => SiatSector::CompraVenta->label(),
-                        SiatSector::HospitalesClinicas->value => SiatSector::HospitalesClinicas->label(),
-                    ])
+                    ->options($sectors)
                     ->required(),
             ])
-            ->action(static function (Charge $record, array $data): void {
+            ->action(static function (Charge $record, array $data) use ($hospitalItemsResolver): void {
+                abort_unless(self::canEmit($record), 403);
+                $sector = SiatSector::tryFrom((int) ($data['sector'] ?? 0));
+                abort_if($sector === null || ($sector === SiatSector::HospitalesClinicas && $hospitalItemsResolver === null), 422);
                 $user = Auth::user();
                 $userId = Auth::id();
                 $issuedBy = is_object($user) && isset($user->name) ? (string) $user->name : 'caja';
 
                 try {
+                    $items = [];
+                    if ($sector === SiatSector::HospitalesClinicas && $hospitalItemsResolver !== null) {
+                        $items = $hospitalItemsResolver($record);
+                        if (! is_array($items) || ! array_is_list($items) || $items === []
+                            || array_filter($items, static fn ($item): bool => ! $item instanceof SiatInvoiceItem)) {
+                            throw new SiatException((string) __('cobros-siat::messages.errors.sector17_details'));
+                        }
+                    }
+
                     $invoice = app(SiatInvoiceService::class)->emit(new SiatEmitRequest(
                         charge: $record,
                         buyer: new SiatBuyer(
@@ -90,7 +112,8 @@ final class EmitSiatInvoiceAction
                         ),
                         issuedBy: $issuedBy,
                         emittedByUserId: is_numeric($userId) ? (int) $userId : null,
-                        sector: SiatSector::tryFrom((int) ($data['sector'] ?? SiatSector::CompraVenta->value)),
+                        sector: $sector,
+                        items: $items,
                     ));
 
                     if (! $invoice->isAccepted()) {
@@ -132,5 +155,19 @@ final class EmitSiatInvoiceAction
                         ->send();
                 }
             });
+    }
+
+    private static function canEmit(Charge $record): bool
+    {
+        $panel = Filament::getCurrentPanel();
+        $plugin = $panel?->hasPlugin('filament-cobros-siat') ? $panel->getPlugin('filament-cobros-siat') : null;
+        if ($plugin instanceof SiatFilamentPlugin) {
+            $site = $plugin->resolveCurrentSiteId();
+            if ($plugin->isReadOnlyBySite() || ($site !== null && (int) $record->getAttribute(Charge::cobrosTenantColumn()) !== $site)) {
+                return false;
+            }
+        }
+
+        return $record->isPaid();
     }
 }

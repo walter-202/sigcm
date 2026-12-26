@@ -7,16 +7,21 @@ namespace Walter\Cobros\Siat\Filament\Tests\Feature;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Siat\Data\SiatCredentials;
+use Walter\Cobros\Siat\Data\SiatInvoiceItem;
 use Walter\Cobros\Siat\Enums\SiatInvoiceStatus;
 use Walter\Cobros\Siat\Enums\SiatSector;
+use Walter\Cobros\Siat\Filament\Actions\EmitSiatInvoiceAction;
 use Walter\Cobros\Siat\Filament\Pages\SiatCredentialsPage;
 use Walter\Cobros\Siat\Filament\Resources\SiatInvoices\Pages\ListSiatInvoices;
 use Walter\Cobros\Siat\Filament\Resources\SiatInvoices\SiatInvoiceResource;
+use Walter\Cobros\Siat\Filament\SiatFilamentPlugin;
 use Walter\Cobros\Siat\Filament\Tests\TestCase;
 use Walter\Cobros\Siat\Models\SiatInvoice;
 use Walter\Cobros\Siat\Support\SiatCredentialRepository;
@@ -110,21 +115,7 @@ final class SiatFilamentPluginTest extends TestCase
     {
         $this->actingAsAdmin();
         Http::preventStrayRequests();
-        $expires = now()->addDays(3)->toIso8601String();
-        $this->app->make(SiatCredentialRepository::class)->save(1, SiatCredentials::fromArrays(
-            ['token' => bin2hex(random_bytes(16))],
-            [
-                'base_url' => 'https://siat.example.test', 'ambiente' => SiatCredentials::AMBIENTE_PILOTO, 'nit' => 100001, 'codigo_sistema' => 'QA',
-                'razon_social' => 'QA', 'municipio' => 'QA', 'actividad_economica' => '100001',
-                'codigo_producto_sin' => '10000', 'leyenda' => 'QA', 'cuis' => 'QA-CUIS',
-                'cuis_expires_at' => $expires, 'cufd' => 'QA-CUFD', 'cufd_control' => 'QA',
-                'cufd_expires_at' => $expires,
-            ],
-        ));
-        $charge = Charge::query()->create([
-            'site_id' => 1, 'status' => ChargeState::Paid, 'currency' => 'BOB',
-            'amount_cents' => 15000, 'paid_amount_cents' => 15000, 'concept' => 'Servicio QA',
-        ]);
+        $charge = $this->paidChargeWithPilotCodes();
         $invoice = SiatInvoice::query()->create([
             'site_id' => 1, 'charge_id' => $charge->getKey(), 'sector_code' => SiatSector::CompraVenta,
             'invoice_number' => 1, 'cuf' => 'CUF-UI-001', 'cufd' => 'QA-CUFD', 'status' => SiatInvoiceStatus::Failed,
@@ -146,5 +137,83 @@ final class SiatFilamentPluginTest extends TestCase
         $page->assertTableActionHidden('consult', $invoice);
         Http::assertSentCount(2);
         Http::assertNotSent(fn ($r) => ! str_contains($r->body(), '<siat:verificacionEstadoFactura>') || ! str_contains($r->body(), '<cuf>CUF-UI-001</cuf>'));
+    }
+
+    #[Test]
+    public function emite_solo_con_detalle_fiscal_del_servidor_en_sector_17_y_conserva_sector_1(): void
+    {
+        $this->actingAsAdmin();
+        Http::preventStrayRequests();
+        Http::fake(['siat.example.test/*' => Http::response('<RespuestaServicioFacturacion><transaccion>true</transaccion><codigoEstado>908</codigoEstado></RespuestaServicioFacturacion>')]);
+        Storage::fake('local');
+        $charge = $this->paidChargeWithPilotCodes();
+        $data = ['buyer_name' => 'QA', 'buyer_document' => '1111111', 'sector' => 17, 'nitDocumentoMedico' => '999999'];
+        self::assertFalse(EmitSiatInvoiceAction::make(defaultSector: SiatSector::HospitalesClinicas)->record($charge)->isVisible());
+        EmitSiatInvoiceAction::make(hospitalItemsResolver: static fn (Charge $record): array => [])
+            ->record($charge)->data($data)->call();
+        Http::assertNothingSent();
+        self::assertSame(0, SiatInvoice::query()->count());
+
+        EmitSiatInvoiceAction::make(hospitalItemsResolver: static fn (Charge $record): array => [
+            new SiatInvoiceItem('Servicio QA', $record->amount->cents, nroQuirofanoSalaOperaciones: 8,
+                nombreApellidoMedico: 'Profesional QA', nitDocumentoMedico: '2222222'),
+        ])->record($charge)->data($data)->call();
+        $invoice = SiatInvoice::query()->sole();
+        $xml = Storage::disk('local')->get($invoice->xml_path);
+        self::assertStringContainsString('<nitDocumentoMedico>2222222</nitDocumentoMedico>', $xml);
+        self::assertStringContainsString('<nroQuirofanoSalaOperaciones>8</nroQuirofanoSalaOperaciones>', $xml);
+        self::assertStringContainsString('<telefono xsi:nil="true"/>', $xml);
+        self::assertStringNotContainsString('<nitDocumentoMedico>999999</', $xml);
+
+        $other = $charge->replicate(['public_id']);
+        $other->save();
+        $data['sector'] = 1;
+        EmitSiatInvoiceAction::make()->record($other)->data($data)->call();
+        $standard = SiatInvoice::query()->where('charge_id', $other->getKey())->sole();
+        self::assertSame(SiatSector::CompraVenta, $standard->sector_code);
+        self::assertStringNotContainsString('nitDocumentoMedico', Storage::disk('local')->get($standard->xml_path));
+        Http::assertSentCount(2);
+    }
+
+    #[Test]
+    public function solo_lectura_impide_incluso_la_ejecucion_directa_de_la_accion(): void
+    {
+        $this->actingAsAdmin();
+        Http::preventStrayRequests();
+        Http::fake();
+        $charge = $this->paidChargeWithPilotCodes();
+        $plugin = Filament::getCurrentPanel()->getPlugin('filament-cobros-siat');
+        self::assertInstanceOf(SiatFilamentPlugin::class, $plugin);
+        $plugin->readOnlyBySite();
+        $action = EmitSiatInvoiceAction::make()->record($charge);
+        self::assertFalse($action->isVisible());
+        try {
+            $action->data(['sector' => 1])->call();
+            self::fail('El panel de solo lectura permitió ejecutar la acción.');
+        } catch (HttpException $exception) {
+            self::assertSame(403, $exception->getStatusCode());
+        }
+        Http::assertNothingSent();
+        self::assertSame(0, SiatInvoice::query()->count());
+    }
+
+    private function paidChargeWithPilotCodes(): Charge
+    {
+        $expires = now()->addDays(3)->toIso8601String();
+        $this->app->make(SiatCredentialRepository::class)->save(1, SiatCredentials::fromArrays(
+            ['token' => bin2hex(random_bytes(16))],
+            [
+                'base_url' => 'https://siat.example.test', 'ambiente' => SiatCredentials::AMBIENTE_PILOTO, 'nit' => 100001, 'codigo_sistema' => 'QA',
+                'razon_social' => 'QA', 'municipio' => 'QA', 'actividad_economica' => '100001',
+                'codigo_producto_sin' => '10000', 'leyenda' => 'QA', 'cuis' => 'QA-CUIS',
+                'cuis_expires_at' => $expires, 'cufd' => 'QA-CUFD', 'cufd_control' => 'QA',
+                'cufd_expires_at' => $expires,
+            ],
+        ));
+
+        return Charge::query()->create([
+            'site_id' => 1, 'status' => ChargeState::Paid, 'currency' => 'BOB',
+            'amount_cents' => 15000, 'paid_amount_cents' => 15000, 'concept' => 'Servicio QA',
+        ]);
     }
 }
