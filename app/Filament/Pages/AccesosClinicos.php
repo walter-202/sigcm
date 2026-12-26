@@ -83,10 +83,12 @@ final class AccesosClinicos extends Page implements HasTable
                 SelectFilter::make('site_id')->label(__('accesos.site'))->relationship('site', 'name'),
                 Filter::make('patient')->schema([
                     TextInput::make('patient_id')->label(__('accesos.patient'))->integer()->minValue(1),
-                ])->query(fn (Builder $query, array $data): Builder => $query->when(
-                    filled($data['patient_id'] ?? null),
-                    fn (Builder $query): Builder => $query->where('patient_id', (int) $data['patient_id']),
-                )),
+                ])->indicateUsing(fn (array $data): ?string => filled($data['patient_id'] ?? null)
+                    ? __('accesos.patient').' #'.(int) $data['patient_id'] : null)
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        filled($data['patient_id'] ?? null),
+                        fn (Builder $query): Builder => $query->where('patient_id', (int) $data['patient_id']),
+                    )),
             ]);
     }
 }

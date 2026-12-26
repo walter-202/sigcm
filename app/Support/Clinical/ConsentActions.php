@@ -92,7 +92,7 @@ final class ConsentActions
                 ->options(fn (): array => ConsentTemplate::where('is_active', true)->orderBy('code')->orderByDesc('version')
                     ->get(['id', 'title', 'code', 'version', 'consent_type'])
                     ->mapWithKeys(fn (ConsentTemplate $t): array => [
-                        $t->id => __('consents.types.'.$t->consent_type)." · $t->title ($t->code v$t->version)",
+                        $t->id => "v$t->version · $t->code · ".__('consents.types.'.$t->consent_type)." · $t->title",
                     ])->all()),
             Select::make('clinical_order_id')->label(__('consent_ui.order'))->helperText(__('consent_ui.order_help'))
                 ->visible($visit !== null)

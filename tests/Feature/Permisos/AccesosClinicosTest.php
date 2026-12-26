@@ -76,6 +76,7 @@ final class AccesosClinicosTest extends TestCase
         Livewire::test(AccesosClinicos::class)->assertOk()
             ->assertCanSeeTableRecords([$row])
             ->filterTable('patient', ['patient_id' => $this->consulta->patient_id])
+            ->assertSee(__('accesos.patient').' #'.$this->consulta->patient_id)
             ->assertCanSeeTableRecords([$row])
             ->filterTable('action', 'print')->assertCanNotSeeTableRecords([$row]);
     }
