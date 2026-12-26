@@ -18,7 +18,7 @@ final class BackupCheck extends Command
         {--directory= : Directorio privado con copias finalizadas de SIGCM}
         {--max-age=24 : Antigüedad máxima en horas}';
 
-    protected $description = 'Comprueba antigüedad y catálogo del último respaldo lógico sin restaurarlo';
+    protected $description = 'Comprueba antigüedad, catálogo y lectura de datos del último respaldo lógico sin restaurarlo';
 
     public function handle(): int
     {
@@ -60,7 +60,7 @@ final class BackupCheck extends Command
         }
 
         try {
-            // Solo el índice, sin conexión a PostgreSQL ni salida de nombres de objetos.
+            // La lista de objetos puede seguir intacta aunque falten bloques de datos.
             $valid = Process::quietly()->timeout(30)->run(['pg_restore', '--list', $latest->getRealPath()])->successful();
         } catch (RuntimeException) {
             $valid = false;
@@ -69,9 +69,23 @@ final class BackupCheck extends Command
             return $this->failCheck('No se pudo leer el catálogo del respaldo con pg_restore.', $seconds);
         }
 
+        // Generar el script hacia el dispositivo nulo obliga a leer y
+        // descomprimir los datos. No ejecutar SQL ni guardar su contenido.
+        $sink = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+        try {
+            $readable = Process::quietly()->timeout(120)->run([
+                'pg_restore', '--exit-on-error', '--file='.$sink, $latest->getRealPath(),
+            ])->successful();
+        } catch (RuntimeException) {
+            $readable = false;
+        }
+        if (! $readable) {
+            return $this->failCheck('No se pudieron leer los datos del respaldo con pg_restore.', $seconds);
+        }
+
         $utc = $date->format('Y-m-d\TH:i:s\Z');
         Log::info('sigcm.backup-check', ['ok' => true, 'fecha_utc' => $utc, 'antiguedad_segundos' => $seconds]);
-        $this->info("Catálogo legible del respaldo de {$utc}. Falta comprobar la restauración por separado.");
+        $this->info("Catálogo y datos legibles del respaldo de {$utc}. Falta comprobar la restauración por separado.");
 
         return self::SUCCESS;
     }

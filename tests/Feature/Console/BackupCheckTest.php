@@ -11,7 +11,7 @@ use Tests\TestCase;
 
 final class BackupCheckTest extends TestCase
 {
-    public function test_usa_la_fecha_utc_del_nombre_y_solo_lista_el_catalogo_mas_reciente(): void
+    public function test_usa_la_fecha_utc_del_nombre_y_lee_el_respaldo_mas_reciente_sin_restaurarlo(): void
     {
         $this->travelTo(now()->parse('2026-12-26 09:00:00 UTC'));
         $disk = Storage::fake('respaldo');
@@ -24,7 +24,11 @@ final class BackupCheckTest extends TestCase
         $this->artisan('sigcm:backup-check', ['--directory' => $disk->path('')])
             ->expectsOutputToContain('2026-12-25T09:00:00Z')->assertSuccessful();
         Process::assertRan(static fn (PendingProcess $p): bool => $p->command === ['pg_restore', '--list', $disk->path($ultimo)]);
-        Process::assertRanTimes(static fn (): bool => true, 1);
+        $sink = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+        Process::assertRan(static fn (PendingProcess $p): bool => $p->command === [
+            'pg_restore', '--exit-on-error', '--file='.$sink, $disk->path($ultimo),
+        ]);
+        Process::assertRanTimes(static fn (): bool => true, 2);
     }
 
     public function test_rechaza_ausencia_fechas_invalidas_y_copias_antiguas_aunque_se_hayan_recopiado(): void
@@ -68,5 +72,22 @@ final class BackupCheckTest extends TestCase
 
         $this->artisan('sigcm:backup-check', ['--directory' => $disk->path('')])
             ->expectsOutputToContain('catálogo')->doesntExpectOutputToContain('detalle privado')->assertFailed();
+    }
+
+    public function test_rechaza_datos_truncados_con_catalogo_legible_sin_exponer_su_contenido(): void
+    {
+        $this->travelTo(now()->parse('2026-12-26 09:00:00 UTC'));
+        $disk = Storage::fake('respaldo');
+        $disk->put('sigcm-20261226T080000Z.dump', 'PGDMP-truncado');
+        Process::fake(['*' => Process::sequence([
+            Process::result(),
+            Process::result(errorOutput: 'detalle privado', exitCode: 1),
+        ])]);
+
+        $this->artisan('sigcm:backup-check', ['--directory' => $disk->path('')])
+            ->expectsOutputToContain('datos del respaldo')
+            ->doesntExpectOutputToContain('detalle privado')
+            ->assertFailed();
+        Process::assertRanTimes(static fn (): bool => true, 2);
     }
 }
