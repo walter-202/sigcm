@@ -57,11 +57,26 @@ final class ClinicalDocumentIntegrityTest extends TestCase
         $this->assertSame(strlen($bytes), $doc->size_bytes);
         $this->assertSame('application/pdf', $doc->mime_type);
         Storage::disk('local')->assertMissing($doc->storage_path);
+        // Reiniciar el adaptador con la misma raíz privada del disco de prueba.
+        $root = Storage::disk('s3')->path('');
+        Storage::forgetDisk('s3');
+        Storage::set('s3', Storage::createLocalDriver(['root' => $root]));
         config(['filesystems.clinical_documents' => 'local']);
         Storage::disk('local')->put($doc->storage_path, 'otro archivo');
         Livewire::test(DocumentsRelationManager::class, ['ownerRecord' => $this->patient, 'pageClass' => ViewPatient::class])
             ->callTableAction('descargar', $doc)
             ->assertFileDownloaded(basename($doc->storage_path), $bytes, 'application/pdf');
+    }
+
+    public function test_el_disco_local_sigue_admitiendo_nuevas_cargas_con_huella(): void
+    {
+        config(['filesystems.clinical_documents' => 'local']);
+        $doc = $this->upload();
+
+        $this->assertSame('local', $doc->storage_disk);
+        Storage::disk('local')->assertExists($doc->storage_path);
+        $this->assertSame(hash('sha256', Storage::disk('local')->get($doc->storage_path)), $doc->sha256);
+        Storage::disk('s3')->assertMissing($doc->storage_path);
     }
 
     public function test_rechaza_la_sustitucion_del_mismo_tamano_y_la_ausencia_sin_exponer_la_ruta(): void
