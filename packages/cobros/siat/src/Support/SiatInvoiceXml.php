@@ -46,6 +46,11 @@ final class SiatInvoiceXml
             throw new SiatException((string) __('cobros-siat::messages.errors.missing_items'));
         }
 
+        $hospital = $sector === SiatSector::HospitalesClinicas;
+        if ($hospital) {
+            self::assertHospitalDetails($items, $paymentMethod);
+        }
+
         $totalCents = 0;
 
         foreach ($items as $item) {
@@ -77,7 +82,11 @@ final class SiatInvoiceXml
         self::append($document, $cabecera, 'nitEmisor', (string) $credentials->nit);
         self::append($document, $cabecera, 'razonSocialEmisor', $credentials->razonSocial);
         self::append($document, $cabecera, 'municipio', $credentials->municipio);
-        self::append($document, $cabecera, 'telefono', self::digits($issuerPhone) ?: '0');
+        if ($hospital) {
+            self::appendNullable($document, $cabecera, 'telefono', self::digits($issuerPhone) ?: null);
+        } else {
+            self::append($document, $cabecera, 'telefono', self::digits($issuerPhone) ?: '0');
+        }
         self::append($document, $cabecera, 'numeroFactura', (string) $invoiceNumber);
         self::append($document, $cabecera, 'cuf', $cuf);
         self::append($document, $cabecera, 'cufd', $cufd);
@@ -89,23 +98,33 @@ final class SiatInvoiceXml
         self::append($document, $cabecera, 'codigoTipoDocumentoIdentidad', (string) $buyer->documentTypeCode);
         self::append($document, $cabecera, 'numeroDocumento', $numeroDocumento);
 
-        if ($complemento !== null) {
+        if ($hospital) {
+            self::appendNullable($document, $cabecera, 'complemento', $complemento);
+        } elseif ($complemento !== null) {
             self::append($document, $cabecera, 'complemento', $complemento);
         }
 
         self::append($document, $cabecera, 'codigoCliente', $buyer->resolvedClientCode());
 
-        if ($sector === SiatSector::HospitalesClinicas) {
+        if ($hospital) {
             $modalidad = ($hospitalMetadata ?? new SiatHospitalMetadata)->modalidadServicio;
             self::append($document, $cabecera, 'modalidadServicio', mb_substr(trim($modalidad), 0, 100));
         }
 
         self::append($document, $cabecera, 'codigoMetodoPago', (string) SiatPaymentMethodMap::codigo($paymentMethod));
+        if ($hospital) {
+            self::appendNullable($document, $cabecera, 'numeroTarjeta', null);
+        }
         self::append($document, $cabecera, 'montoTotal', $totalDecimal);
         self::append($document, $cabecera, 'montoTotalSujetoIva', $totalDecimal);
         self::append($document, $cabecera, 'codigoMoneda', '1');
         self::append($document, $cabecera, 'tipoCambio', '1');
         self::append($document, $cabecera, 'montoTotalMoneda', $totalDecimal);
+        if ($hospital) {
+            foreach (['montoGiftCard', 'descuentoAdicional', 'codigoExcepcion', 'cafc'] as $field) {
+                self::appendNullable($document, $cabecera, $field, null);
+            }
+        }
         self::append($document, $cabecera, 'leyenda', $credentials->leyenda);
         self::append($document, $cabecera, 'usuario', mb_substr(trim($usuario) !== '' ? trim($usuario) : 'caja', 0, 60));
         self::append($document, $cabecera, 'codigoDocumentoSector', (string) $sector->value);
@@ -119,28 +138,13 @@ final class SiatInvoiceXml
             self::append($document, $detalle, 'codigoProducto', $item->codigoProducto ?: $credentials->codigoProducto);
             self::append($document, $detalle, 'descripcion', self::sanitizeDescription($item->description));
 
-            if ($sector === SiatSector::HospitalesClinicas) {
+            if ($hospital) {
                 self::appendNullable($document, $detalle, 'especialidad', $item->especialidad);
                 self::appendNullable($document, $detalle, 'especialidadDetalle', $item->especialidadDetalle);
-                self::append(
-                    $document,
-                    $detalle,
-                    'nroQuirofanoSalaOperaciones',
-                    (string) ($item->nroQuirofanoSalaOperaciones ?? 0),
-                );
+                self::append($document, $detalle, 'nroQuirofanoSalaOperaciones', (string) $item->nroQuirofanoSalaOperaciones);
                 self::appendNullable($document, $detalle, 'especialidadMedico', $item->especialidadMedico);
-                self::append(
-                    $document,
-                    $detalle,
-                    'nombreApellidoMedico',
-                    mb_substr(trim((string) ($item->nombreApellidoMedico ?? 'PERSONAL MEDICO')), 0, 150),
-                );
-                self::append(
-                    $document,
-                    $detalle,
-                    'nitDocumentoMedico',
-                    self::digits((string) ($item->nitDocumentoMedico ?? (string) $credentials->nit)) ?: (string) $credentials->nit,
-                );
+                self::append($document, $detalle, 'nombreApellidoMedico', trim((string) $item->nombreApellidoMedico));
+                self::append($document, $detalle, 'nitDocumentoMedico', trim((string) $item->nitDocumentoMedico));
                 self::appendNullable($document, $detalle, 'nroMatriculaMedico', $item->nroMatriculaMedico);
                 self::appendNullable(
                     $document,
@@ -166,6 +170,25 @@ final class SiatInvoiceXml
         return $xml;
     }
 
+    /** @param list<SiatInvoiceItem> $items */
+    public static function assertHospitalDetails(array $items, PaymentMethod $method): void
+    {
+        if ($method === PaymentMethod::Card) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.sector17_card'));
+        }
+        if (count($items) > 500) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.sector17_xml'));
+        }
+        foreach ($items as $item) {
+            $name = trim((string) $item->nombreApellidoMedico);
+            $id = trim((string) $item->nitDocumentoMedico);
+            if (($item->nroQuirofanoSalaOperaciones ?? 0) < 1 || $item->nroQuirofanoSalaOperaciones > 9999
+                || $name === '' || mb_strlen($name) > 500 || ! preg_match('/^[0-9]{1,13}$/D', $id) || (int) $id < 1) {
+                throw new SiatException((string) __('cobros-siat::messages.errors.sector17_details'));
+            }
+        }
+    }
+
     private static function sanitizeDescription(string $description): string
     {
         $clean = trim($description);
@@ -187,6 +210,10 @@ final class SiatInvoiceXml
     private static function appendNullable(DOMDocument $document, DOMElement $parent, string $name, ?string $value): void
     {
         if ($value === null || trim($value) === '') {
+            $element = $document->createElement($name);
+            $element->setAttributeNS('http://www.w3.org/2001/XMLSchema-instance', 'xsi:nil', 'true');
+            $parent->appendChild($element);
+
             return;
         }
 

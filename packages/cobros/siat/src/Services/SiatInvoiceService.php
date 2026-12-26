@@ -17,6 +17,7 @@ use Walter\Cobros\Siat\Data\SiatEmitRequest;
 use Walter\Cobros\Siat\Data\SiatInvoiceItem;
 use Walter\Cobros\Siat\Data\SiatReceiptResult;
 use Walter\Cobros\Siat\Enums\SiatInvoiceStatus;
+use Walter\Cobros\Siat\Enums\SiatSector;
 use Walter\Cobros\Siat\Events\SiatInvoiceEmitted;
 use Walter\Cobros\Siat\Events\SiatInvoiceFailed;
 use Walter\Cobros\Siat\Events\SiatInvoiceStatusUpdated;
@@ -87,6 +88,11 @@ final class SiatInvoiceService
         }
 
         $sector = $request->sector ?? $credentials->sector;
+        $paymentMethod = $request->paymentMethod ?? $this->resolvePaymentMethod($charge);
+        if ($sector === SiatSector::HospitalesClinicas) {
+            SiatInvoiceXml::assertHospitalDetails($items, $paymentMethod);
+        }
+
         $timezone = (string) config('cobros-siat.timezone', 'America/La_Paz');
         $issuedAt = $request->issuedAt !== null
             ? CarbonImmutable::instance($request->issuedAt)->setTimezone($timezone)
@@ -101,7 +107,6 @@ final class SiatInvoiceService
             throw new SiatException((string) __('cobros-siat::messages.errors.codes_unavailable'));
         }
 
-        $paymentMethod = $request->paymentMethod ?? $this->resolvePaymentMethod($charge);
         $issuerAddress = trim($request->issuerAddress) !== ''
             ? trim($request->issuerAddress)
             : ($cufd['direccion'] ?? $credentials->municipio);

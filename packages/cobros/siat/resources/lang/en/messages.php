@@ -16,6 +16,10 @@ return [
         'hospitales_clinicas' => 'Hospitals and Clinics (Sector 17)',
     ],
     'errors' => [
+        'sector17_schema' => 'The XSD does not match the reviewed sector 17 schema.',
+        'sector17_xml' => 'The XML does not match the sector 17 schema.',
+        'sector17_details' => 'Each sector 17 item requires a room number (1 to 9999), physician name and tax or employee ID.',
+        'sector17_card' => 'Card payments are not yet supported for sector 17. A masked number is required.',
         'unconfirmed' => 'Receipt not confirmed. Check the invoice by CUF before resending.',
         'connection' => 'Could not connect to SIAT.',
         'invoice_missing' => 'Invoice unavailable.',

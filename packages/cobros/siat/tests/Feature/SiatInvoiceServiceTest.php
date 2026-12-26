@@ -71,7 +71,9 @@ final class SiatInvoiceServiceTest extends TestCase
                     description: 'Consulta especializada',
                     unitPriceCents: 18000,
                     especialidad: 'Medicina Interna',
+                    nroQuirofanoSalaOperaciones: 1,
                     nombreApellidoMedico: 'Dr. Jorge Arce',
+                    nitDocumentoMedico: '2222222',
                 ),
             ],
             issuedBy: 'recepcion.central',
@@ -97,6 +99,48 @@ final class SiatInvoiceServiceTest extends TestCase
         $cached = $this->app->make(SiatCredentialRepository::class)->forTenant(1, 'pilot');
         self::assertSame('CUIS-DEMO-01', $cached->cuis);
         self::assertSame('CUFD-DEMO-01', $cached->cufd);
+    }
+
+    /** @return array<string, array{?int, ?string, ?string, PaymentMethod}> */
+    public static function datosHospitalariosIncompletos(): array
+    {
+        return [
+            'sin gabinete' => [null, 'Profesional QA', '2222222', PaymentMethod::Cash],
+            'gabinete cero' => [0, 'Profesional QA', '2222222', PaymentMethod::Cash],
+            'gabinete fuera de rango' => [10000, 'Profesional QA', '2222222', PaymentMethod::Cash],
+            'sin profesional' => [1, null, '2222222', PaymentMethod::Cash],
+            'sin documento' => [1, 'Profesional QA', null, PaymentMethod::Cash],
+            'documento inválido' => [1, 'Profesional QA', '123ABC', PaymentMethod::Cash],
+            'tarjeta sin número ofuscado' => [1, 'Profesional QA', '2222222', PaymentMethod::Card],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('datosHospitalariosIncompletos')]
+    public function bloquea_sector_17_incompleto_antes_de_solicitar_codigos(?int $room, ?string $name, ?string $id, PaymentMethod $method): void
+    {
+        Http::fake();
+        $this->saveCredentialsForSite(1, SiatSector::HospitalesClinicas);
+        $request = new SiatEmitRequest(
+            charge: $this->createPaidCharge(siteId: 1, amountCents: 10000),
+            buyer: new SiatBuyer(name: 'Cliente QA', documentNumber: '1111111'),
+            items: [new SiatInvoiceItem(
+                description: 'Servicio de prueba', unitPriceCents: 10000,
+                nroQuirofanoSalaOperaciones: $room, nombreApellidoMedico: $name, nitDocumentoMedico: $id,
+            )],
+            paymentMethod: $method,
+        );
+        try {
+            $this->app->make(SiatInvoiceService::class)->emit($request);
+            self::fail('Se aceptó una solicitud incompleta del sector 17.');
+        } catch (SiatException $exception) {
+            $key = $method === PaymentMethod::Card ? 'sector17_card' : 'sector17_details';
+            self::assertSame(__('cobros-siat::messages.errors.'.$key), $exception->getMessage());
+        }
+
+        Http::assertNothingSent();
+        self::assertSame(0, SiatInvoice::query()->count());
+        self::assertSame([], Storage::disk('local')->allFiles());
     }
 
     #[Test]

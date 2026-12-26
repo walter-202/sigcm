@@ -12,7 +12,9 @@ use Walter\Cobros\Siat\Data\SiatCredentials;
 use Walter\Cobros\Siat\Data\SiatHospitalMetadata;
 use Walter\Cobros\Siat\Data\SiatInvoiceItem;
 use Walter\Cobros\Siat\Enums\SiatSector;
+use Walter\Cobros\Siat\Exceptions\SiatException;
 use Walter\Cobros\Siat\Support\SiatInvoiceXml;
+use Walter\Cobros\Siat\Support\SiatSector17Validation;
 use Walter\Cobros\Siat\Tests\TestCase;
 
 final class SiatInvoiceXmlTest extends TestCase
@@ -61,6 +63,7 @@ final class SiatInvoiceXmlTest extends TestCase
                     unitPriceCents: 25000,
                     especialidad: 'Cardiología',
                     especialidadMedico: 'Cardiólogo',
+                    nroQuirofanoSalaOperaciones: 1,
                     nombreApellidoMedico: 'Dra. Laura Rojas',
                     nitDocumentoMedico: '3344556',
                     nroMatriculaMedico: 'MAT-8891',
@@ -86,6 +89,33 @@ final class SiatInvoiceXmlTest extends TestCase
         self::assertSame('Dra. Laura Rojas', (string) $doc->detalle->nombreApellidoMedico);
         self::assertSame('MAT-8891', (string) $doc->detalle->nroMatriculaMedico);
         self::assertSame('250.00', (string) $doc->cabecera->montoTotal);
+    }
+
+    #[Test]
+    public function preserva_el_xml_sintetico_verificado_con_el_xsd_del_sector_17(): void
+    {
+        $xml = SiatSector17Validation::fixture();
+        $doc = simplexml_load_string($xml);
+        self::assertNotFalse($doc);
+        foreach ([
+            'cabecera' => ['telefono', 'complemento', 'numeroTarjeta', 'montoGiftCard', 'descuentoAdicional', 'codigoExcepcion', 'cafc'],
+            'detalle' => ['especialidad', 'especialidadDetalle', 'especialidadMedico', 'nroMatriculaMedico', 'nroFacturaMedico'],
+        ] as $section => $fields) {
+            foreach ($fields as $field) {
+                self::assertSame('true', (string) $doc->{$section}->{$field}->attributes('http://www.w3.org/2001/XMLSchema-instance')->nil, $field);
+            }
+        }
+
+        // Volver a ejecutar la prueba Contract con el XSD del SIN antes de actualizar esta huella.
+        self::assertSame('a96e9dfbd4fb06c1d392d07aeb67b8ee9511b5faf3f20c5d012ec20570f3c723', hash('sha256', $xml));
+    }
+
+    #[Test]
+    public function rechaza_un_esquema_distinto_antes_de_procesarlo(): void
+    {
+        $this->expectException(SiatException::class);
+        $this->expectExceptionMessage(__('cobros-siat::messages.errors.sector17_schema'));
+        SiatSector17Validation::validate(SiatSector17Validation::fixture(), '<xs:schema/>');
     }
 
     private function credentials(SiatSector $sector): SiatCredentials

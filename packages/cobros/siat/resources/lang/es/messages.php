@@ -16,6 +16,10 @@ return [
         'hospitales_clinicas' => 'Hospitales y Clínicas (Sector 17)',
     ],
     'errors' => [
+        'sector17_schema' => 'El esquema XSD no coincide con la versión revisada del sector 17.',
+        'sector17_xml' => 'El XML no cumple el esquema del sector 17.',
+        'sector17_details' => 'El sector 17 requiere gabinete o quirófano (1 a 9999), nombre y NIT o código de dependiente del médico por ítem.',
+        'sector17_card' => 'El sector 17 todavía no admite pagos con tarjeta. Se requiere un número ofuscado.',
         'unconfirmed' => 'No se confirmó la recepción. Consulta el estado de la factura con su CUF antes de cualquier reenvío.',
         'connection' => 'No se pudo conectar con SIAT.',
         'invoice_missing' => 'La factura no está disponible.',
