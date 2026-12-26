@@ -219,3 +219,18 @@ jobs:
 
       - name: Compilar assets con Vite
         run: npm run build
+
+  contenedor:
+    name: Imagen de SIGCM, dos réplicas y procesos con PostgreSQL 17
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Construir la imagen sin publicarla
+        run: docker build --tag sigcm:ensayo .
+      - name: Probar preparación única, HTTP y procesos en una red aislada
+        run: bash docker/ensayo.sh sigcm:ensayo
