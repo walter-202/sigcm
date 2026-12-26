@@ -83,6 +83,13 @@ class SiatInvoice extends Model
         return new Money((int) $this->amount_cents, (string) $this->currency);
     }
 
+    public function needsConfirmation(): bool
+    {
+        // Los fallos HTTP antiguos no tenían marca de recepción incierta.
+        return $this->status === SiatInvoiceStatus::Pending
+            || ($this->status === SiatInvoiceStatus::Failed && $this->codigo_estado === null);
+    }
+
     public function isAccepted(): bool
     {
         return $this->status === SiatInvoiceStatus::Accepted;

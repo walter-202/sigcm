@@ -15,6 +15,7 @@ use Walter\Cobros\Models\Payment;
 use Walter\Cobros\Siat\Data\SiatCredentials;
 use Walter\Cobros\Siat\Data\SiatEmitRequest;
 use Walter\Cobros\Siat\Data\SiatInvoiceItem;
+use Walter\Cobros\Siat\Data\SiatReceiptResult;
 use Walter\Cobros\Siat\Enums\SiatInvoiceStatus;
 use Walter\Cobros\Siat\Events\SiatInvoiceEmitted;
 use Walter\Cobros\Siat\Events\SiatInvoiceFailed;
@@ -191,6 +192,7 @@ final class SiatInvoiceService
                 'xml_disk' => $disk,
                 'xml_path' => $path,
                 'emitted_by' => $request->emittedByUserId,
+                'metadata' => ['environment' => $this->credentialsRepository->resolveEnvironment($request->environment)],
             ]);
 
             return ['invoice' => $invoice, 'xml' => $xml];
@@ -205,25 +207,31 @@ final class SiatInvoiceService
         try {
             $result = $client->recepcionFactura($cuis, $cufd['codigo'], $prepared['xml'], $issuedAt, $sector);
         } catch (SiatException $exception) {
-            $invoice->forceFill([
-                'status' => SiatInvoiceStatus::Failed,
-                'error_message' => $exception->getMessage(),
-            ])->save();
+            // Un fallo de transporte no prueba que el SIN haya descartado la factura.
+            $httpStatus = $exception->context()['http_status'] ?? null;
+            $detail = ($httpStatus === null ? '' : $exception->getMessage().' ')
+                .__('cobros-siat::messages.errors.unconfirmed');
+            $result = new SiatReceiptResult(
+                $httpStatus === null ? SiatInvoiceStatus::Pending : SiatInvoiceStatus::Failed,
+                null, null, $detail,
+            );
+            $saved = $this->recordResult($invoice, $result);
+            if ($saved->status->isFinal()) {
+                return $saved;
+            }
+            if ($saved->status === SiatInvoiceStatus::Failed) {
+                SiatInvoiceFailed::dispatch($saved, $detail);
+            }
 
-            SiatInvoiceFailed::dispatch($invoice, $exception->getMessage());
-
-            throw $exception;
+            throw new SiatException($detail, ['confirmation_required' => true]);
         }
 
-        $invoice->forceFill([
-            'status' => $result->status,
-            'codigo_estado' => $result->codigoEstado,
-            'codigo_recepcion' => $result->codigoRecepcion,
-            'error_message' => $result->status === SiatInvoiceStatus::Accepted ? null : $result->mensaje,
-        ])->save();
-
-        $invoice = $invoice->fresh() ?? $invoice;
-        SiatInvoiceEmitted::dispatch($invoice);
+        $invoice = $this->recordResult($invoice, $result);
+        if ($invoice->isAccepted()) {
+            SiatInvoiceEmitted::dispatch($invoice);
+        } elseif ($invoice->status === SiatInvoiceStatus::Failed) {
+            SiatInvoiceFailed::dispatch($invoice, $invoice->status->label());
+        }
 
         return $invoice;
     }
@@ -231,6 +239,14 @@ final class SiatInvoiceService
     public function consult(SiatInvoice $invoice, ?string $environment = null): SiatInvoice
     {
         $tenantColumn = Charge::cobrosTenantColumn();
+        $invoice = $invoice->fresh() ?? throw new SiatException((string) __('cobros-siat::messages.errors.invoice_missing'));
+        $original = $invoice->metadata['environment'] ?? null;
+        if (is_string($original)) {
+            if ($environment !== null && $this->credentialsRepository->resolveEnvironment($environment) !== $original) {
+                throw new SiatException((string) __('cobros-siat::messages.errors.environment_mismatch'));
+            }
+            $environment = $original;
+        }
         $tenantId = $invoice->getAttribute($tenantColumn);
         $tenantId = $tenantId === null ? null : (int) $tenantId;
 
@@ -256,17 +272,33 @@ final class SiatInvoiceService
             sector: $invoice->sector_code,
         );
 
-        $invoice->forceFill([
-            'status' => $result->status,
-            'codigo_estado' => $result->codigoEstado,
-            'codigo_recepcion' => $result->codigoRecepcion ?? $invoice->codigo_recepcion,
-            'error_message' => $result->status === SiatInvoiceStatus::Accepted ? null : $result->mensaje,
-        ])->save();
-
-        $invoice = $invoice->fresh() ?? $invoice;
+        $invoice = $this->recordResult($invoice, $result);
         SiatInvoiceStatusUpdated::dispatch($invoice);
 
         return $invoice;
+    }
+
+    private function recordResult(SiatInvoice $invoice, SiatReceiptResult $result): SiatInvoice
+    {
+        // El SOAP no mantiene bloqueos. Una respuesta tardía no puede degradar
+        // la confirmación obtenida por otro proceso con el mismo CUF.
+        return DB::transaction(static function () use ($invoice, $result): SiatInvoice {
+            $current = SiatInvoice::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($invoice->getKey());
+            if ($current->status === SiatInvoiceStatus::Annulled
+                || ($current->isAccepted() && (! $invoice->isAccepted() || $result->status !== SiatInvoiceStatus::Annulled))
+                || (! $result->status->isFinal() && $current->status !== $invoice->status)) {
+                return $current;
+            }
+
+            $current->forceFill([
+                'status' => $result->status,
+                'codigo_estado' => $result->codigoEstado,
+                'codigo_recepcion' => $result->codigoRecepcion ?? $current->codigo_recepcion,
+                'error_message' => $result->status === SiatInvoiceStatus::Accepted ? null : $result->mensaje,
+            ])->save();
+
+            return $current->refresh();
+        });
     }
 
     private function existingInvoice(Charge $charge): ?SiatInvoice
@@ -274,7 +306,9 @@ final class SiatInvoiceService
         return SiatInvoice::query()
             ->withoutGlobalScopes()
             ->where('charge_id', $charge->getKey())
-            ->whereIn('status', [SiatInvoiceStatus::Accepted->value, SiatInvoiceStatus::Pending->value])
+            // Incluye fallos históricos con CUF. Consultar el original antes
+            // de volver a emitir, también si se observa o se pierde la respuesta.
+            ->where('status', '!=', SiatInvoiceStatus::Annulled->value)
             ->latest('id')
             ->first();
     }

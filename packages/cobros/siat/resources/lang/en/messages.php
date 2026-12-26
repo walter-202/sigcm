@@ -16,6 +16,10 @@ return [
         'hospitales_clinicas' => 'Hospitals and Clinics (Sector 17)',
     ],
     'errors' => [
+        'unconfirmed' => 'Receipt not confirmed. Check the invoice by CUF before resending.',
+        'connection' => 'Could not connect to SIAT.',
+        'invoice_missing' => 'Invoice unavailable.',
+        'environment_mismatch' => 'Check the invoice in its original environment.',
         'total_mismatch' => 'The invoice total must match the charge amount.',
         'charge_changed' => 'The charge changed during issuance. Review it again.',
         'xml_storage_failed' => 'The invoice XML could not be stored.',
@@ -33,9 +37,9 @@ return [
         'gzip_failed' => 'Could not compress the SIAT invoice XML.',
         'http_error' => 'SIAT returned HTTP :status.',
         'invalid_xml' => 'SIAT returned a non-XML response.',
-        'soap_fault' => 'SIAT returned a SOAP fault: :message',
+        'soap_fault' => 'SIAT returned a SOAP fault.',
         'missing_element' => 'SIAT response is missing element :element.',
-        'cuis_rejected' => 'SIAT rejected the CUIS request: :message',
-        'cufd_rejected' => 'SIAT rejected the CUFD request: :message',
+        'cuis_rejected' => 'SIAT rejected the CUIS request.',
+        'cufd_rejected' => 'SIAT rejected the CUFD request.',
     ],
 ];

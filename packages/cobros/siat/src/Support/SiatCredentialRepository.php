@@ -71,7 +71,7 @@ final class SiatCredentialRepository
         return $record;
     }
 
-    private function resolveEnvironment(?string $environment): string
+    public function resolveEnvironment(?string $environment): string
     {
         $resolved = trim((string) ($environment ?? config('cobros-siat.default_environment', 'pilot')));
 

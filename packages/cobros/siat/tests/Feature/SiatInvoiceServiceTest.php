@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Enums\PaymentMethod;
@@ -23,6 +24,7 @@ use Walter\Cobros\Siat\Events\SiatInvoiceEmitted;
 use Walter\Cobros\Siat\Events\SiatInvoiceFailed;
 use Walter\Cobros\Siat\Events\SiatInvoiceStatusUpdated;
 use Walter\Cobros\Siat\Exceptions\SiatException;
+use Walter\Cobros\Siat\Jobs\EmitSiatInvoiceJob;
 use Walter\Cobros\Siat\Models\SiatInvoice;
 use Walter\Cobros\Siat\Services\SiatInvoiceService;
 use Walter\Cobros\Siat\Support\SiatCredentialRepository;
@@ -174,6 +176,12 @@ final class SiatInvoiceServiceTest extends TestCase
         self::assertSame(SiatInvoiceStatus::Failed, $failed->status);
         self::assertTrue($chargeSite1->fresh()->isPaid());
         Event::assertDispatched(SiatInvoiceFailed::class, 1);
+        self::assertTrue($failed->needsConfirmation());
+        self::assertTrue($service->emit(new SiatEmitRequest(
+            charge: $chargeSite1,
+            buyer: new SiatBuyer(name: 'Comprador demo', documentNumber: '6677889'),
+        ))->is($failed));
+        Http::assertSentCount(3);
     }
 
     #[Test]
@@ -227,6 +235,143 @@ final class SiatInvoiceServiceTest extends TestCase
         self::assertSame(SiatInvoiceStatus::Pending, $invoice->status);
         self::assertTrue($service->emit($request)->is($invoice));
         Http::assertSentCount(3);
+    }
+
+    #[Test]
+    public function respuesta_ilegible_no_duplica_factura_y_permite_conciliar_el_cuf_original(): void
+    {
+        Event::fake([SiatInvoiceEmitted::class, SiatInvoiceStatusUpdated::class]);
+        [$service, $request] = $this->prepareSale();
+        Http::fake(['*/ServicioFacturacionCompraVenta' => Http::sequence()
+            ->push('<respuesta truncada')
+            ->push($this->recepcionResponse(908, 'VALIDADA', 'REC-ORIGINAL'))]);
+
+        try {
+            $service->emit($request);
+            self::fail('Se esperaba una recepción sin confirmar.');
+        } catch (SiatException) {
+            $invoice = SiatInvoice::query()->sole();
+        }
+
+        self::assertSame($invoice->cuf, $service->emit($request)->cuf);
+        self::assertSame(1, SiatInvoice::query()->count());
+        self::assertSame(SiatInvoiceStatus::Pending, $invoice->status);
+        Event::assertNotDispatched(SiatInvoiceEmitted::class);
+        Http::assertSentCount(3);
+
+        config(['cobros-siat.default_environment' => 'otro']);
+        $updated = $service->consult($invoice);
+        self::assertTrue($updated->isAccepted());
+        self::assertSame('REC-ORIGINAL', $updated->codigo_recepcion);
+        self::assertSame($invoice->cuf, $updated->cuf);
+        self::assertSame($invoice->invoice_number, $updated->invoice_number);
+        self::assertSame($invoice->xml_sha256, $updated->xml_sha256);
+        self::assertTrue($request->charge->fresh()->isPaid());
+        Http::assertSent(fn ($r) => str_contains($r->body(), '<siat:verificacionEstadoFactura>')
+            && str_contains($r->body(), '<cuf>'.$invoice->cuf.'</cuf>'));
+        Http::assertSentCount(4);
+        Event::assertDispatched(SiatInvoiceStatusUpdated::class, 1);
+    }
+
+    #[Test]
+    public function no_reenvia_una_factura_fallida_heredada_sin_metadatos(): void
+    {
+        [$service, $request] = $this->prepareSale();
+        Http::fake(['*/ServicioFacturacionCompraVenta' => Http::response($this->recepcionResponse(901, 'PENDIENTE', 'REC-1'))]);
+        $invoice = $service->emit($request);
+        $invoice->update(['metadata' => null, 'status' => SiatInvoiceStatus::Failed, 'codigo_estado' => null]);
+        self::assertTrue($invoice->is($service->emit($request)));
+        Http::assertSentCount(3);
+    }
+
+    #[Test]
+    public function respuesta_tardia_no_revierte_una_validacion_simultanea(): void
+    {
+        [$service, $request] = $this->prepareSale();
+        Http::fake(['*/ServicioFacturacionCompraVenta' => function () {
+            $invoice = SiatInvoice::query()->sole();
+            $invoice->update(['status' => SiatInvoiceStatus::Accepted, 'codigo_estado' => 908, 'codigo_recepcion' => 'REC-VALIDADA']);
+
+            return Http::response($this->recepcionResponse(904, 'OBSERVADA', 'REC-TARDIA'));
+        }]);
+
+        $invoice = $service->emit($request);
+        self::assertTrue($invoice->isAccepted());
+        self::assertSame('REC-VALIDADA', $invoice->codigo_recepcion);
+        self::assertTrue($service->emit($request)->is($invoice));
+        Http::assertSentCount(3);
+    }
+
+    /** @return iterable<string, array{?string}> */
+    public static function uncertainReplies(): iterable
+    {
+        yield 'conexión interrumpida' => [null];
+        yield 'fallo SOAP' => ['<Envelope><Fault><faultstring>PRIVADO-QA</faultstring></Fault></Envelope>'];
+        yield 'sin indicador' => ['<RespuestaServicioFacturacion><codigoEstado>908</codigoEstado></RespuestaServicioFacturacion>'];
+        yield 'validación contradictoria' => ['<RespuestaServicioFacturacion><codigoEstado>908</codigoEstado><transaccion>false</transaccion></RespuestaServicioFacturacion>'];
+        yield 'código parcial' => ['<RespuestaServicioFacturacion><codigoEstado>908.9</codigoEstado><transaccion>true</transaccion></RespuestaServicioFacturacion>'];
+        yield 'dos estados' => ['<RespuestaServicioFacturacion><codigoEstado>908</codigoEstado><codigoEstado>905</codigoEstado><transaccion>true</transaccion></RespuestaServicioFacturacion>'];
+    }
+
+    #[Test]
+    #[DataProvider('uncertainReplies')]
+    public function un_resultado_ambiguo_nunca_confirma_ni_reenvia_incluso_en_cola(?string $response): void
+    {
+        Event::fake([SiatInvoiceEmitted::class]);
+        [$service, $request] = $this->prepareSale();
+        $sequence = Http::sequence();
+        if ($response === null) {
+            $sequence->pushFailedConnection('PRIVADO-QA');
+        } else {
+            $sequence->push($response);
+        }
+        Http::fake(['*/ServicioFacturacionCompraVenta' => $sequence]);
+        $job = new EmitSiatInvoiceJob($request->charge->getKey(), $request->buyer);
+        try {
+            $job->handle($service);
+            self::fail('Se esperaba una recepción sin confirmar.');
+        } catch (SiatException $exception) {
+            self::assertTrue($exception->context()['confirmation_required'] ?? false);
+            self::assertStringNotContainsString('PRIVADO-QA', $exception->getMessage());
+        }
+        $job->handle($service);
+        $invoice = SiatInvoice::query()->sole();
+        self::assertTrue($invoice->needsConfirmation());
+        self::assertStringNotContainsString('PRIVADO-QA', (string) $invoice->error_message);
+        self::assertTrue($request->charge->fresh()->isPaid());
+        Event::assertNotDispatched(SiatInvoiceEmitted::class);
+    }
+
+    #[Test]
+    public function consultar_en_otro_ambiente_o_con_respuesta_invalida_no_cambia_la_factura(): void
+    {
+        [$service, $request] = $this->prepareSale();
+        Http::fake(['*/ServicioFacturacionCompraVenta' => Http::sequence()
+            ->push($this->recepcionResponse(901, 'PENDIENTE', 'REC-1'))
+            ->push('<Envelope><Fault><faultstring>PRIVADO-QA</faultstring></Fault></Envelope>')]);
+        $invoice = $service->emit($request);
+        foreach (['otro', 'pilot'] as $environment) {
+            try {
+                $service->consult($invoice, $environment);
+                self::fail('La consulta no debe alterar la factura.');
+            } catch (SiatException $exception) {
+                self::assertStringNotContainsString('PRIVADO-QA', $exception->getMessage());
+            }
+        }
+        Http::assertSentCount(4);
+        self::assertSame($invoice->getAttributes(), $invoice->fresh()->getAttributes());
+    }
+
+    /** @return array{SiatInvoiceService, SiatEmitRequest} */
+    private function prepareSale(): array
+    {
+        $this->saveCredentialsForSite(1);
+        $charge = $this->createPaidCharge(1, 9500);
+        Http::fake(['*/FacturacionCodigos' => Http::sequence()
+            ->push($this->cuisResponse('CUIS-10', '2027-12-31T23:59:59'))
+            ->push($this->cufdResponse('CUFD-10', 'A19E23EF34124CD', '2027-01-01T23:59:59', 'Av. Demo'))]);
+
+        return [$this->app->make(SiatInvoiceService::class), new SiatEmitRequest($charge, new SiatBuyer(name: 'Cliente demo', documentNumber: '1234567'))];
     }
 
     private function saveCredentialsForSite(int $siteId, SiatSector $sector = SiatSector::CompraVenta): void

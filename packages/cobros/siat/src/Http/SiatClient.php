@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Walter\Cobros\Siat\Http;
 
 use Carbon\CarbonInterface;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
@@ -35,10 +36,8 @@ final class SiatClient
         $respuesta = $this->firstElement($xml, 'RespuestaCuis');
 
         if (! $this->transaccion($respuesta)) {
-            $detail = $this->mensajes($respuesta) ?? 'transaccion=false';
-
             throw new SiatException(
-                (string) __('cobros-siat::messages.errors.cuis_rejected', ['message' => $detail]),
+                (string) __('cobros-siat::messages.errors.cuis_rejected'),
                 ['operation' => 'cuis'],
             );
         }
@@ -65,10 +64,8 @@ final class SiatClient
         $respuesta = $this->firstElement($xml, 'RespuestaCufd');
 
         if (! $this->transaccion($respuesta)) {
-            $detail = $this->mensajes($respuesta) ?? 'transaccion=false';
-
             throw new SiatException(
-                (string) __('cobros-siat::messages.errors.cufd_rejected', ['message' => $detail]),
+                (string) __('cobros-siat::messages.errors.cufd_rejected'),
                 ['operation' => 'cufd'],
             );
         }
@@ -130,13 +127,17 @@ final class SiatClient
             .'<soapenv:Body>'.$innerXml.'</soapenv:Body>'
             .'</soapenv:Envelope>';
 
-        $response = $this->http()
-            ->withHeaders([
-                'Authorization' => 'Token '.$this->credentials->token,
-                'SOAPAction' => '',
-            ])
-            ->withBody($envelope, 'text/xml; charset=UTF-8')
-            ->post($this->credentials->baseUrl.$path);
+        try {
+            $response = $this->http()
+                ->withHeaders([
+                    'Authorization' => 'Token '.$this->credentials->token,
+                    'SOAPAction' => '',
+                ])
+                ->withBody($envelope, 'text/xml; charset=UTF-8')
+                ->post($this->credentials->baseUrl.$path);
+        } catch (ConnectionException) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.connection'));
+        }
 
         return $this->decode($response, $path);
     }
@@ -167,10 +168,8 @@ final class SiatClient
         $fault = $this->firstElementOrNull($xml, 'Fault');
 
         if ($fault !== null) {
-            $faultString = $this->text($fault, 'faultstring') ?? 'SOAP Fault';
-
             throw new SiatException(
-                (string) __('cobros-siat::messages.errors.soap_fault', ['message' => $faultString]),
+                (string) __('cobros-siat::messages.errors.soap_fault'),
                 ['path' => $path],
             );
         }
@@ -180,7 +179,7 @@ final class SiatClient
 
     private function http(): PendingRequest
     {
-        return Http::accept('text/xml')
+        return Http::accept('text/xml')->withoutRedirecting()
             ->timeout(max(1, (int) config('cobros-siat.http.timeout', 12)))
             ->connectTimeout(max(1, (int) config('cobros-siat.http.connect_timeout', 3)));
     }
@@ -259,16 +258,32 @@ final class SiatClient
 
     private function parseRecepcion(SimpleXMLElement $xml): SiatReceiptResult
     {
-        $respuesta = $this->firstElement($xml, 'RespuestaServicioFacturacion');
-        $transaccion = $this->transaccion($respuesta);
-        $codigoEstado = $this->intText($respuesta, 'codigoEstado');
-        $mensaje = $this->text($respuesta, 'codigoDescripcion') ?? $this->mensajes($respuesta);
+        $replies = $this->elements($xml, '//*[local-name()="RespuestaServicioFacturacion"]');
+        if (count($replies) !== 1) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.invalid_xml'));
+        }
+        $respuesta = $replies[0];
+        $codes = $this->elements($respuesta, './*[local-name()="codigoEstado"]');
+        $flags = $this->elements($respuesta, './*[local-name()="transaccion"]');
+        $code = trim((string) ($codes[0] ?? ''));
+        $flag = strtolower(trim((string) ($flags[0] ?? '')));
+        if (count($codes) !== 1 || count($flags) !== 1 || ! preg_match('/^[0-9]{3}$/D', $code)
+            || ! in_array($flag, ['true', '1', 'false', '0'], true)) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.invalid_xml'));
+        }
+
+        $codigoEstado = (int) $code;
+        $transaccion = in_array($flag, ['true', '1'], true);
+        $status = SiatInvoiceStatus::fromCodigoEstado($codigoEstado, $transaccion);
+        if (! $transaccion && $status->isFinal()) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.invalid_xml'));
+        }
 
         return new SiatReceiptResult(
-            status: SiatInvoiceStatus::fromCodigoEstado($codigoEstado, $transaccion),
+            status: $status,
             codigoEstado: $codigoEstado,
             codigoRecepcion: $this->text($respuesta, 'codigoRecepcion'),
-            mensaje: $mensaje,
+            mensaje: $status->label(),
         );
     }
 
@@ -300,40 +315,11 @@ final class SiatClient
         return $value === '' ? null : $value;
     }
 
-    private function intText(SimpleXMLElement $xml, string $localName): ?int
-    {
-        $value = $this->text($xml, $localName);
-
-        if ($value === null || ! is_numeric($value)) {
-            return null;
-        }
-
-        return (int) $value;
-    }
-
     private function transaccion(SimpleXMLElement $xml): bool
     {
         $value = strtolower((string) ($this->text($xml, 'transaccion') ?? ''));
 
         return in_array($value, ['true', '1'], true);
-    }
-
-    private function mensajes(SimpleXMLElement $xml): ?string
-    {
-        $parts = [];
-
-        foreach ($this->elements($xml, './/*[local-name()="mensajesList"]') as $node) {
-            $codigo = $this->text($node, 'codigo');
-            $descripcion = $this->text($node, 'descripcion');
-
-            if ($descripcion === null) {
-                continue;
-            }
-
-            $parts[] = $codigo !== null ? $codigo.': '.$descripcion : $descripcion;
-        }
-
-        return $parts === [] ? null : implode(' ', $parts);
     }
 
     /**

@@ -16,6 +16,10 @@ return [
         'hospitales_clinicas' => 'Hospitales y Clínicas (Sector 17)',
     ],
     'errors' => [
+        'unconfirmed' => 'No se confirmó la recepción. Consulta el estado de la factura con su CUF antes de cualquier reenvío.',
+        'connection' => 'No se pudo conectar con SIAT.',
+        'invoice_missing' => 'La factura no está disponible.',
+        'environment_mismatch' => 'Consulta la factura en su ambiente de origen.',
         'total_mismatch' => 'El detalle de la factura debe sumar el importe del cobro.',
         'charge_changed' => 'El cobro cambió durante la emisión. Vuelve a revisarlo.',
         'xml_storage_failed' => 'No se pudo guardar el XML de la factura.',
@@ -33,9 +37,9 @@ return [
         'gzip_failed' => 'No se pudo comprimir el XML de la factura SIAT.',
         'http_error' => 'SIAT respondió con código HTTP :status.',
         'invalid_xml' => 'SIAT devolvió una respuesta que no es XML válido.',
-        'soap_fault' => 'SIAT devolvió un fallo SOAP: :message',
+        'soap_fault' => 'SIAT devolvió un fallo SOAP.',
         'missing_element' => 'La respuesta de SIAT no contiene el elemento :element.',
-        'cuis_rejected' => 'SIAT rechazó la solicitud de CUIS: :message',
-        'cufd_rejected' => 'SIAT rechazó la solicitud de CUFD: :message',
+        'cuis_rejected' => 'SIAT rechazó la solicitud de CUIS.',
+        'cufd_rejected' => 'SIAT rechazó la solicitud de CUFD.',
     ],
 ];
