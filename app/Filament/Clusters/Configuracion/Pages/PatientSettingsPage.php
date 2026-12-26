@@ -66,6 +66,11 @@ class PatientSettingsPage extends SettingsPage
                             ])
                             ->columns(3)
                             ->required(),
+                        CheckboxList::make('consent_required_order_types')
+                            ->label(__('consent_ui.required'))
+                            ->helperText(__('consent_ui.required_help'))
+                            ->options(__('consent_ui.orders'))
+                            ->columns(2),
                         Toggle::make('require_document')
                             ->label(__('ajustes.patients.require_document')),
                     ]),
