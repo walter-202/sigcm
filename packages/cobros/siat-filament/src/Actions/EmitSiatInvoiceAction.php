@@ -94,12 +94,8 @@ final class EmitSiatInvoiceAction
 
                 try {
                     $items = [];
-                    if ($sector === SiatSector::HospitalesClinicas && $hospitalItemsResolver !== null) {
-                        $items = $hospitalItemsResolver($record);
-                        if (! is_array($items) || ! array_is_list($items) || $items === []
-                            || array_filter($items, static fn ($item): bool => ! $item instanceof SiatInvoiceItem)) {
-                            throw new SiatException((string) __('cobros-siat::messages.errors.sector17_details'));
-                        }
+                    if ($sector === SiatSector::HospitalesClinicas) {
+                        $items = self::hospitalItems($hospitalItemsResolver($record));
                     }
 
                     $invoice = app(SiatInvoiceService::class)->emit(new SiatEmitRequest(
@@ -155,6 +151,22 @@ final class EmitSiatInvoiceAction
                         ->send();
                 }
             });
+    }
+
+    /** @return non-empty-list<SiatInvoiceItem> */
+    private static function hospitalItems(mixed $items): array
+    {
+        if (! is_array($items) || ! array_is_list($items) || $items === []) {
+            throw new SiatException((string) __('cobros-siat::messages.errors.sector17_details'));
+        }
+
+        foreach ($items as $item) {
+            if (! $item instanceof SiatInvoiceItem) {
+                throw new SiatException((string) __('cobros-siat::messages.errors.sector17_details'));
+            }
+        }
+
+        return $items;
     }
 
     private static function canEmit(Charge $record): bool
