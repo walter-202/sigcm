@@ -219,6 +219,7 @@ return [
         'charge_voided_verification' => 'El cobro está anulado: el pago queda en revisión.',
         'charge_voided_system_reason' => 'Cobro anulado por cancelación de la cita.',
         'session_not_owned' => 'Esa caja no te pertenece.',
+        'payment_not_completed' => 'El pago debe estar confirmado y pertenecer a la sede del recibo.',
         'payment_not_pending' => 'Ese pago ya no está pendiente de verificación.',
     ],
 ];

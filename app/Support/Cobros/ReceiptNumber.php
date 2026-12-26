@@ -76,12 +76,27 @@ final class ReceiptNumber
 
             try {
                 return DB::transaction(function () use ($payment, $siteId, $balanceAfterCents): string {
+                    // Otra impresión pudo numerar el pago mientras esperábamos.
+                    $locked = $payment->newQueryWithoutScopes()->lockForUpdate()->findOrFail($payment->getKey());
+                    if (self::resolveSiteId($locked) !== $siteId || $locked->status !== PaymentStatus::Completed) {
+                        throw new InvalidArgumentException(__('caja.errors.payment_not_completed'));
+                    }
+
+                    $existing = trim((string) $locked->getAttribute('receipt_number'));
+                    if ($existing !== '') {
+                        $payment->refresh();
+
+                        return $existing;
+                    }
+
                     $number = self::nextLocked($siteId);
 
-                    $payment->forceFill([
+                    $locked->forceFill([
                         'receipt_number' => $number,
-                        'balance_after_cents' => $balanceAfterCents ?? self::balanceAfter($payment),
+                        'balance_after_cents' => $balanceAfterCents ?? self::balanceAfter($locked),
                     ])->save();
+
+                    $payment->refresh();
 
                     return $number;
                 });
@@ -168,18 +183,19 @@ final class ReceiptNumber
         /** @var class-string<Payment> $paymentModel */
         $paymentModel = CobrosServiceProvider::paymentModel();
 
-        return (int) ($paymentModel::query()
+        // El orden numérico conserva los saltos importados y el paso de seis
+        // a siete dígitos. La expresión coincide con el índice parcial de PG.
+        $suffix = "substring(receipt_number from '^REC-[0-9]+-([0-9]+)$')::numeric";
+        $latest = $paymentModel::query()
             ->withoutGlobalScopes()
             ->where((string) config('cobros.tenant.column', 'site_id'), $siteId)
             ->whereNotNull('receipt_number')
-            ->pluck('receipt_number')
-            ->map(static function (mixed $value) use ($siteId): int {
-                $prefix = 'REC-'.$siteId.'-';
-                $tail = substr((string) $value, strlen($prefix));
+            ->where('receipt_number', 'like', 'REC-'.$siteId.'-%')
+            ->orderByRaw($suffix.' DESC NULLS LAST')
+            ->toBase()
+            ->first([DB::raw($suffix.' AS sequence_number')]);
 
-                return str_starts_with((string) $value, $prefix) && ctype_digit($tail) ? (int) $tail : 0;
-            })
-            ->max() ?? 0);
+        return (int) ($latest->sequence_number ?? 0);
     }
 
     /**

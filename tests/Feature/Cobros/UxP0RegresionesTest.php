@@ -232,6 +232,38 @@ class UxP0RegresionesTest extends TestCase
         $this->assertMatchesRegularExpression('/^REC-'.$this->site->getKey().'-\d{6}$/', $secondNumber);
     }
 
+    public function test_reimprimir_con_dos_lecturas_del_mismo_pago_conserva_el_numero_y_el_contador(): void
+    {
+        $this->actingAs($this->recepcion);
+        $charge = $this->cobro($this->paciente('Numeracion'), '100.00');
+        $create = fn (?string $number): Payment => Payment::query()->create([
+            'charge_id' => $charge->getKey(),
+            'site_id' => $this->site->id,
+            'status' => PaymentStatus::Completed,
+            'method' => PaymentMethod::Cash,
+            'currency' => 'BOB',
+            'amount_cents' => 1000,
+            'completed_at' => now(),
+            'registered_by' => $this->recepcion->id,
+            'receipt_number' => $number,
+        ]);
+        $prefix = 'REC-'.$this->site->id.'-';
+        $create($prefix.'999999');
+        $create($prefix.'1000001');
+        $create($prefix.'3000000X');
+        $create('REC-99999-5000000');
+        $original = $create(null);
+        $second = $original->fresh();
+        $this->assertInstanceOf(Payment::class, $second);
+
+        $number = ReceiptNumber::for($original);
+        $this->assertSame($prefix.'1000002', $number);
+        $this->assertSame($number, ReceiptNumber::for($second));
+        $this->assertSame($number, $second->getAttribute('receipt_number'));
+        $this->assertSame($number, $original->refresh()->getAttribute('receipt_number'));
+        $this->assertSame(1000002, DB::table('receipt_sequences')->where('site_id', $this->site->id)->value('last_number'));
+    }
+
     // ── F2: ids no numéricos ────────────────────────────────────────────────
 
     public function test_f2_ids_no_numericos_dan_404_y_anonimo_redirige_al_login(): void
@@ -330,6 +362,12 @@ class UxP0RegresionesTest extends TestCase
         $this->assertStringNotContainsString(__('caja.receipt.paid'), $html);
         $this->assertNull($payment->refresh()->getAttribute('receipt_number'));
         $this->assertStringNotContainsString('REC-'.$this->site->getKey().'-', $html);
+
+        // Una instancia desactualizada no puede numerar un pago pendiente.
+        $payment->forceFill(['status' => PaymentStatus::Completed]);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(__('caja.errors.payment_not_completed'));
+        ReceiptNumber::for($payment);
     }
 
     // ── F4: traducción del toast de «Nuevo cobro» ───────────────────────────
