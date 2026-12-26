@@ -62,6 +62,15 @@ RUN composer install \
     --prefer-dist \
     --optimize-autoloader
 
+# Un checkout con umask 077 deja los archivos de COPY ilegibles para FPM y Nginx.
+# Solo los recursos públicos se comparten con el usuario de Nginx.
+RUN chmod 755 /var/www/html \
+    && chgrp -R www-data app bootstrap config database lang packages resources routes vendor composer.json \
+    && chmod -R g+rX app bootstrap config database lang packages resources routes vendor composer.json \
+    && chmod -R a+rX public \
+    && su -s /bin/sh www-data -c 'test -r public/index.php && test -r vendor/autoload.php && test -r bootstrap/app.php && test -r composer.json' \
+    && su -s /bin/sh nginx -c 'test -r public/index.php && test -r public/build/manifest.json'
+
 # Configurar Nginx y el script de arranque
 COPY docker/nginx.conf.template /etc/nginx/http.d/default.conf.template
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
