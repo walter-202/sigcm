@@ -21,6 +21,8 @@ final class PaymentVerificationResultNotification extends Notification
 
     public const string REJECTED = 'rejected';
 
+    public const string REQUIRES_REVIEW = 'requires_review';
+
     public function __construct(
         private readonly Payment $payment,
         private readonly string $result,
@@ -53,6 +55,10 @@ final class PaymentVerificationResultNotification extends Notification
 
     private function filamentNotification(): \Filament\Notifications\Notification
     {
+        if ($this->result === self::REQUIRES_REVIEW) {
+            return PaymentNotificationFactory::requiresReview($this->payment);
+        }
+
         return PaymentNotificationFactory::verificationResult(
             $this->payment,
             $this->result === self::VERIFIED,

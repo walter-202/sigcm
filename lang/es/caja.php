@@ -155,6 +155,7 @@ return [
     'messages' => [
         'payment_registered' => 'Pago registrado.',
         'payment_verified' => 'Pago verificado.',
+        'payment_requires_review' => 'El importe supera el saldo. El pago quedó en revisión y no se aplicó.',
         'payment_rejected' => 'Pago rechazado.',
         'receipt_attached' => 'Comprobante adjunto :reference',
         'balance_help' => 'Saldo pendiente: :balance',
@@ -177,6 +178,8 @@ return [
         'reported_body' => 'Se registró un pago pendiente de verificación en tu sede.',
         'pending_title' => 'Transferencia por verificar',
         'pending_body' => 'Llegó un pago de :amount con referencia :reference. Revísalo y confírmalo.',
+        'review_title' => 'Pago en revisión',
+        'review_body' => 'El importe supera el saldo pendiente. Revisa el cobro antes de registrar otro pago.',
         'verified_title' => 'Pago verificado',
         'verified_body' => 'Se confirmó tu pago de :amount con referencia :reference.',
         'rejected_title' => 'Pago rechazado',

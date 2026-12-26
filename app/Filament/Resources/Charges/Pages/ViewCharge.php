@@ -25,6 +25,7 @@ use Livewire\Attributes\On;
 use Throwable;
 use Walter\Cobros\Enums\ChargeState;
 use Walter\Cobros\Enums\PaymentMethod;
+use Walter\Cobros\Enums\PaymentStatus;
 use Walter\Cobros\Filament\Actions\CobrarConQrAction;
 use Walter\Cobros\Models\Charge;
 use Walter\Cobros\Models\Payment;
@@ -188,7 +189,13 @@ class ViewCharge extends ViewRecord
                 }
 
                 $this->runChargeAction(function () use ($payment): void {
-                    app(VerificarPago::class)->approve($payment, Auth::id());
+                    $result = app(VerificarPago::class)->approve($payment, Auth::id());
+                    if ($result->status === PaymentStatus::RequiresReview) {
+                        Notification::make()->title(__('caja.messages.payment_requires_review'))->warning()->send();
+
+                        return;
+                    }
+
                     Notification::make()->title(__('caja.messages.payment_verified'))->success()->send();
                 });
             });

@@ -48,6 +48,16 @@ final class PaymentNotificationFactory
             ]);
     }
 
+    public static function requiresReview(Payment $payment): Notification
+    {
+        return Notification::make()
+            ->title(__('caja.notifications.review_title'))
+            ->body(__('caja.notifications.review_body'))
+            ->icon('heroicon-o-exclamation-triangle')
+            ->iconColor('warning')
+            ->actions([self::openChargeAction($payment, __('caja.notifications.open_charge'))]);
+    }
+
     /**
      * Resultado de la verificación, para quien registró el pago.
      */

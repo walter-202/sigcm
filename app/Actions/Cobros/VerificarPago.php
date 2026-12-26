@@ -80,7 +80,9 @@ final class VerificarPago
             throw new InvalidArgumentException(__('caja.errors.charge_voided_verification'));
         }
 
-        $this->notifyRegisteredBy($result, 'verified');
+        $this->notifyRegisteredBy($result, $result->status === PaymentStatus::RequiresReview
+            ? PaymentVerificationResultNotification::REQUIRES_REVIEW
+            : PaymentVerificationResultNotification::VERIFIED);
 
         return $result;
     }
