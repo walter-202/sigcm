@@ -16,6 +16,8 @@ use Walter\Cobros\Siat\Filament\Resources\SiatInvoices\SiatInvoiceResource;
  */
 class SiatFilamentPlugin implements Plugin
 {
+    private bool $readOnlyBySite = false;
+
     protected string|UnitEnum|Closure|null $navigationGroup = null;
 
     /** @var (Closure(): array<int, string>)|null */
@@ -33,6 +35,19 @@ class SiatFilamentPlugin implements Plugin
     public static function make(): static
     {
         return app(static::class);
+    }
+
+    /** Limita el panel a registros locales de una sede, sin operaciones fiscales. */
+    public function readOnlyBySite(): static
+    {
+        $this->readOnlyBySite = true;
+
+        return $this;
+    }
+
+    public function isReadOnlyBySite(): bool
+    {
+        return $this->readOnlyBySite;
     }
 
     public function getId(): string
@@ -107,6 +122,10 @@ class SiatFilamentPlugin implements Plugin
 
     public function canManageCredentials(mixed $user): bool
     {
+        if ($this->readOnlyBySite) {
+            return false;
+        }
+
         if ($this->credentialsAuthorizer !== null) {
             return (bool) ($this->credentialsAuthorizer)($user);
         }
@@ -130,14 +149,16 @@ class SiatFilamentPlugin implements Plugin
             return (bool) ($this->invoicesAuthorizer)($user);
         }
 
-        return $user !== null;
+        return ! $this->readOnlyBySite && $user !== null;
     }
 
     public function register(Panel $panel): void
     {
-        $panel
-            ->resources([SiatInvoiceResource::class])
-            ->pages([SiatCredentialsPage::class]);
+        $panel->resources([SiatInvoiceResource::class]);
+
+        if (! $this->readOnlyBySite) {
+            $panel->pages([SiatCredentialsPage::class]);
+        }
     }
 
     public function boot(Panel $panel): void {}

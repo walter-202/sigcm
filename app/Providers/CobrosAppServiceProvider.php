@@ -10,8 +10,10 @@ use App\Listeners\Cobros\AssignReceiptNumber;
 use App\Listeners\Cobros\AttachPaymentToCashSession;
 use App\Models\Charge;
 use App\Models\Payment;
+use App\Models\User;
 use App\Policies\WebhookCallPolicy;
 use App\Support\Cobros\SigcmTenantResolver;
+use App\Support\Sites\CurrentSite;
 use Filament\Panel;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -21,6 +23,7 @@ use Walter\Cobros\Events\PaymentCompleted;
 use Walter\Cobros\Filament\CobrosPlugin;
 use Walter\Cobros\Filament\Contracts\TenantResolver;
 use Walter\Cobros\Models\WebhookCall;
+use Walter\Cobros\Siat\Filament\SiatFilamentPlugin;
 
 /**
  * Cableado de cobros en SIGCM (#37–#40).
@@ -50,6 +53,20 @@ final class CobrosAppServiceProvider extends ServiceProvider
                         CobrosPlugin::make()
                             ->navigationGroup(NavigationGroup::Billing)
                             ->chargesIndexUrl(static fn (): string => ChargeResource::getUrl('index')),
+                    );
+
+                    $panel->plugin(
+                        SiatFilamentPlugin::make()
+                            ->navigationGroup(NavigationGroup::Billing)
+                            ->readOnlyBySite()
+                            ->authorizeInvoicesUsing(static fn (mixed $user): bool => $user instanceof User
+                                && $user->is_active && $user->hasRole('super_admin') && $user->can('ViewAny:Charge'))
+                            ->currentSiteResolver(static function (): ?int {
+                                $sites = app(CurrentSite::class);
+                                $site = $sites->id();
+
+                                return $site !== null && $sites->availableFor(auth()->user())->contains('id', $site) ? $site : null;
+                            }),
                     );
                 }
             });

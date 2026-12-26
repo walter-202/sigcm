@@ -74,6 +74,8 @@ return [
             'download_xml' => 'Download XML',
         ],
         'messages' => [
+            'local' => 'Read only. This list shows the last locally recorded status for this site without contacting the tax authority.',
+            'select_site' => 'Select a site in the top bar to see its invoices.',
             'unconfirmed' => 'Awaiting confirmation',
             'verify' => 'Check the original invoice by CUF under SIAT invoices. Do not resend.',
             'review' => 'Invoice #:number · :status',

@@ -52,18 +52,31 @@ class SiatInvoiceResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();
-        $site = self::plugin()?->resolveCurrentSiteId();
+        $plugin = self::plugin();
+        $site = $plugin?->resolveCurrentSiteId();
+        $column = SiatInvoice::cobrosTenantColumn();
 
-        return $site === null ? $query : $query->where(SiatInvoice::cobrosTenantColumn(), $site);
+        if (! static::canAccess()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($plugin?->isReadOnlyBySite()) {
+            if ($site === null) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            // La relación charge del paquete omite los scopes de tenant.
+            $query->whereRelation('charge', $column, $site);
+        }
+
+        return $site === null ? $query : $query->where($column, $site);
     }
 
     public static function canAccess(): bool
     {
         $plugin = self::plugin();
 
-        return $plugin instanceof SiatFilamentPlugin
-            ? $plugin->canViewInvoices(Auth::user())
-            : Auth::user() !== null;
+        return $plugin?->canViewInvoices(Auth::user()) ?? false;
     }
 
     public static function canCreate(): bool
@@ -83,7 +96,16 @@ class SiatInvoiceResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return SiatInvoicesTable::configure($table);
+        $plugin = self::plugin();
+        $readOnly = $plugin?->isReadOnlyBySite() ?? true;
+        if ($readOnly) {
+            $table->description(__('cobros-siat-filament::messages.invoices.messages.local'));
+            if ($plugin?->resolveCurrentSiteId() === null) {
+                $table->emptyStateHeading(__('cobros-siat-filament::messages.invoices.messages.select_site'));
+            }
+        }
+
+        return SiatInvoicesTable::configure($table, $readOnly);
     }
 
     /**

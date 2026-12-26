@@ -74,6 +74,8 @@ return [
             'download_xml' => 'Descargar XML',
         ],
         'messages' => [
+            'local' => 'Solo lectura. Se muestra el último estado guardado en esta sede, sin consultar al SIN.',
+            'select_site' => 'Selecciona una sede en la barra superior para ver sus facturas.',
             'unconfirmed' => 'Por confirmar',
             'verify' => 'En Facturas SIAT, consulta el estado con el CUF original. No vuelvas a emitir.',
             'review' => 'Factura n.º :number · :status',

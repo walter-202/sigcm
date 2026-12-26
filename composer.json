@@ -206,7 +206,9 @@
         "symfony/var-dumper": "^7.4",
         "symfony/yaml": "^7.4",
         "walter-202/cobros-baneco": "dev-local",
+        "walter-202/cobros-siat": "dev-local",
         "walter-202/filament-cobros": "dev-local",
+        "walter-202/filament-cobros-siat": "dev-local",
         "walter-202/filament-waitlist": "dev-local",
         "walter-202/laravel-cobros": "dev-local",
         "walter-202/laravel-waitlist": "dev-local"
@@ -226,8 +228,6 @@
         "pestphp/pest-plugin-laravel": "^4.1",
         "pestphp/pest-plugin-livewire": "^4.1",
         "phpunit/phpunit": "^12.5.12",
-        "walter-202/cobros-siat": "dev-local",
-        "walter-202/filament-cobros-siat": "dev-local",
         "walter-202/filament-inventory": "dev-local",
         "walter-202/filament-voice-form-fill": "dev-local",
         "walter-202/filament-whatsapp": "dev-local",
@@ -300,8 +300,6 @@
         "laravel": {
             "dont-discover": [
                 "booking-slots/filament",
-                "walter-202/cobros-siat",
-                "walter-202/filament-cobros-siat",
                 "walter-202/filament-inventory",
                 "walter-202/filament-voice-form-fill",
                 "walter-202/filament-whatsapp",

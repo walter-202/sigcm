@@ -10,6 +10,7 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Walter\Cobros\Siat\Enums\SiatInvoiceStatus;
@@ -20,7 +21,7 @@ use Walter\Cobros\Siat\Services\SiatInvoiceService;
 
 final class SiatInvoicesTable
 {
-    public static function configure(Table $table): Table
+    public static function configure(Table $table, bool $readOnly = false): Table
     {
         return $table
             ->defaultSort('issued_at', 'desc')
@@ -36,13 +37,17 @@ final class SiatInvoicesTable
                     ->searchable(),
                 TextColumn::make('sector_code')
                     ->label(__('cobros-siat-filament::messages.invoices.columns.sector'))
-                    ->formatStateUsing(static fn (mixed $state): string => $state instanceof SiatSector ? $state->label() : (string) $state)
+                    ->formatStateUsing(static fn (SiatInvoice $record): string => $readOnly
+                        ? (string) $record->sector_code->value : $record->sector_code->label())
+                    ->tooltip(static fn (SiatInvoice $record): string => $record->sector_code->label())
                     ->badge(),
                 TextColumn::make('buyer_name')
                     ->label(__('cobros-siat-filament::messages.invoices.columns.buyer'))
+                    ->wrap()
                     ->searchable(),
                 TextColumn::make('buyer_document')
                     ->label(__('cobros-siat-filament::messages.invoices.columns.document'))
+                    ->toggleable($readOnly, isToggledHiddenByDefault: $readOnly)
                     ->searchable(),
                 TextColumn::make('amount_cents')
                     ->label(__('cobros-siat-filament::messages.invoices.columns.amount'))
@@ -66,15 +71,30 @@ final class SiatInvoicesTable
                 SelectFilter::make('status')
                     ->label(__('cobros-siat-filament::messages.invoices.columns.status'))
                     ->options(collect(SiatInvoiceStatus::cases())
-                        ->mapWithKeys(static fn (SiatInvoiceStatus $status): array => [$status->value => $status->label()])
-                        ->all()),
+                        ->mapWithKeys(static fn (SiatInvoiceStatus $status): array => [
+                            $status->value => $status === SiatInvoiceStatus::Pending
+                                ? __('cobros-siat-filament::messages.invoices.messages.unconfirmed') : $status->label(),
+                        ])->all())
+                    ->query(static function (Builder $query, array $data): Builder {
+                        $value = $data['value'] ?? null;
+
+                        return match ($value) {
+                            null, '' => $query,
+                            SiatInvoiceStatus::Pending->value => $query->where(static fn (Builder $q): Builder => $q
+                                ->where('status', SiatInvoiceStatus::Pending)
+                                ->orWhere(static fn (Builder $failed): Builder => $failed
+                                    ->where('status', SiatInvoiceStatus::Failed)->whereNull('codigo_estado'))),
+                            SiatInvoiceStatus::Failed->value => $query->where('status', $value)->whereNotNull('codigo_estado'),
+                            default => $query->where('status', $value),
+                        };
+                    }),
                 SelectFilter::make('sector_code')
                     ->label(__('cobros-siat-filament::messages.invoices.columns.sector'))
                     ->options(collect(SiatSector::cases())
                         ->mapWithKeys(static fn (SiatSector $sector): array => [$sector->value => $sector->label()])
                         ->all()),
             ])
-            ->recordActions([
+            ->recordActions($readOnly ? [] : [
                 Action::make('consult')
                     ->label(__('cobros-siat-filament::messages.invoices.actions.consult'))
                     ->icon(Heroicon::OutlinedArrowPath)

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5d17327df7560fff9464bcad24f5bfba",
+    "content-hash": "db092d2b224aa3ddd455aca29c64400b",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -9651,6 +9651,61 @@
             }
         },
         {
+            "name": "walter-202/cobros-siat",
+            "version": "dev-local",
+            "dist": {
+                "type": "path",
+                "url": "packages/cobros/siat",
+                "reference": "e6854e626166969898208c217c2c35a1f5138227"
+            },
+            "require": {
+                "ext-dom": "*",
+                "ext-simplexml": "*",
+                "ext-zlib": "*",
+                "php": "^8.3",
+                "walter-202/laravel-cobros": "dev-local"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.15",
+                "laravel/pint": "^1.27",
+                "orchestra/testbench": "^11.0",
+                "phpunit/phpunit": "^12.5"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Walter\\Cobros\\Siat\\SiatServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Walter\\Cobros\\Siat\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Walter\\Cobros\\Siat\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Facturación electrónica SIAT Bolivia (compra-venta y sector 17 hospitales/clínicas) sobre el núcleo de cobros.",
+            "keywords": [
+                "bolivia",
+                "cobros",
+                "facturacion",
+                "impuestos",
+                "siat"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "walter-202/filament-cobros",
             "version": "dev-local",
             "dist": {
@@ -9702,6 +9757,62 @@
                 "filament",
                 "pagos",
                 "qr"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "walter-202/filament-cobros-siat",
+            "version": "dev-local",
+            "dist": {
+                "type": "path",
+                "url": "packages/cobros/siat-filament",
+                "reference": "45264674b6eb583743b0cb6c86e47c650451adf1"
+            },
+            "require": {
+                "filament/filament": "^5.12",
+                "illuminate/contracts": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": "^8.3",
+                "spatie/laravel-package-tools": "^1.16",
+                "walter-202/cobros-siat": "dev-local"
+            },
+            "require-dev": {
+                "larastan/larastan": "^3.15",
+                "laravel/pint": "^1.27",
+                "orchestra/testbench": "^11.0",
+                "phpunit/phpunit": "^12.5"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Walter\\Cobros\\Siat\\Filament\\SiatFilamentServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Walter\\Cobros\\Siat\\Filament\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "Walter\\Cobros\\Siat\\Filament\\Tests\\": "tests/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Plugin Filament 5 para facturación electrónica SIAT Bolivia (credenciales por sede, listado de facturas y acción de emisión).",
+            "keywords": [
+                "bolivia",
+                "cobros",
+                "facturacion",
+                "filament",
+                "siat"
             ],
             "transport-options": {
                 "symlink": true,
@@ -14141,117 +14252,6 @@
             ],
             "time": "2025-12-08T11:19:18+00:00",
             "published-time": "2025-12-08T11:19:39+00:00"
-        },
-        {
-            "name": "walter-202/cobros-siat",
-            "version": "dev-local",
-            "dist": {
-                "type": "path",
-                "url": "packages/cobros/siat",
-                "reference": "e6854e626166969898208c217c2c35a1f5138227"
-            },
-            "require": {
-                "ext-dom": "*",
-                "ext-simplexml": "*",
-                "ext-zlib": "*",
-                "php": "^8.3",
-                "walter-202/laravel-cobros": "dev-local"
-            },
-            "require-dev": {
-                "larastan/larastan": "^3.15",
-                "laravel/pint": "^1.27",
-                "orchestra/testbench": "^11.0",
-                "phpunit/phpunit": "^12.5"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Walter\\Cobros\\Siat\\SiatServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Walter\\Cobros\\Siat\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Walter\\Cobros\\Siat\\Tests\\": "tests/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Facturación electrónica SIAT Bolivia (compra-venta y sector 17 hospitales/clínicas) sobre el núcleo de cobros.",
-            "keywords": [
-                "bolivia",
-                "cobros",
-                "facturacion",
-                "impuestos",
-                "siat"
-            ],
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "walter-202/filament-cobros-siat",
-            "version": "dev-local",
-            "dist": {
-                "type": "path",
-                "url": "packages/cobros/siat-filament",
-                "reference": "45264674b6eb583743b0cb6c86e47c650451adf1"
-            },
-            "require": {
-                "filament/filament": "^5.12",
-                "illuminate/contracts": "^13.0",
-                "illuminate/support": "^13.0",
-                "php": "^8.3",
-                "spatie/laravel-package-tools": "^1.16",
-                "walter-202/cobros-siat": "dev-local"
-            },
-            "require-dev": {
-                "larastan/larastan": "^3.15",
-                "laravel/pint": "^1.27",
-                "orchestra/testbench": "^11.0",
-                "phpunit/phpunit": "^12.5"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Walter\\Cobros\\Siat\\Filament\\SiatFilamentServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Walter\\Cobros\\Siat\\Filament\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Walter\\Cobros\\Siat\\Filament\\Tests\\": "tests/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Plugin Filament 5 para facturación electrónica SIAT Bolivia (credenciales por sede, listado de facturas y acción de emisión).",
-            "keywords": [
-                "bolivia",
-                "cobros",
-                "facturacion",
-                "filament",
-                "siat"
-            ],
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
         },
         {
             "name": "walter-202/filament-inventory",
