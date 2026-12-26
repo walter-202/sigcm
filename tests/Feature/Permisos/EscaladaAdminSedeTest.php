@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Permisos;
 
+use App\Filament\Resources\Sites\Pages\ListSites;
 use App\Filament\Resources\Users\Pages\CreateUser;
 use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
@@ -100,6 +101,28 @@ class EscaladaAdminSedeTest extends TestCase
     private function roleId(string $name): int
     {
         return (int) Role::query()->where('name', $name)->value('id');
+    }
+
+    public function test_el_catalogo_solo_muestra_las_sedes_asignadas_al_administrador_local(): void
+    {
+        $this->enTransaccion(function (): void {
+            $sedes = $this->sedes();
+            $this->actingAs($this->adminDeNorte());
+
+            Livewire::test(ListSites::class)
+                ->assertCanSeeTableRecords([$sedes['norte']])
+                ->assertCanNotSeeTableRecords([$sedes['central']])
+                ->searchTable($sedes['central']->name)
+                ->assertCountTableRecords(0);
+        });
+    }
+
+    public function test_el_catalogo_del_superadministrador_incluye_todas_las_sedes(): void
+    {
+        $this->enTransaccion(function (): void {
+            $this->actingAs(User::whereEmail('admin@sigcm.local')->firstOrFail());
+            Livewire::test(ListSites::class)->assertCanSeeTableRecords(array_values($this->sedes()));
+        });
     }
 
     public function test_el_administrador_de_sede_no_puede_darse_super_admin(): void

@@ -11,18 +11,23 @@ use App\Filament\Resources\Sites\Pages\ListSites;
 use App\Filament\Resources\Sites\Schemas\SiteForm;
 use App\Filament\Resources\Sites\Tables\SitesTable;
 use App\Models\Site;
+use App\Support\Sites\CurrentSite;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
 /**
- * Sedes de la clínica (#36). Solo `super_admin`, vía permiso de Shield.
+ * Sedes de la clínica (#36). El catálogo respeta las asignaciones del usuario.
  *
  * La sede no es tenencia de Filament: hay un solo panel. Aquí se administra el
  * catálogo y se asignan usuarios y médicos a cada sede.
+ *
+ * @extends resource<Site>
  */
 class SiteResource extends Resource
 {
@@ -33,6 +38,14 @@ class SiteResource extends Resource
     protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'name';
+
+    /** @return Builder<Site> */
+    public static function getEloquentQuery(): Builder
+    {
+        $sites = app(CurrentSite::class)->availableFor(Auth::user());
+
+        return parent::getEloquentQuery()->whereKey($sites->pluck('id')->all());
+    }
 
     public static function getNavigationGroup(): string|UnitEnum|null
     {
