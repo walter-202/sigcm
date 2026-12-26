@@ -6,6 +6,7 @@ namespace App\Filament\Pages;
 
 use App\Enums\NavigationGroup;
 use App\Models\AccessEvent;
+use App\Queries\AccesosRecientes;
 use App\Support\Sites\ClinicTimezone;
 use BackedEnum;
 use Carbon\CarbonImmutable;
@@ -29,7 +30,6 @@ use Illuminate\Contracts\Pagination\Paginator as PaginatorContract;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\ValidationException;
 
@@ -104,17 +104,8 @@ final class AccesosClinicos extends Page implements HasTable
             return $this->paginateAllMonths($query);
         }
 
-        // El registro global conserva todos los ID. La fecha puede venir fuera
-        // de orden, incluso en la fila extra usada para habilitar «Siguiente».
-        $limit = (int) $perPage + 1;
-        $ids = DB::table('access_event_ids')->orderByDesc('id')->limit($limit)->pluck('id')->all();
-        $end = CarbonImmutable::now(ClinicTimezone::DEFAULT)->startOfMonth()->addMonth();
-        $recent = (clone $query)
-            ->where('occurred_at', '>=', $end->subMonths(6)->toIso8601String())
-            ->where('occurred_at', '<', $end->toIso8601String())
-            ->limit($limit)->get();
-
-        if ($recent->modelKeys() !== $ids) {
+        $recent = app(AccesosRecientes::class)->primeraPagina($query, (int) $perPage + 1);
+        if ($recent === null) {
             return $this->paginateAllMonths($query);
         }
 
