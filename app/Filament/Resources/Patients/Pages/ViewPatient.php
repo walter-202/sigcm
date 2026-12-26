@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Queries\AuditoriaContextualQuery;
 use App\Support\Audit\ClinicalAccess;
 use App\Support\Audit\ClinicalCrossSiteAccess;
+use App\Support\Audit\EmergencyAccessAction;
 use App\Support\Clinical\ConsentActions;
 use App\Support\Cobros\ChargeShortcutAction;
 use BackedEnum;
@@ -98,6 +99,7 @@ class ViewPatient extends ViewRecord
 
         return [
             ConsentActions::make($subject),
+            EmergencyAccessAction::make(),
             Action::make('nuevaConsulta')
                 ->label(__('sigcm.actions.new_consultation'))
                 ->icon(Heroicon::OutlinedClipboardDocumentCheck)

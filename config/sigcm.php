@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'break_glass_minutes' => (int) env('SIGCM_BREAK_GLASS_MINUTES', 60),
+
     'appointments' => [
         /*
         | Duración estándar del bloque de atención, en minutos. La agenda por slots

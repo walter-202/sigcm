@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\EmergencyRecordController;
 use App\Http\Controllers\PrintConsentController;
 use App\Http\Middleware\EnsureRoleMultiFactorAuthenticationIsEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -30,6 +31,8 @@ Route::middleware([
     EnsureUserIsActive::class,
     EnsureRoleMultiFactorAuthenticationIsEnabled::class,
 ])->group(function (): void {
+    Route::get('/pacientes/{patient}/emergencia', EmergencyRecordController::class)->whereNumber('patient')->name('sigcm.emergency.patient');
+    Route::post('/pacientes/{patient}/emergencia/finalizar', [EmergencyRecordController::class, 'end'])->whereNumber('patient')->name('sigcm.emergency.end');
     Route::get('/pacientes/{patient}/consentimientos/{template}/imprimir', PrintConsentController::class)
         ->whereNumber(['patient', 'template'])->name('sigcm.print.consent');
 

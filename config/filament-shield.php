@@ -122,7 +122,7 @@ return [
         'separator' => ':',
         'case' => 'pascal',
         'generate' => true,
-        'format_custom_permission_keys' => true,
+        'format_custom_permission_keys' => false,
     ],
 
     /*
@@ -265,6 +265,7 @@ return [
          * Debe asignarse explícitamente a un rol; no se siembra por defecto.
          */
         'SignOnBehalf:MedicalConsultation',
+        'break_glass' => 'Acceso de emergencia a la historia clínica',
     ],
 
     /*
