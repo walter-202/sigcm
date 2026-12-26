@@ -33,8 +33,9 @@ final class ConsentActions
     {
         $visit = $record instanceof MedicalConsultation ? $record : null;
         $patient = $record instanceof Patient ? $record : $record->patient;
-        $allowed = static fn (): bool => Auth::user() instanceof User
-            && app(PatientConsentPolicy::class)->record(Auth::user(), $patient, $visit);
+        // Una decisión por cabecera. Cada operación vuelve a autorizar en el servidor.
+        $actor = Auth::user();
+        $allowed = $actor instanceof User && app(PatientConsentPolicy::class)->record($actor, $patient, $visit);
 
         return ActionGroup::make([
             Action::make('prepareConsent')->label(__('consent_ui.print'))->icon(Heroicon::OutlinedPrinter)
