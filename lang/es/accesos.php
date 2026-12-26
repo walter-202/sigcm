@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'invalid_range' => 'La fecha final debe ser igual o posterior a la inicial.',
     'title' => 'Accesos clínicos',
     'actor' => 'Usuario',
     'roles' => 'Roles al acceder',

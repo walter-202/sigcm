@@ -6,8 +6,12 @@ namespace App\Filament\Pages;
 
 use App\Enums\NavigationGroup;
 use App\Models\AccessEvent;
+use App\Support\Sites\ClinicTimezone;
 use BackedEnum;
+use Carbon\CarbonImmutable;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
@@ -21,10 +25,13 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Validation\ValidationException;
 
 final class AccesosClinicos extends Page implements HasTable
 {
-    use InteractsWithTable;
+    use InteractsWithTable {
+        applyTableFilters as private applyCheckedFilters;
+    }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedEye;
 
@@ -48,6 +55,27 @@ final class AccesosClinicos extends Page implements HasTable
     public static function canAccess(): bool
     {
         return Auth::user()?->can('viewAny', AccessEvent::class) ?? false;
+    }
+
+    public function applyTableFilters(): void
+    {
+        // Filament copia los filtros diferidos sin validar el formulario por defecto.
+        $from = 'tableDeferredFilters.occurred_at.desde';
+        $until = 'tableDeferredFilters.occurred_at.hasta';
+        $rules = ['nullable', 'date_format:Y-m-d,Y-m-d H:i:s'];
+        try {
+            $this->validate([
+                $from => $rules,
+                $until => filled($this->tableDeferredFilters['occurred_at']['desde'] ?? null)
+                    ? [...$rules, 'after_or_equal:'.$from] : $rules,
+            ], [
+                $until.'.after_or_equal' => __('accesos.invalid_range'),
+            ]);
+        } catch (ValidationException $exception) {
+            Notification::make()->warning()->title($exception->validator->errors()->first())->send();
+            throw $exception;
+        }
+        $this->applyCheckedFilters();
     }
 
     public function table(Table $table): Table
@@ -81,6 +109,36 @@ final class AccesosClinicos extends Page implements HasTable
                 TernaryFilter::make('emergency')->label(__('accesos.emergency')),
                 SelectFilter::make('action')->label(__('accesos.action'))->options(__('accesos.actions')),
                 SelectFilter::make('site_id')->label(__('accesos.site'))->relationship('site', 'name'),
+                Filter::make('occurred_at')
+                    ->label(__('sigcm.fields.date_range'))
+                    ->schema([
+                        DatePicker::make('desde')->closeOnDateSelection()->label(__('sigcm.fields.from_date')),
+                        DatePicker::make('hasta')->closeOnDateSelection()->label(__('sigcm.fields.until_date')),
+                    ])
+                    ->indicateUsing(function (array $data): array {
+                        $labels = [];
+                        if (filled($data['desde'] ?? null)) {
+                            $labels['desde'] = __('sigcm.fields.from_date').' '.CarbonImmutable::parse($data['desde'])->format('d/m/Y');
+                        }
+                        if (filled($data['hasta'] ?? null)) {
+                            $labels['hasta'] = __('sigcm.fields.until_date').' '.CarbonImmutable::parse($data['hasta'])->format('d/m/Y');
+                        }
+
+                        return $labels;
+                    })
+                    ->query(function (Builder $query, array $data): Builder {
+                        // Límites locales y columna sin cast para descartar meses ajenos.
+                        if (filled($data['desde'] ?? null)) {
+                            $query->where('occurred_at', '>=', CarbonImmutable::parse($data['desde'], ClinicTimezone::DEFAULT)
+                                ->startOfDay()->toIso8601String());
+                        }
+                        if (filled($data['hasta'] ?? null)) {
+                            $query->where('occurred_at', '<', CarbonImmutable::parse($data['hasta'], ClinicTimezone::DEFAULT)
+                                ->startOfDay()->addDay()->toIso8601String());
+                        }
+
+                        return $query;
+                    }),
                 Filter::make('patient')->schema([
                     TextInput::make('patient_id')->label(__('accesos.patient'))->integer()->minValue(1),
                 ])->indicateUsing(fn (array $data): ?string => filled($data['patient_id'] ?? null)
