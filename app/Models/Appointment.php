@@ -58,6 +58,12 @@ class Appointment extends Model
     {
         static::addGlobalScope(new SiteScope);
 
+        static::updated(static function (self $appointment): void {
+            if ($appointment->wasChanged('status')) {
+                FollowUpPlan::syncAppointmentStatus($appointment);
+            }
+        });
+
         // Toda cita pertenece a una sede. Si quien crea no la indica, se usa la
         // sede actual de la sesión y, si el usuario solo tiene una, esa misma.
         // Con varias sedes y ninguna elegida se falla: nunca se adivina la

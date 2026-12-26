@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'follow_up_changed' => 'El plan ya no admite esta reserva. Actualiza el seguimiento y revisa la cita vinculada.',
     'cita_solapada' => 'El médico ya tiene una cita activa en ese horario. Elige otro bloque.',
     'cita_solapada_paciente' => 'El paciente ya tiene otra cita activa en ese horario.',
     'integridad_de_datos' => 'No se pudo guardar el cambio por un problema de integridad de datos.',

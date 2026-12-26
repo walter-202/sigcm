@@ -27,11 +27,11 @@ use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\Site;
 use App\Models\User;
-use App\Support\Appointments\Contracts\ClinicHoursProvider;
 use App\Support\Sites\CurrentSite;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Tests\Feature\Agenda\Concerns\CleansClinicSchedule;
 use Tests\TestCase;
 
 /**
@@ -40,6 +40,8 @@ use Tests\TestCase;
  */
 class ActionsDeCitasTest extends TestCase
 {
+    use CleansClinicSchedule;
+
     private User $recepcion;
 
     protected function setUp(): void
@@ -52,10 +54,6 @@ class ActionsDeCitasTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-12-02 08:00:00', 'America/La_Paz'));
 
         $this->recepcion = User::query()->where('email', 'recepcion@sigcm.local')->firstOrFail();
-
-        // Horario por defecto del centro (lun–sáb 07:00–20:00).
-        DB::table('clinic_settings')->where('key', 'clinic.schedule')->delete();
-        app()->forgetInstance(ClinicHoursProvider::class);
 
         // Multisede (#36): se opera en la sede inicial.
         app(CurrentSite::class)->set(
@@ -81,6 +79,7 @@ class ActionsDeCitasTest extends TestCase
         $connection->beginTransaction();
 
         try {
+            $this->resetClinicSchedule();
             $callback();
         } finally {
             $connection->rollBack();
@@ -277,8 +276,8 @@ class ActionsDeCitasTest extends TestCase
             expect($appointment->startMoment()->format('H:i'))->toBe('15:00');
 
             $reschedule = AppointmentReschedule::query()->where('appointment_id', $appointment->id)->sole();
-            expect($reschedule->reason)->toBe('Cambio pedido por el paciente')
-                ->and($reschedule->changed_by_user_id)->toBe($this->recepcion->id);
+            expect($reschedule->getAttribute('reason'))->toBe('Cambio pedido por el paciente')
+                ->and($reschedule->getAttribute('changed_by_user_id'))->toBe($this->recepcion->id);
         });
     }
 

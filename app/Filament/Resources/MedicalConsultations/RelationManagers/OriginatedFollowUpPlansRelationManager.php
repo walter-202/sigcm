@@ -4,11 +4,14 @@ namespace App\Filament\Resources\MedicalConsultations\RelationManagers;
 
 use App\Actions\Clinical\ProgramarCitaDeControl;
 use App\Enums\FollowUpStatus;
+use App\Models\Appointment;
 use App\Models\CareEpisode;
 use App\Models\Doctor;
 use App\Models\FollowUpPlan;
 use App\Models\MedicalConsultation;
+use App\Support\Appointments\DoctorSiteAssignment;
 use App\Support\Database\PostgresErrorTranslator;
+use App\Support\Sites\CurrentSite;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\DateTimePicker;
@@ -82,7 +85,7 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
     {
         return $table
             ->recordTitleAttribute('goal')
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['episode', 'appointment', 'resultingConsultation']))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['episode', 'appointment.medicalConsultation', 'resultingConsultation']))
             ->columns([
                 TextColumn::make('id')
                     ->label(__('sigcm.fields.plan'))
@@ -102,6 +105,7 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
                     ->badge(),
                 TextColumn::make('appointment_id')
                     ->label(__('sigcm.fields.linked_appointment'))
+                    ->description(fn (FollowUpPlan $record): ?string => $record->appointment?->status->getLabel())
                     ->formatStateUsing(fn ($state): string => $state ? "CITA-#{$state}" : 'Sin cita')
                     ->placeholder(__('sigcm.ui.infolist.placeholders.no_appointment')),
             ])
@@ -119,12 +123,15 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
                     ->label(__('sigcm.clinical.schedule_follow_up'))
                     ->icon(Heroicon::OutlinedCalendarDays)
                     ->color('primary')
-                    ->visible(fn (FollowUpPlan $record): bool => $record->status === FollowUpStatus::Pending && $record->appointment_id === null)
+                    ->visible(fn (FollowUpPlan $record): bool => $record->canScheduleControl()
+                        && (Auth::user()?->can('create', Appointment::class) ?? false))
                     ->schema([
                         Select::make('doctor_id')
                             ->label(__('sigcm.fields.doctor'))
-                            ->options(fn (): array => Doctor::query()
-                                ->where('is_active', true)
+                            ->options(fn (FollowUpPlan $record): array => DoctorSiteAssignment::options(
+                                Doctor::query(),
+                                $record->originatingConsultation?->appointment->site_id ?? $record->appointment->site_id ?? app(CurrentSite::class)->resolveId(),
+                            )
                                 ->get()
                                 ->mapWithKeys(fn (Doctor $doctor): array => [$doctor->id => $doctor->full_name])
                                 ->all())
@@ -142,7 +149,7 @@ class OriginatedFollowUpPlansRelationManager extends RelationManager
                         DateTimePicker::make('ends_at')
                             ->label(__('sigcm.fields.ends_at'))
                             ->seconds(false)
-                            ->default(fn (FollowUpPlan $record) => $record->due_at->copy()->addMinutes(30))
+                            ->default(fn (FollowUpPlan $record) => $record->due_at?->copy()->addMinutes(30))
                             ->after('starts_at')
                             ->required(),
                     ])
