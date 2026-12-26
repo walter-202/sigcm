@@ -83,4 +83,42 @@ final class PaginacionAccesosTest extends TestCase
         $page->searchTable('')->assertTableActionVisible('toggleAccessTotal');
         $this->assertInstanceOf(Paginator::class, $page->instance()->getTableRecords());
     }
+
+    public function test_acota_los_meses_solo_si_la_pagina_y_la_fila_siguiente_coinciden(): void
+    {
+        $queries = [];
+        DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+            if (str_contains($query->sql, 'from "access_events"')) {
+                $queries[] = $query->sql;
+            }
+        });
+        Livewire::test(AccesosClinicos::class)->assertCanSeeTableRecords(
+            AccessEvent::where('patient_id', $this->patient)->latest('id')->limit(10)->get(), inOrder: true
+        );
+        $this->assertStringContainsString('"occurred_at" >=', $queries[0]);
+        $this->assertStringContainsString('"occurred_at" <', $queries[0]);
+
+        // Un acceso importado fuera del período debe conservar su posición por ID.
+        $id = DB::table('access_events')->insertGetId([
+            'actor_user_id' => auth()->id(), 'actor_roles' => 'super_admin',
+            'patient_id' => $this->patient, 'action' => 'view', 'resource' => 'patients',
+            'occurred_at' => now()->subYears(8),
+        ]);
+        $late = AccessEvent::findOrFail($id);
+        Livewire::test(AccesosClinicos::class)->assertCanSeeTableRecords([$late]);
+
+        // Dejar la fila antigua justo fuera de las diez visibles comprueba
+        // que tampoco se pierda en el salto de página.
+        for ($n = 0; $n < 10; $n++) {
+            DB::table('access_events')->insert([
+                'actor_user_id' => auth()->id(), 'actor_roles' => 'super_admin',
+                'patient_id' => $this->patient, 'action' => 'view', 'resource' => 'patients',
+                'occurred_at' => now(),
+            ]);
+        }
+        $queries = [];
+        $page = Livewire::test(AccesosClinicos::class)->assertCanNotSeeTableRecords([$late]);
+        $this->assertCount(2, $queries);
+        $page->call('nextPage')->assertCanSeeTableRecords([$late]);
+    }
 }

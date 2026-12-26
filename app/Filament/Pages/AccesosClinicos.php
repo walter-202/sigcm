@@ -24,8 +24,12 @@ use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Contracts\Pagination\Paginator as PaginatorContract;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\ValidationException;
 
@@ -33,6 +37,7 @@ final class AccesosClinicos extends Page implements HasTable
 {
     use InteractsWithTable {
         applyTableFilters as private applyCheckedFilters;
+        paginateTableQuery as private paginateAllMonths;
     }
 
     public bool $showAccessTotal = false;
@@ -85,6 +90,38 @@ final class AccesosClinicos extends Page implements HasTable
     private function hasAccessCriteria(): bool
     {
         return filled($this->getTableSearch()) || $this->getTable()->isFiltered();
+    }
+
+    /**
+     * @param  Builder<AccessEvent>  $query
+     * @return PaginatorContract<int,AccessEvent>|CursorPaginator<int,AccessEvent>
+     */
+    protected function paginateTableQuery(Builder $query): PaginatorContract|CursorPaginator
+    {
+        $perPage = $this->getTableRecordsPerPage();
+        if ($this->getTable()->getPaginationMode() !== PaginationMode::Simple
+            || (int) $this->getTablePage() !== 1 || ! is_numeric($perPage)) {
+            return $this->paginateAllMonths($query);
+        }
+
+        // El registro global conserva todos los ID. La fecha puede venir fuera
+        // de orden, incluso en la fila extra usada para habilitar «Siguiente».
+        $limit = (int) $perPage + 1;
+        $ids = DB::table('access_event_ids')->orderByDesc('id')->limit($limit)->pluck('id')->all();
+        $end = CarbonImmutable::now(ClinicTimezone::DEFAULT)->startOfMonth()->addMonth();
+        $recent = (clone $query)
+            ->where('occurred_at', '>=', $end->subMonths(6)->toIso8601String())
+            ->where('occurred_at', '<', $end->toIso8601String())
+            ->limit($limit)->get();
+
+        if ($recent->modelKeys() !== $ids) {
+            return $this->paginateAllMonths($query);
+        }
+
+        return new Paginator($recent, (int) $perPage, 1, [
+            'path' => Paginator::resolveCurrentPath(),
+            'pageName' => $this->getTablePaginationPageName(),
+        ]);
     }
 
     public function table(Table $table): Table
