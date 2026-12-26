@@ -99,12 +99,7 @@ class RecepcionHoy extends Page implements HasTable
 
     public static function getNavigationBadgeTooltip(): string|Htmlable|null
     {
-        $query = app(RecepcionHoyQuery::class);
-
-        return __('sigcm.reception_today.badge_tooltip', [
-            'in_room' => $query->checkedInCountToday(),
-            'expired' => $query->expiredCountToday(),
-        ]);
+        return __('sigcm.reception_today.badge_tooltip', app(RecepcionHoyQuery::class)->countsToday());
     }
 
     /**
@@ -134,9 +129,32 @@ class RecepcionHoy extends Page implements HasTable
         ];
     }
 
+    public function showQueue(string $status): void
+    {
+        abort_unless(static::canAccess() && in_array($status, [
+            AppointmentStatus::CheckedIn->value, AppointmentStatus::Expired->value,
+        ], true), 403);
+
+        // El indicador representa toda la sede, incluso si había una búsqueda anterior.
+        $active = ($this->tableFilters['status']['value'] ?? null) === $status;
+        $this->tableSearch = '';
+        $this->tableFilters = ['status' => ['value' => $active ? null : $status]];
+        $this->updatedTableFilters();
+    }
+
+    private function queueLink(AppointmentStatus $status): Action
+    {
+        return Action::make('queue_'.$status->value)
+            ->link()
+            ->label(fn (): string => ($this->tableFilters['status']['value'] ?? null) === $status->value
+                ? __('sigcm.reception_today.show_all')
+                : __('sigcm.reception_today.show_queue', ['status' => $status->getLabel()]))
+            ->action(fn () => $this->showQueue($status->value));
+    }
+
     public function summarySchema(Schema $schema): Schema
     {
-        $query = app(RecepcionHoyQuery::class);
+        $counts = app(RecepcionHoyQuery::class)->countsToday();
 
         return $schema
             ->components([
@@ -144,6 +162,7 @@ class RecepcionHoy extends Page implements HasTable
                     ->schema([
                         Section::make()
                             ->compact()
+                            ->footerActions([$this->queueLink(AppointmentStatus::CheckedIn)])
                             ->schema([
                                 TextEntry::make('in_room_count')
                                     ->label(__('sigcm.reception_today.counters.in_room'))
@@ -151,18 +170,19 @@ class RecepcionHoy extends Page implements HasTable
                                     ->badge()
                                     ->color('primary')
                                     ->inlineLabel()
-                                    ->state(fn (): int => $query->checkedInCountToday()),
+                                    ->state(fn (): int => $counts['in_room']),
                             ]),
                         Section::make()
                             ->compact()
+                            ->footerActions([$this->queueLink(AppointmentStatus::Expired)])
                             ->schema([
                                 TextEntry::make('expired_today_count')
                                     ->label(__('sigcm.reception_today.counters.expired_today'))
                                     ->icon(Heroicon::OutlinedExclamationTriangle)
                                     ->badge()
-                                    ->color(fn (): string => $query->expiredCountToday() > 0 ? 'warning' : 'gray')
+                                    ->color(fn (): string => $counts['expired'] > 0 ? 'warning' : 'gray')
                                     ->inlineLabel()
-                                    ->state(fn (): int => $query->expiredCountToday()),
+                                    ->state(fn (): int => $counts['expired']),
                             ]),
                     ]),
             ]);

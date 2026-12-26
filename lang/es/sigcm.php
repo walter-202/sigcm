@@ -897,6 +897,8 @@ return [
         'title' => 'Hoy en recepción',
         'search' => 'Nombre, doc. o celular',
         'subtitle' => 'Recepción de pacientes, verificación de llegadas y control rápido de agenda del día.',
+        'show_all' => 'Ver todas las citas de hoy',
+        'show_queue' => 'Filtrar por :status',
         'badge_tooltip' => ':in_room en sala · :expired vencidas hoy',
         'counters' => [
             'in_room' => 'En sala ahora',

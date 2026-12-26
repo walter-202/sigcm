@@ -34,6 +34,7 @@ class ViewCashSession extends ViewRecord
                 ->visible(fn (CashSession $record): bool => $record->isOpen()
                     && (auth()->user()?->can('update', $record) ?? false))
                 ->authorize(fn (CashSession $record): bool => auth()->user()?->can('update', $record) ?? false)
+                ->stickyModalFooter()
                 ->modalSubmitActionLabel(__('caja.actions.close_session'))
                 ->schema([
                     TextInput::make('counted_amount')
@@ -43,6 +44,17 @@ class ViewCashSession extends ViewRecord
                         ->step('0.01')
                         ->minValue(0)
                         ->live(onBlur: true)
+                        ->helperText(function (CashSession $record, mixed $state): ?string {
+                            if (! is_numeric($state) || (float) $state < 0) {
+                                return null;
+                            }
+
+                            $difference = (int) round(((float) $state) * 100) - $record->expectedCashCents();
+
+                            return __('caja.fields.counted_preview', [
+                                'amount' => number_format($difference / 100, 2, ',', '.'),
+                            ]);
+                        })
                         ->afterStateUpdated(function (TextInput $component): void {
                             // La diferencia se vuelve a validar al enviar el conteo corregido.
                             $this->resetValidation($component->getContainer()->getStatePath().'.notes');

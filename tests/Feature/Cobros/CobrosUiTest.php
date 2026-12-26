@@ -277,6 +277,9 @@ class CobrosUiTest extends TestCase
             Livewire::test(ViewCashSession::class, ['record' => $session->getRouteKey()])
                 ->mountAction('cerrarCaja')
                 ->fillForm(['counted_amount' => '10.00'])
+                ->assertFormFieldExists('counted_amount', fn ($field): bool => str_contains(
+                    $field->toHtml(), __('caja.fields.counted_preview', ['amount' => '10,00'])
+                ))
                 ->callMountedAction()
                 ->assertHasActionErrors(['notes' => 'required'])
                 ->fillForm(['counted_amount' => '0.00'])

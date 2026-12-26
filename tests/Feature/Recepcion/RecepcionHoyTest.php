@@ -246,7 +246,13 @@ class RecepcionHoyTest extends TestCase
                 ->assertSee($second->full_name)
                 ->filterTable('doctor_id', $second->id)
                 ->assertCanSeeTableRecords([$confirmed])
-                ->assertCanNotSeeTableRecords([$inRoom, $pending]);
+                ->assertCanNotSeeTableRecords([$inRoom, $pending])
+                ->call('showQueue', AppointmentStatus::CheckedIn->value)
+                ->assertSee(__('sigcm.reception_today.show_all'))
+                ->assertCanSeeTableRecords([$inRoom])
+                ->assertCanNotSeeTableRecords([$confirmed, $pending])
+                ->call('showQueue', AppointmentStatus::CheckedIn->value)
+                ->assertCanSeeTableRecords([$inRoom, $confirmed, $pending]);
         });
     }
 

@@ -106,6 +106,7 @@ return [
         'rejection_reason' => 'Motivo del rechazo',
         'opening_amount' => 'Monto inicial',
         'counted_amount' => 'Efectivo contado',
+        'counted_preview' => 'Diferencia estimada de Bs :amount. Se recalcula al confirmar.',
         'notes' => 'Observaciones',
         'patient' => 'Paciente',
         'service' => 'Servicio',

@@ -65,6 +65,22 @@ final class RecepcionHoyQuery
             ->orderByRaw("CASE WHEN status = 'checked_in' THEN updated_at ELSE starts_at END ASC");
     }
 
+    /** @return array{in_room:int,expired:int} */
+    public function countsToday(): array
+    {
+        [$start, $end] = app(ClinicTimezone::class)->todayBounds();
+        $counts = Appointment::query()
+            ->where('starts_at', '>=', $start)
+            ->where('starts_at', '<', $end)
+            ->whereIn('status', [AppointmentStatus::CheckedIn->value, AppointmentStatus::Expired->value])
+            ->groupBy('status')->toBase()->selectRaw('status, count(*) as total')->pluck('total', 'status');
+
+        return [
+            'in_room' => (int) $counts->get(AppointmentStatus::CheckedIn->value, 0),
+            'expired' => (int) $counts->get(AppointmentStatus::Expired->value, 0),
+        ];
+    }
+
     public function checkedInCountToday(): int
     {
         [$dayStart, $dayEnd] = app(ClinicTimezone::class)->todayBounds();
