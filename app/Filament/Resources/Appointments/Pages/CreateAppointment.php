@@ -10,7 +10,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Support\Appointments\AppointmentSchedulePolicy;
-use App\Support\Appointments\DoctorSiteAssignment;
+use App\Support\Appointments\DisponibilidadAgenda;
 use App\Support\Database\PostgresErrorTranslator;
 use App\Support\Sites\CurrentSite;
 use Filament\Notifications\Notification;
@@ -192,13 +192,15 @@ class CreateAppointment extends CreateRecord
                 function () use ($data): Model {
                     $siteId = isset($data['site_id']) ? (int) $data['site_id'] : app(CurrentSite::class)->resolveId();
                     try {
-                        DoctorSiteAssignment::ensure((int) $data['doctor_id'], $siteId);
+                        app(DisponibilidadAgenda::class)->ensureBookable((int) $data['doctor_id'], $siteId, $data['starts_at'], $data['ends_at']);
                     } catch (InvalidArgumentException $exception) {
                         throw ValidationException::withMessages(['data.doctor_id' => $exception->getMessage()]);
                     }
 
                     return parent::handleRecordCreation($data);
                 },
+                doctorId: (int) $data['doctor_id'],
+                patientId: (int) $data['patient_id'],
                 waitlistId: $this->waitlistId,
             );
             $appointment = $result['appointment'];

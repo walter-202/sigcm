@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace App\Filament\Clusters\Configuracion\Pages;
 
 use App\Filament\Clusters\Configuracion\ConfiguracionCluster;
+use App\Models\Doctor;
+use App\Models\Site;
 use App\Settings\AgendaSettings;
+use App\Support\Appointments\DoctorSiteAssignment;
 use BackedEnum;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -15,6 +20,7 @@ use Filament\Forms\Components\Toggle;
 use Filament\Pages\SettingsPage;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Auth;
@@ -107,6 +113,7 @@ class AgendaSettingsPage extends SettingsPage
                             ->columns(1)
                             ->itemLabel(fn (array $state): string => (string) __('sigcm.schedule.weekdays_short.'.($state['day'] ?? 1)))
                             ->schema([
+                                Hidden::make('day'),
                                 Toggle::make('is_open')
                                     ->label(__('ajustes.agenda.is_open'))
                                     ->live(),
@@ -128,7 +135,68 @@ class AgendaSettingsPage extends SettingsPage
                                     ->visible(fn (Get $get): bool => (bool) $get('is_open')),
                             ]),
                     ]),
+                Section::make(__('ajustes.agenda.doctor_windows'))
+                    ->description(__('ajustes.agenda.doctor_windows_help'))
+                    ->columnSpanFull()
+                    ->schema([
+                        Repeater::make('doctor_windows')
+                            ->label(__('ajustes.agenda.doctor_windows'))
+                            ->hiddenLabel()->defaultItems(0)->reorderable(false)
+                            ->columns(5)->addActionLabel(__('ajustes.agenda.add_range'))
+                            ->schema([
+                                ...$this->scopeFields(true),
+                                Select::make('weekday')
+                                    ->label(__('ajustes.agenda.weekday'))
+                                    ->options(__('sigcm.schedule.weekdays_short'))->required(),
+                                TimePicker::make('opens_at')
+                                    ->label(__('ajustes.agenda.opens_at'))->seconds(false)->required(),
+                                TimePicker::make('closes_at')
+                                    ->label(__('ajustes.agenda.closes_at'))->seconds(false)->required()->after('opens_at'),
+                            ]),
+                    ]),
+                Section::make(__('ajustes.agenda.closures'))
+                    ->description(__('ajustes.agenda.closures_help'))
+                    ->columnSpanFull()
+                    ->schema([
+                        Repeater::make('closures')
+                            ->label(__('ajustes.agenda.closures'))
+                            ->hiddenLabel()->defaultItems(0)->reorderable(false)
+                            ->columns(5)->addActionLabel(__('ajustes.agenda.add_closure'))
+                            ->schema([
+                                ...$this->scopeFields(false),
+                                DatePicker::make('date')
+                                    ->label(__('ajustes.agenda.date'))->required(),
+                                TimePicker::make('opens_at')
+                                    ->label(__('ajustes.agenda.from'))->seconds(false)->requiredWith('closes_at'),
+                                TimePicker::make('closes_at')
+                                    ->label(__('ajustes.agenda.until'))->seconds(false)->requiredWith('opens_at')->after('opens_at'),
+                            ]),
+                    ]),
             ]);
+    }
+
+    /** @return list<Select> */
+    private function scopeFields(bool $required): array
+    {
+        return [
+            Select::make('site_id')
+                ->label(__('sedes.singular'))
+                ->options(fn (): array => once(fn (): array => Site::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all()))
+                ->placeholder($required ? null : __('sedes.selector.all'))
+                ->live()->afterStateUpdated(fn (Set $set) => $set('doctor_id', null))
+                ->required($required),
+            Select::make('doctor_id')
+                ->label(__('sigcm.fields.doctor'))
+                ->placeholder($required ? null : __('sigcm.schedule.all_doctors'))
+                ->options(function (Get $get): array {
+                    $siteId = (int) $get('site_id');
+
+                    return $siteId === 0 ? [] : once(fn (): array => DoctorSiteAssignment::options(Doctor::query(), $siteId)
+                        ->orderBy('last_names')->get()->pluck('full_name', 'id')->all());
+                })
+                ->visible(fn (Get $get): bool => filled($get('site_id')))
+                ->searchable()->required($required),
+        ];
     }
 
     /**

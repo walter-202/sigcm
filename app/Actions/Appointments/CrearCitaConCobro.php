@@ -7,6 +7,8 @@ namespace App\Actions\Appointments;
 use App\Actions\Cobros\SincronizarCobroDeCita;
 use App\Contracts\ClinicalNotifier;
 use App\Models\Appointment;
+use App\Models\Doctor;
+use App\Models\Patient;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -29,10 +31,16 @@ final class CrearCitaConCobro
      * @param  Closure(): T  $createAppointment
      * @return array{appointment: T, charge: ?Charge}
      */
-    public function handle(Closure $createAppointment, ?int $waitlistId = null): array
+    public function handle(Closure $createAppointment, int $doctorId, int $patientId, ?int $waitlistId = null): array
     {
-        $result = DB::transaction(function () use ($createAppointment, $waitlistId): array {
+        $result = DB::transaction(function () use ($createAppointment, $doctorId, $patientId, $waitlistId): array {
             $offer = $waitlistId === null ? null : $this->lista->bloquearOferta(Auth::user(), $waitlistId);
+            // Las exclusiones GiST siguen siendo la garantía final. Serializar las
+            // altas por médico y luego paciente evita que dos inserciones entre
+            // sedes esperen mutuamente al comprobar ambos intervalos.
+            Doctor::query()->whereKey($doctorId)->lockForUpdate()->firstOrFail(['id']);
+            Patient::query()->whereKey($patientId)->lockForUpdate()->firstOrFail(['id']);
+
             $appointment = $createAppointment();
             $charge = $appointment instanceof Appointment
                 ? $this->sincronizarCobroDeCita->execute($appointment)

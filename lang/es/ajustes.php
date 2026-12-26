@@ -34,6 +34,17 @@ return [
         'opens_at' => 'Apertura',
         'closes_at' => 'Cierre',
         'add_range' => 'Agregar tramo',
+        'doctor_windows' => 'Horarios por médico y sede',
+        'doctor_windows_help' => 'Cada médico hereda el horario general de la sede. Si agregas un tramo, solo podrá recibir citas en los días y tramos que indiques para esa sede, dentro del horario general. Las citas anteriores se conservan.',
+        'weekday' => 'Día',
+        'closures' => 'Feriados y ausencias',
+        'closures_help' => 'Deja la sede en blanco para cerrar todas. En una sede puedes elegir un médico. Deja ambas horas vacías para bloquear el día entero. Revisa las citas ya reservadas, ya que no se cancelan automáticamente.',
+        'add_closure' => 'Agregar cierre',
+        'date' => 'Fecha',
+        'from' => 'Desde',
+        'until' => 'Hasta',
+        'appointment_changed' => 'La cita cambió. Actualiza la agenda y revisa los datos antes de volver a reprogramar.',
+        'unavailable' => 'El horario completo debe caber en un tramo de atención del médico en esta sede, sin cruzar recesos ni cierres. Elige otra hora o profesional.',
     ],
 
     'security' => [

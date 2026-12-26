@@ -57,6 +57,12 @@ class AgendaSettings extends Settings
      */
     public array $openings = [];
 
+    /** @phpstan-var list<array<string, mixed>> */
+    public array $doctor_windows = [];
+
+    /** @phpstan-var list<array<string, mixed>> */
+    public array $closures = [];
+
     public static function group(): string
     {
         return 'agenda';
@@ -69,6 +75,8 @@ class AgendaSettings extends Settings
     {
         return [
             'openings' => NestedArrayCast::class,
+            'doctor_windows' => NestedArrayCast::class,
+            'closures' => NestedArrayCast::class,
         ];
     }
 }

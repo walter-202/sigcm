@@ -9,7 +9,7 @@ use App\Data\Appointments\ReprogramarCitaData;
 use App\Exceptions\Domain\DomainException;
 use App\Models\Appointment;
 use App\Support\Appointments\AppointmentSchedulePolicy;
-use App\Support\Appointments\DoctorSiteAssignment;
+use App\Support\Appointments\DisponibilidadAgenda;
 use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -48,7 +48,15 @@ final class ReprogramarCita
 
         try {
             DB::transaction(function () use ($appointment, $actorUserId, $start, $end, $reason): void {
-                DoctorSiteAssignment::ensure($appointment->doctor_id, $appointment->site_id);
+                // Una reasignación o un movimiento simultáneo invalidan el horario visto por recepción.
+                $current = Appointment::query()->lockForUpdate()->find($appointment->getKey());
+                if ($current === null || $current->doctor_id !== $appointment->doctor_id
+                    || $current->site_id !== $appointment->site_id || $current->patient_id !== $appointment->patient_id
+                    || $current->starts_at->ne($appointment->starts_at) || $current->ends_at->ne($appointment->ends_at)) {
+                    throw new InvalidArgumentException(__('ajustes.agenda.appointment_changed'));
+                }
+
+                app(DisponibilidadAgenda::class)->ensureBookable($current->doctor_id, $current->site_id, $start, $end);
                 DB::statement(
                     "SELECT set_config('app.current_user_id', ?, true)",
                     [$actorUserId === null ? '' : (string) $actorUserId],

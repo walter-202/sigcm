@@ -11,7 +11,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Support\Appointments\AppointmentSchedulePolicy;
-use App\Support\Appointments\DoctorSiteAssignment;
+use App\Support\Appointments\DisponibilidadAgenda;
 use App\Support\Database\PostgresErrorTranslator;
 use App\Support\Sites\CurrentSite;
 use Illuminate\Support\Facades\Auth;
@@ -61,7 +61,7 @@ final class ReservarCita
         try {
             $result = app(CrearCitaConCobro::class)->handle(
                 function () use ($data, $start, $end, $siteId): Appointment {
-                    DoctorSiteAssignment::ensure($data->doctorId, $siteId);
+                    app(DisponibilidadAgenda::class)->ensureBookable($data->doctorId, $siteId, $start, $end);
 
                     return Appointment::query()->create([
                         'patient_id' => $data->patientId,
@@ -75,6 +75,8 @@ final class ReservarCita
                         'reason' => $data->reason,
                     ]);
                 },
+                doctorId: $data->doctorId,
+                patientId: $data->patientId,
             );
         } catch (InvalidArgumentException $exception) {
             throw $exception;

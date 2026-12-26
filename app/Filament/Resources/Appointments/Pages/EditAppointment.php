@@ -10,7 +10,7 @@ use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
 use App\Support\Appointments\AppointmentStatusPolicy;
-use App\Support\Appointments\DoctorSiteAssignment;
+use App\Support\Appointments\DisponibilidadAgenda;
 use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
@@ -57,7 +57,12 @@ class EditAppointment extends EditRecord
         if ($appointment instanceof Appointment && isset($data['doctor_id'])
             && (int) $data['doctor_id'] !== (int) $appointment->getOriginal('doctor_id')) {
             try {
-                DoctorSiteAssignment::ensure((int) $data['doctor_id'], (int) $appointment->getOriginal('site_id'));
+                app(DisponibilidadAgenda::class)->ensureBookable(
+                    (int) $data['doctor_id'],
+                    (int) $appointment->getOriginal('site_id'),
+                    $appointment->getOriginal('starts_at'),
+                    $appointment->getOriginal('ends_at'),
+                );
             } catch (\InvalidArgumentException $exception) {
                 throw ValidationException::withMessages(['data.doctor_id' => $exception->getMessage()]);
             }

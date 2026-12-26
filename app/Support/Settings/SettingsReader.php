@@ -27,6 +27,15 @@ final class SettingsReader
         return $this->resolve(AgendaSettings::class);
     }
 
+    /** @return array{doctor_windows: list<array<string, mixed>>, closures: list<array<string, mixed>>} */
+    public function availabilityRules(): array
+    {
+        return $this->guard(fn (): array => [
+            'doctor_windows' => $this->agenda()->doctor_windows,
+            'closures' => $this->agenda()->closures,
+        ], ['doctor_windows' => [], 'closures' => []]);
+    }
+
     public function security(): SecuritySettings
     {
         return $this->resolve(SecuritySettings::class);
