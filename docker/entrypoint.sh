@@ -71,6 +71,7 @@ fi
 if [ "$SIGCM_ROLE" = "release" ] || [ "${APP_ENV:-}" = local ] || [ "${APP_ENV:-}" = development ]; then
     echo "==> Ejecutando migraciones y esquemas SQL de SIGCM (PostgreSQL)..."
     php artisan migrate --force --ansi
+    php artisan sigcm:preparar-particiones-accesos --no-interaction
 
     echo "==> Sincronizando roles y permisos (sin cuentas ni datos de demostración)..."
     php artisan db:seed --class=RolesAndPermissionsSeeder --force --ansi
