@@ -55,7 +55,6 @@ final class SiatInvoicesTable
                         SiatInvoiceStatus::Accepted => 'success',
                         SiatInvoiceStatus::Observed, SiatInvoiceStatus::Pending => 'warning',
                         SiatInvoiceStatus::Failed, SiatInvoiceStatus::Annulled => 'danger',
-                        default => 'gray',
                     })
                     ->badge(),
                 TextColumn::make('issued_at')
