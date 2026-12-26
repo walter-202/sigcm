@@ -9,6 +9,7 @@ use App\Models\AccessEvent;
 use App\Support\Sites\ClinicTimezone;
 use BackedEnum;
 use Carbon\CarbonImmutable;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -18,6 +19,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Enums\PaginationMode;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
@@ -32,6 +34,8 @@ final class AccesosClinicos extends Page implements HasTable
     use InteractsWithTable {
         applyTableFilters as private applyCheckedFilters;
     }
+
+    public bool $showAccessTotal = false;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedEye;
 
@@ -78,6 +82,11 @@ final class AccesosClinicos extends Page implements HasTable
         $this->applyCheckedFilters();
     }
 
+    private function hasAccessCriteria(): bool
+    {
+        return filled($this->getTableSearch()) || $this->getTable()->isFiltered();
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -87,6 +96,18 @@ final class AccesosClinicos extends Page implements HasTable
                 return AccessEvent::query()->with(['actor:id,name', 'site:id,name']);
             })
             ->defaultSort('id', 'desc')
+            // El recuento global abarca todas las particiones. Con filtros se mantiene el total exacto.
+            ->paginationMode(fn (): PaginationMode => $this->showAccessTotal || $this->hasAccessCriteria()
+                ? PaginationMode::Default : PaginationMode::Simple)
+            ->headerActions([
+                Action::make('toggleAccessTotal')
+                    ->label(fn (): string => __($this->showAccessTotal ? 'accesos.hide_total' : 'accesos.show_total'))
+                    ->color('gray')
+                    ->visible(fn (): bool => ! $this->hasAccessCriteria())
+                    ->action(function (): void {
+                        $this->showAccessTotal = ! $this->showAccessTotal;
+                    }),
+            ])
             ->columns([
                 TextColumn::make('occurred_at')->label(__('sigcm.fields.date'))->dateTime('d/m/Y H:i:s'),
                 TextColumn::make('actor.name')->label(__('accesos.actor'))->searchable(),

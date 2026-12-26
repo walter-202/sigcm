@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'show_total' => 'Mostrar total y páginas',
+    'hide_total' => 'Ocultar total y páginas',
     'invalid_range' => 'La fecha final debe ser igual o posterior a la inicial.',
     'title' => 'Accesos clínicos',
     'actor' => 'Usuario',
