@@ -10,6 +10,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Support\Appointments\AppointmentSchedulePolicy;
+use App\Support\Appointments\DoctorSiteAssignment;
 use App\Support\Database\PostgresErrorTranslator;
 use App\Support\Sites\CurrentSite;
 use Filament\Notifications\Notification;
@@ -22,6 +23,7 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Livewire\Attributes\Locked;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Walter\Waitlist\Exceptions\WaitlistException;
 
 class CreateAppointment extends CreateRecord
 {
@@ -66,7 +68,8 @@ class CreateAppointment extends CreateRecord
             }
 
             if ((int) $data['patient_id'] !== $offer['patient_id'] || (int) $data['doctor_id'] !== $offer['doctor_id']
-                || ! AppointmentSchedulePolicy::for()->toLocal($data['starts_at'])->eq($offer['starts_at'])) {
+                || ! AppointmentSchedulePolicy::for()->toLocal($data['starts_at'])->eq($offer['starts_at'])
+                || ! AppointmentSchedulePolicy::for()->toLocal($data['ends_at'])->eq($offer['ends_at'])) {
                 throw ValidationException::withMessages(['data.starts_at' => __('espera.mismatch')]);
             }
             $data['site_id'] = $offer['site_id'];
@@ -186,7 +189,17 @@ class CreateAppointment extends CreateRecord
             // La cita y su cobro nacen juntos: si el cobro falla, la cita
             // tampoco se guarda (#38).
             $result = app(CrearCitaConCobro::class)->handle(
-                fn (): Model => parent::handleRecordCreation($data),
+                function () use ($data): Model {
+                    $siteId = isset($data['site_id']) ? (int) $data['site_id'] : app(CurrentSite::class)->resolveId();
+                    try {
+                        DoctorSiteAssignment::ensure((int) $data['doctor_id'], $siteId);
+                    } catch (InvalidArgumentException $exception) {
+                        throw ValidationException::withMessages(['data.doctor_id' => $exception->getMessage()]);
+                    }
+
+                    return parent::handleRecordCreation($data);
+                },
+                waitlistId: $this->waitlistId,
             );
             $appointment = $result['appointment'];
             $charge = $result['charge'];
@@ -205,6 +218,8 @@ class CreateAppointment extends CreateRecord
             }
 
             return $appointment;
+        } catch (WaitlistException) {
+            throw ValidationException::withMessages(['data.starts_at' => __('espera.changed')]);
         } catch (QueryException $exception) {
             Notification::make()
                 ->title('Error de integridad en agenda')

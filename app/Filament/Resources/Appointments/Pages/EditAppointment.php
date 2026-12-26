@@ -10,6 +10,7 @@ use App\Enums\AppointmentStatus;
 use App\Filament\Resources\Appointments\AppointmentResource;
 use App\Models\Appointment;
 use App\Support\Appointments\AppointmentStatusPolicy;
+use App\Support\Appointments\DoctorSiteAssignment;
 use App\Support\Database\PostgresErrorTranslator;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
@@ -52,6 +53,15 @@ class EditAppointment extends EditRecord
         unset($data['status'], $data['starts_at'], $data['ends_at'], $data['created_by_user_id'], $data['cancellation_reason']);
 
         $appointment = $this->getRecord();
+
+        if ($appointment instanceof Appointment && isset($data['doctor_id'])
+            && (int) $data['doctor_id'] !== (int) $appointment->getOriginal('doctor_id')) {
+            try {
+                DoctorSiteAssignment::ensure((int) $data['doctor_id'], (int) $appointment->getOriginal('site_id'));
+            } catch (\InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['data.doctor_id' => $exception->getMessage()]);
+            }
+        }
 
         if ($appointment instanceof Appointment && $this->serviceChanged($appointment, $data)) {
             // F7: si el cobro ya tiene dinero cobrado o en vuelo, el servicio no

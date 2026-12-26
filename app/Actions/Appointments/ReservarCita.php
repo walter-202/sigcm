@@ -11,6 +11,7 @@ use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Support\Appointments\AppointmentSchedulePolicy;
+use App\Support\Appointments\DoctorSiteAssignment;
 use App\Support\Database\PostgresErrorTranslator;
 use App\Support\Sites\CurrentSite;
 use Illuminate\Support\Facades\Auth;
@@ -56,22 +57,27 @@ final class ReservarCita
         }
 
         $siteId = $this->resolveSiteId($data);
-        $this->assertDoctorWorksAtSite($doctor, $siteId);
 
         try {
             $result = app(CrearCitaConCobro::class)->handle(
-                fn (): Appointment => Appointment::query()->create([
-                    'patient_id' => $data->patientId,
-                    'doctor_id' => $data->doctorId,
-                    'site_id' => $siteId,
-                    'service_id' => $data->serviceId,
-                    'created_by_user_id' => $data->createdByUserId,
-                    'starts_at' => $start,
-                    'ends_at' => $end,
-                    'status' => $data->status,
-                    'reason' => $data->reason,
-                ]),
+                function () use ($data, $start, $end, $siteId): Appointment {
+                    DoctorSiteAssignment::ensure($data->doctorId, $siteId);
+
+                    return Appointment::query()->create([
+                        'patient_id' => $data->patientId,
+                        'doctor_id' => $data->doctorId,
+                        'site_id' => $siteId,
+                        'service_id' => $data->serviceId,
+                        'created_by_user_id' => $data->createdByUserId,
+                        'starts_at' => $start,
+                        'ends_at' => $end,
+                        'status' => $data->status,
+                        'reason' => $data->reason,
+                    ]);
+                },
             );
+        } catch (InvalidArgumentException $exception) {
+            throw $exception;
         } catch (\Throwable $exception) {
             throw $this->translator->translate($exception);
         }
@@ -105,17 +111,5 @@ final class ReservarCita
         }
 
         throw new InvalidArgumentException(__('sedes.errors.site_required'));
-    }
-
-    /**
-     * Un médico solo puede recibir citas en las sedes donde atiende.
-     */
-    private function assertDoctorWorksAtSite(Doctor $doctor, int $siteId): void
-    {
-        $worksThere = $doctor->sites()->whereKey($siteId)->exists();
-
-        if (! $worksThere) {
-            throw new InvalidArgumentException(__('sedes.errors.doctor_not_in_site'));
-        }
     }
 }

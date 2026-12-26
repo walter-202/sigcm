@@ -124,6 +124,7 @@ class RegresionesRonda4Test extends TestCase
 
             $patient = Patient::factory()->create();
             $doctor = Doctor::factory()->create();
+            $doctor->sites()->sync([$sedes['norte']->id]);
 
             $service = Service::factory()->create();
             ServicePrice::factory()->for($service)->price('100.00')->create(['site_id' => $sedes['central']->id]);

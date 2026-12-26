@@ -12,6 +12,7 @@ use App\Queries\PacienteDuplicadoQuery;
 use App\Queries\ServicioAgendaQuery;
 use App\Support\Appointments\AppointmentSchedulePolicy;
 use App\Support\Appointments\AppointmentStatusPolicy;
+use App\Support\Appointments\DoctorSiteAssignment;
 use App\Support\Sites\CurrentSite;
 use Closure;
 use Filament\Actions\Action;
@@ -80,20 +81,6 @@ class AppointmentForm
                             ->default(fn (): ?int => request()->integer('patient_id') ?: null)
                             ->live()
                             ->required(),
-                        Select::make('doctor_id')
-                            ->label(__('sigcm.fields.doctor'))
-                            ->relationship(
-                                name: 'doctor',
-                                titleAttribute: 'first_names',
-                                modifyQueryUsing: fn (Builder $query): Builder => $query
-                                    ->where('is_active', true)
-                                    ->orderBy('last_names'),
-                            )
-                            ->getOptionLabelFromRecordUsing(fn (Doctor $record): string => "{$record->full_name} ({$record->professional_license})")
-                            ->searchable(['first_names', 'last_names', 'professional_license', 'specialty'])
-                            ->preload()
-                            ->live()
-                            ->required(),
                         Select::make('site_id')
                             ->label(__('caja.fields.site'))
                             ->options(fn (): array => app(CurrentSite::class)
@@ -108,7 +95,32 @@ class AppointmentForm
                             ->required(fn (): bool => self::needsExplicitSite())
                             ->visible(fn (): bool => self::needsExplicitSite())
                             ->live()
+                            ->afterStateUpdated(function (mixed $state, Get $get, callable $set): void {
+                                $doctorId = $get('doctor_id');
+                                if ($doctorId && ! DoctorSiteAssignment::options(Doctor::query(), (int) $state)
+                                    ->whereKey($doctorId)->exists()) {
+                                    $set('doctor_id', null);
+                                }
+                            })
                             ->disabled(fn (mixed $record): bool => self::isExisting($record)),
+                        Select::make('doctor_id')
+                            ->label(__('sigcm.fields.doctor'))
+                            ->relationship(
+                                name: 'doctor',
+                                titleAttribute: 'first_names',
+                                modifyQueryUsing: function (Builder $query, Get $get, mixed $record): Builder {
+                                    $siteId = $record instanceof Appointment ? $record->site_id
+                                        : ($get('site_id') ?: app(CurrentSite::class)->resolveId());
+
+                                    return DoctorSiteAssignment::options($query, $siteId ? (int) $siteId : null)
+                                        ->orderBy('last_names');
+                                },
+                            )
+                            ->getOptionLabelFromRecordUsing(fn (Doctor $record): string => "{$record->full_name} ({$record->professional_license})")
+                            ->searchable(['first_names', 'last_names', 'professional_license', 'specialty'])
+                            ->preload()
+                            ->live()
+                            ->required(),
                         Select::make('service_id')
                             ->label(__('servicios.fields.service'))
                             ->relationship(

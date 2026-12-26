@@ -8,10 +8,10 @@ use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Walter\Waitlist\Enums\WaitlistStatus;
 use Walter\Waitlist\Exceptions\WaitlistException;
+use Walter\Waitlist\Filament\Resources\WaitlistEntries\Pages\ListWaitlistEntries;
 use Walter\Waitlist\Filament\Resources\WaitlistEntries\WaitlistEntryResource;
 use Walter\Waitlist\Filament\WaitlistFilamentPlugin;
 use Walter\Waitlist\Models\WaitlistEntry;
@@ -23,7 +23,9 @@ final class WaitlistEntriesTable
     {
         return $table
             ->stackedOnMobile()
-            ->defaultSort('slot_starts_at', 'asc')
+            ->defaultSort(static fn (ListWaitlistEntries $livewire): string => $livewire->activeTab === WaitlistStatus::Offered->value
+                ? 'offer_expires_at' : 'slot_starts_at')
+            ->poll(static fn (ListWaitlistEntries $livewire): ?string => $livewire->activeTab === WaitlistStatus::Offered->value ? '30s' : null)
             ->columns([
                 TextColumn::make('resource_key')
                     ->label(__('waitlist-filament::messages.columns.resource_key'))
@@ -62,14 +64,18 @@ final class WaitlistEntriesTable
                 TextColumn::make('offer_expires_at')
                     ->label(__('waitlist-filament::messages.columns.offer_expires_at'))
                     ->dateTime('d/m/Y H:i')
+                    ->description(static function (WaitlistEntry $record): ?string {
+                        if ($record->status !== WaitlistStatus::Offered || $record->offer_expires_at === null) {
+                            return null;
+                        }
+
+                        $minutes = (int) ceil(now()->diffInMinutes($record->offer_expires_at, false));
+
+                        return $minutes <= 0
+                            ? __('waitlist-filament::messages.messages.elapsed')
+                            : trans_choice('waitlist-filament::messages.messages.remaining', $minutes);
+                    })
                     ->placeholder('—'),
-            ])
-            ->filters([
-                SelectFilter::make('status')
-                    ->label(__('waitlist-filament::messages.columns.status'))
-                    ->options(collect(WaitlistStatus::cases())
-                        ->mapWithKeys(static fn (WaitlistStatus $status): array => [$status->value => $status->label()])
-                        ->all()),
             ])
             ->recordActions(array_filter([
                 WaitlistEntryResource::plugin()?->makeBookingAction(),

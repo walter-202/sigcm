@@ -19,11 +19,14 @@ use App\Support\Sites\CurrentSite;
 use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 use Tests\Feature\Agenda\Concerns\CleansClinicSchedule;
 use Tests\TestCase;
 use Walter\Waitlist\Contracts\SlotAvailabilityChecker;
 use Walter\Waitlist\Enums\WaitlistStatus;
+use Walter\Waitlist\Events\WaitlistEntryBooked;
+use Walter\Waitlist\Exceptions\WaitlistException;
 use Walter\Waitlist\Filament\Resources\WaitlistEntries\Pages\ListWaitlistEntries;
 use Walter\Waitlist\Filament\Resources\WaitlistEntries\WaitlistEntryResource;
 use Walter\Waitlist\Models\WaitlistEntry;
@@ -114,6 +117,122 @@ final class ListaDeEsperaTest extends TestCase
             Carbon::setTestNow($entry->refresh()->offer_expires_at);
             $form->fillForm(['reason' => 'Confirmación tardía'])->call('create')->assertHasFormErrors(['starts_at']);
             $this->assertFalse(Appointment::query()->where('patient_id', $patient->id)->exists());
+        });
+    }
+
+    public function test_no_bloquea_cada_franja_ocupada_ni_multiplica_las_consultas(): void
+    {
+        $this->escenario(function (User $user, Appointment $appointment, Patient $patient): void {
+            $queue = app(WaitlistService::class);
+            $list = app(ListaDeEspera::class);
+            $db = DB::connection('pgsql');
+            $measurements = [];
+            for ($i = 0; $i <= 50; $i++) {
+                if ($i > 0) {
+                    $start = now()->setDate(2027, 1, 4)->setTime(8, 0)
+                        ->addDays(intdiv($i - 1, 10))->addHours(($i - 1) % 10);
+                    $occupied = Appointment::factory()->create([
+                        'site_id' => $appointment->site_id, 'doctor_id' => $appointment->doctor_id,
+                        'created_by_user_id' => $user->id, 'patient_id' => $appointment->patient_id,
+                        'starts_at' => $start, 'ends_at' => $start->copy()->addMinutes(30),
+                    ]);
+                    $list->inscribir($user, $occupied, $patient->id);
+                }
+                if (! in_array($i, [0, 1, 10, 50], true)) {
+                    continue;
+                }
+
+                $db->flushQueryLog();
+                $db->enableQueryLog();
+                try {
+                    $result = $queue->processDue($appointment->site_id);
+                    $log = $db->getQueryLog();
+                } finally {
+                    $db->disableQueryLog();
+                    $db->flushQueryLog();
+                }
+
+                $this->assertSame(0, $result['offered']);
+                $measurements[$i] = [count($log), count(array_filter($log,
+                    fn (array $item): bool => str_contains(strtolower($item['query']), 'for update')))];
+            }
+
+            $this->assertSame(array_fill_keys([0, 1, 10, 50], [2, 0]), $measurements);
+        });
+    }
+
+    public function test_vence_una_oferta_aunque_otra_sede_haya_ocupado_el_intervalo(): void
+    {
+        $this->escenario(function (User $user, Appointment $appointment, Patient $patient): void {
+            $list = app(ListaDeEspera::class);
+            $entry = $list->inscribir($user, $appointment, $patient->id);
+            $next = $list->inscribir($user, $appointment, Patient::factory()->create(['is_active' => true])->id);
+            app(CancelarCita::class)->handle($appointment, $user->id, 'Liberar cupo');
+            $other = Site::factory()->create();
+            $appointment->doctor->sites()->attach($other->id);
+            $busy = Appointment::factory()->create([
+                'site_id' => $other->id, 'doctor_id' => $appointment->doctor_id,
+                'starts_at' => $appointment->starts_at, 'ends_at' => $appointment->ends_at,
+            ]);
+            Carbon::setTestNow($entry->refresh()->offer_expires_at);
+            $queue = app(WaitlistService::class);
+            $this->assertSame(0, $queue->processDue()['offered']);
+            $this->assertSame(WaitlistStatus::Expired, $entry->refresh()->status);
+            $this->assertSame(WaitlistStatus::Waiting, $next->refresh()->status);
+
+            $user->sites()->attach($other->id);
+            app(CurrentSite::class)->set($other->id);
+            app(CancelarCita::class)->handle($busy, $user->id, 'Liberar otra sede');
+            app(CurrentSite::class)->set($appointment->site_id);
+            $this->assertSame(1, $queue->processDue()['offered']);
+            $this->assertSame(WaitlistStatus::Offered, $next->refresh()->status);
+        });
+    }
+
+    public function test_rechaza_cambiar_el_fin_del_cupo_ofrecido(): void
+    {
+        $this->escenario(function (User $user, Appointment $appointment, Patient $patient): void {
+            $entry = app(ListaDeEspera::class)->inscribir($user, $appointment, $patient->id);
+            app(CancelarCita::class)->handle($appointment, $user->id, 'Cambio de planes');
+            Livewire::withQueryParams(['waitlist' => $entry->id])->test(CreateAppointment::class)
+                ->fillForm(['ends_at' => '2026-12-28 11:10'])->call('create')->assertHasFormErrors(['starts_at']);
+            $this->assertFalse(Appointment::query()->where('patient_id', $patient->id)->exists());
+            $this->assertSame(WaitlistStatus::Offered, $entry->refresh()->status);
+        });
+    }
+
+    public function test_revalida_el_vencimiento_durante_la_escritura_de_la_cita(): void
+    {
+        $this->escenario(function (User $user, Appointment $appointment, Patient $patient): void {
+            $entry = app(ListaDeEspera::class)->inscribir($user, $appointment, $patient->id);
+            app(CancelarCita::class)->handle($appointment, $user->id, 'Liberar cupo');
+            $expires = $entry->refresh()->offer_expires_at;
+            Appointment::created(static function () use ($expires): void {
+                Carbon::setTestNow($expires);
+            });
+
+            Livewire::withQueryParams(['waitlist' => $entry->id])->test(CreateAppointment::class)
+                ->fillForm(['reason' => 'Último instante'])->call('create')->assertHasFormErrors(['starts_at']);
+            $this->assertTrue(now()->eq($expires));
+            $this->assertFalse(Appointment::query()->where('patient_id', $patient->id)->exists());
+            $this->assertNull($entry->refresh()->booked_reference);
+        });
+    }
+
+    public function test_si_falla_el_registro_de_la_reserva_no_queda_una_cita_huerfana(): void
+    {
+        $this->escenario(function (User $user, Appointment $appointment, Patient $patient): void {
+            $entry = app(ListaDeEspera::class)->inscribir($user, $appointment, $patient->id);
+            app(CancelarCita::class)->handle($appointment, $user->id, 'Cambio de planes');
+            Event::listen(WaitlistEntryBooked::class, static function (): void {
+                throw new WaitlistException('Fallo simulado al registrar la reserva');
+            });
+
+            Livewire::withQueryParams(['waitlist' => $entry->id])->test(CreateAppointment::class)
+                ->fillForm(['reason' => 'Reserva manual'])->call('create')->assertHasFormErrors(['starts_at']);
+            $this->assertFalse(Appointment::query()->where('patient_id', $patient->id)->exists());
+            $this->assertSame(WaitlistStatus::Offered, $entry->refresh()->status);
+            $this->assertNull($entry->booked_reference);
         });
     }
 

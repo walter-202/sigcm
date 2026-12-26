@@ -16,6 +16,7 @@ use InvalidArgumentException;
 use Walter\Waitlist\Contracts\SlotAvailabilityChecker;
 use Walter\Waitlist\Data\WaitlistJoinRequest;
 use Walter\Waitlist\Enums\WaitlistStatus;
+use Walter\Waitlist\Exceptions\WaitlistException;
 use Walter\Waitlist\Models\WaitlistEntry;
 use Walter\Waitlist\Services\WaitlistService;
 
@@ -87,15 +88,42 @@ final readonly class ListaDeEspera
         $this->queue->reconcileSlot($appointment->site_id, 'doctor:'.$appointment->doctor_id, $start, $end);
     }
 
-    public function reservar(Appointment $appointment): void
+    /** Se invoca al iniciar la transacción que guarda cita, cobro y oferta. */
+    public function bloquearOferta(mixed $user, int $id): WaitlistEntry
+    {
+        $site = $this->sede($user);
+        $entry = $site === null ? null : WaitlistEntry::query()
+            ->where('site_id', $site)->where('subscriber_type', 'patient')
+            ->where('status', WaitlistStatus::Offered)->lockForUpdate()->find($id);
+
+        // Volver a leer el reloj después de esperar el bloqueo.
+        if (! $entry || ! $entry->offer_expires_at?->isFuture()
+            || ! $this->availability->isAvailable($site, $entry->resource_key, $entry->slot_starts_at, $entry->slot_ends_at)
+            || ! Patient::query()->whereKey($entry->subscriber_id)->where('is_active', true)->exists()) {
+            throw new WaitlistException(__('espera.changed'));
+        }
+
+        return $entry;
+    }
+
+    public function reservar(Appointment $appointment, ?WaitlistEntry $offer = null): void
     {
         $key = 'doctor:'.$appointment->doctor_id;
-        if (! WaitlistEntry::query()->forSlot($appointment->site_id, $key, $appointment->starts_at)->active()->exists()) {
+        if ($offer && (! $offer->offer_expires_at?->isFuture() || $offer->tenantId() !== $appointment->site_id
+            || $offer->resource_key !== $key || $offer->subscriber_id !== $appointment->patient_id
+            || $offer->slot_starts_at->ne($appointment->starts_at) || $offer->slot_ends_at->ne($appointment->ends_at))) {
+            throw new WaitlistException(__('espera.changed'));
+        }
+        if (! $offer && ! WaitlistEntry::query()->forSlot($appointment->site_id, $key, $appointment->starts_at)->active()->exists()) {
             return;
         }
 
-        $this->queue->markBooked($appointment->site_id, $key, $appointment->starts_at, $appointment->ends_at,
+        $booked = $this->queue->markBooked($appointment->site_id, $key, $appointment->starts_at, $appointment->ends_at,
             'patient', $appointment->patient_id, (string) $appointment->id);
+
+        if ($offer && ! $offer->is($booked)) {
+            throw new WaitlistException(__('espera.changed'));
+        }
     }
 
     /** @return array<string, int|string> */

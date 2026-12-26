@@ -11,11 +11,27 @@ use App\Models\Scopes\SiteScope;
 use BookingSlots\Core\Services\AvailabilityEngine;
 use BookingSlots\Core\ValueObjects\TimeRange;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Walter\Waitlist\Contracts\SlotAvailabilityChecker;
+use Walter\Waitlist\Contracts\SlotCandidateFilter;
+use Walter\Waitlist\Models\WaitlistEntry;
 
-final readonly class DisponibilidadAgenda implements SlotAvailabilityChecker
+final readonly class DisponibilidadAgenda implements SlotAvailabilityChecker, SlotCandidateFilter
 {
     public function __construct(private AvailabilityEngine $engine) {}
+
+    /** @param Builder<WaitlistEntry> $candidates */
+    public function excludeOccupiedSlots(Builder $candidates): void
+    {
+        // La ocupación del médico es global, aunque la cola pertenezca a una sede.
+        $candidates->whereNotExists(Appointment::withoutGlobalScope(SiteScope::class)
+            ->selectRaw('1')
+            ->whereIn('appointments.status', AppointmentStatus::activeValues())
+            // Mantener doctor_id sin funciones para aprovechar idx_appointments_doctor_interval.
+            ->whereRaw("appointments.doctor_id = substring(waitlist_entries.resource_key from '^doctor:([1-9][0-9]{0,17})$')::bigint")
+            ->whereColumn('appointments.starts_at', '<', 'waitlist_entries.slot_ends_at')
+            ->whereColumn('appointments.ends_at', '>', 'waitlist_entries.slot_starts_at'));
+    }
 
     public function isAvailable(?int $tenantId, string $resourceKey, CarbonInterface $startsAt, CarbonInterface $endsAt): bool
     {

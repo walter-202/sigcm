@@ -9,6 +9,7 @@ use App\Data\Appointments\ReprogramarCitaData;
 use App\Exceptions\Domain\DomainException;
 use App\Models\Appointment;
 use App\Support\Appointments\AppointmentSchedulePolicy;
+use App\Support\Appointments\DoctorSiteAssignment;
 use App\Support\Database\PostgresErrorTranslator;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -47,6 +48,7 @@ final class ReprogramarCita
 
         try {
             DB::transaction(function () use ($appointment, $actorUserId, $start, $end, $reason): void {
+                DoctorSiteAssignment::ensure($appointment->doctor_id, $appointment->site_id);
                 DB::statement(
                     "SELECT set_config('app.current_user_id', ?, true)",
                     [$actorUserId === null ? '' : (string) $actorUserId],
@@ -69,7 +71,7 @@ final class ReprogramarCita
                     ],
                 );
             });
-        } catch (DomainException $exception) {
+        } catch (DomainException|InvalidArgumentException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
             throw $this->translator->translate($exception);

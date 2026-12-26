@@ -6,8 +6,10 @@ namespace Walter\Waitlist\Services;
 
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Walter\Waitlist\Contracts\SlotAvailabilityChecker;
+use Walter\Waitlist\Contracts\SlotCandidateFilter;
 use Walter\Waitlist\Data\WaitlistJoinRequest;
 use Walter\Waitlist\Enums\WaitlistStatus;
 use Walter\Waitlist\Events\WaitlistEntryBooked;
@@ -257,28 +259,31 @@ final class WaitlistService
                 'offer_expires_at' => null,
             ]);
 
-        $groups = $active
-            ->where('slot_starts_at', '>', $now)
-            ->orderBy('id')
-            ->get([$tenantColumn, 'resource_key', 'slot_starts_at', 'slot_ends_at']);
+        $active->where('slot_starts_at', '>', $now);
+        $filter = $this->availability;
+        if ($filter instanceof SlotCandidateFilter) {
+            $active->where(function (Builder $query) use ($now, $filter): void {
+                // La caducidad de una oferta se procesa incluso con la franja ocupada.
+                $query->where(function (Builder $due) use ($now): void {
+                    $due->where('status', WaitlistStatus::Offered->value)
+                        ->where('offer_expires_at', '<=', $now);
+                })->orWhere(function (Builder $waiting) use ($filter): void {
+                    $waiting->where('status', WaitlistStatus::Waiting->value);
+                    $filter->excludeOccupiedSlots($waiting);
+                });
+            });
+        }
 
-        $seen = [];
+        // Una fila por cola. La prioridad y la duración se releen bajo bloqueo.
+        $representatives = $active->selectRaw('MIN(id)')
+            ->groupBy($tenantColumn, 'resource_key', 'slot_starts_at');
+        $groups = WaitlistEntry::query()->whereIn('id', $representatives)
+            ->select([$tenantColumn, 'resource_key', 'slot_starts_at', 'slot_ends_at'])
+            ->orderBy('id')->cursor();
+
         $offeredCount = 0;
-
         foreach ($groups as $group) {
             $tenantId = $group->tenantId();
-            $key = implode('|', [
-                (string) ($tenantId ?? 'null'),
-                (string) $group->resource_key,
-                $group->slot_starts_at->toIso8601String(),
-            ]);
-
-            if (isset($seen[$key])) {
-                continue;
-            }
-
-            $seen[$key] = true;
-
             $offered = $this->reconcileSlot(
                 tenantId: $tenantId,
                 resourceKey: (string) $group->resource_key,

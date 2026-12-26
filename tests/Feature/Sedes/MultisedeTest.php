@@ -7,7 +7,9 @@ namespace Tests\Feature\Sedes;
 use App\Actions\Appointments\ReservarCita;
 use App\Data\Appointments\ReservarCitaData;
 use App\Filament\Resources\Appointments\AppointmentResource;
+use App\Filament\Resources\Appointments\Pages\CreateAppointment;
 use App\Models\Appointment;
+use App\Models\Charge;
 use App\Models\Doctor;
 use App\Models\Patient;
 use App\Models\Scopes\SiteScope;
@@ -18,7 +20,9 @@ use App\Support\Sites\CurrentSite;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoMultisedeSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
@@ -225,6 +229,34 @@ class MultisedeTest extends TestCase
                     createdByUserId: $recepcionNorte->id,
                 ),
             ))->toThrow(\InvalidArgumentException::class, __('sedes.errors.doctor_not_in_site'));
+        });
+    }
+
+    public function test_alta_filament_revalida_asignacion_del_medico_al_guardar_sin_crear_cita_ni_cobro(): void
+    {
+        $this->inRollback(function (): void {
+            $this->actingAs($this->user('recepcion.norte@sigcm.local'));
+            app(CurrentSite::class)->set($this->norte->id);
+            Filament::setCurrentPanel('admin');
+            $doctor = Doctor::factory()->create(['is_active' => true]);
+            $doctor->sites()->sync([$this->norte->id]);
+            $patient = Patient::factory()->create(['is_active' => true]);
+            $slot = $this->nextBusinessDay()->setTime(10, 0);
+            $page = Livewire::test(CreateAppointment::class)->assertOk()
+                ->fillForm([
+                    'patient_id' => $patient->id,
+                    'doctor_id' => $doctor->id,
+                    'starts_at' => $slot->format('Y-m-d H:i'),
+                    'ends_at' => $slot->addMinutes(30)->format('Y-m-d H:i'),
+                    'status' => 'pending',
+                    'reason' => 'Prueba de asignación de sede',
+                ]);
+
+            $doctor->sites()->sync([$this->central->id]);
+            $charges = Charge::query()->count();
+            $page->call('create')->assertHasFormErrors(['doctor_id']);
+            $this->assertFalse(Appointment::withoutGlobalScope(SiteScope::class)->where('patient_id', $patient->id)->exists());
+            $this->assertSame($charges, Charge::query()->count());
         });
     }
 
