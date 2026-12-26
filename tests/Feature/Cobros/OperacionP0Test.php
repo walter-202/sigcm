@@ -323,7 +323,11 @@ class OperacionP0Test extends TestCase
                 'amount' => '50.00',
             ]);
 
-        $payment = Payment::query()->where('charge_id', $charge->getKey())->firstOrFail();
+        $payment = \App\Models\Payment::query()->where('charge_id', $charge->getKey())->firstOrFail();
+
+        $this->view('filament.components.charge-payments-modal', ['payments' => [$payment]])
+            ->assertSee(__('caja.actions.print_receipt'))
+            ->assertSee(ViewCharge::receiptUrl($payment));
 
         $otraSede = Site::query()->whereKeyNot($this->site->getKey())->firstOrFail();
         $usuarioOtraSede = User::query()->where('email', 'recepcion@sigcm.local')->firstOrFail();
@@ -342,6 +346,11 @@ class OperacionP0Test extends TestCase
         $this->actingAs($medico)
             ->get(route('sigcm.cobros.payment_receipt', ['payment' => $payment->getKey()]))
             ->assertForbidden();
+
+        $this->view('filament.components.charge-payments-modal', ['payments' => [$payment]])
+            ->assertSee('#'.$payment->getKey())
+            ->assertDontSee(__('caja.actions.print_receipt'))
+            ->assertDontSee(ViewCharge::receiptUrl($payment));
     }
 
     public function test_p0b_el_toast_del_pago_trae_el_boton_de_recibo(): void

@@ -10,7 +10,9 @@
             <th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">{{ __('caja.fields.method') }}</th>
             <th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">{{ __('caja.fields.amount') }}</th>
             <th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">{{ __('caja.fields.status') }}</th>
-            <th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">{{ __('caja.actions.print_receipt') }}</th>
+            @can('Create:Payment')
+                <th style="text-align:left;padding:.5rem;border-bottom:1px solid #d1d5db;">{{ __('caja.actions.print_receipt') }}</th>
+            @endcan
         </tr>
     </thead>
     <tbody>
@@ -20,20 +22,24 @@
                 <td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">{{ __('caja.methods.'.$payment->method->value) }}</td>
                 <td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">{{ $payment->amount->format() }}</td>
                 <td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">{{ $payment->status->label() }}</td>
-                <td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">
-                    @if ($payment->status !== PaymentStatus::Rejected)
-                        <a
-                            href="{{ ViewCharge::receiptUrl($payment) }}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style="color:#0f766e;font-weight:600;text-decoration:underline;"
-                        >
-                            {{ __('caja.actions.print_receipt') }}
-                        </a>
-                    @else
-                        {{ __('caja.receipt.not_printable') }}
-                    @endif
-                </td>
+                @can('Create:Payment')
+                    <td style="padding:.5rem;border-bottom:1px solid #e5e7eb;">
+                        @if (! in_array($payment->status, [PaymentStatus::Rejected, PaymentStatus::Processing], true) && auth()->user()?->can('view', $payment))
+                            <a
+                                href="{{ ViewCharge::receiptUrl($payment) }}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style="color:#0f766e;font-weight:600;text-decoration:underline;"
+                            >
+                                {{ __('caja.actions.print_receipt') }}
+                            </a>
+                        @elseif ($payment->status === PaymentStatus::Rejected)
+                            {{ __('caja.receipt.not_printable') }}
+                        @else
+                            —
+                        @endif
+                    </td>
+                @endcan
             </tr>
         @endforeach
     </tbody>
