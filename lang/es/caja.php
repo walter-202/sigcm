@@ -88,6 +88,7 @@ return [
         'print_receipt' => 'Imprimir recibo',
         'new_charge' => 'Nuevo cobro',
         'charge' => 'Cobrar',
+        'view_charge' => 'Ver cobro',
         'charge_hint' => 'Abrir el cobro pendiente de este paciente',
         'generate_charge' => 'Generar cobro',
         'view_payments' => 'Pagos del cobro',

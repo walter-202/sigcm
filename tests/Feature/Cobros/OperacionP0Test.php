@@ -28,6 +28,7 @@ use App\Models\Service;
 use App\Models\ServicePrice;
 use App\Models\Site;
 use App\Models\User;
+use App\Support\Cobros\ChargeShortcutAction;
 use App\Support\Security\SignatureReauthGuard;
 use App\Support\Sites\CurrentSite;
 use Filament\Facades\Filament;
@@ -184,9 +185,34 @@ class OperacionP0Test extends TestCase
         Livewire::test(ViewPatient::class, ['record' => $patient->getKey()])
             ->assertOk()
             ->assertActionVisible('cobrar')
+            ->assertActionHasLabel('cobrar', 'Cobrar')
             ->assertActionHasUrl('cobrar', ChargeResource::getUrl('view', [
                 'record' => $charge->getKey(),
             ]));
+    }
+
+    public function test_el_acceso_al_cobro_desde_paciente_y_cita_refleja_los_permisos(): void
+    {
+        $patient = $this->pacienteConApellido('Prueba');
+        $charge = $this->cobroDeCita($patient);
+        $appointment = Appointment::query()->findOrFail($charge->appointment_id);
+        $doctor = User::query()->where('email', 'medico@sigcm.local')->firstOrFail();
+        $doctor->syncRoles(['medico']);
+        $doctor->sites()->sync([$this->site->id]);
+        $this->actingAs($doctor);
+
+        foreach ([
+            ChargeShortcutAction::forPatient()->record($patient),
+            ChargeShortcutAction::forAppointment()->record($appointment),
+        ] as $action) {
+            $this->assertTrue($action->isVisible());
+            $this->assertSame('Ver cobro', $action->getLabel());
+            $this->assertSame(ChargeResource::getUrl('view', ['record' => $charge]), $action->getUrl());
+        }
+
+        $doctor->syncRoles([]);
+        $this->assertFalse(ChargeShortcutAction::forPatient()->record($patient)->isVisible());
+        $this->assertFalse(ChargeShortcutAction::forAppointment()->record($appointment)->isVisible());
     }
 
     public function test_p0a_la_accion_cobrar_desaparece_si_el_cobro_ya_se_pago(): void
