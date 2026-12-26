@@ -1,6 +1,10 @@
 <?php
 
 return [
+    'document_integrity' => 'Integridad',
+    'document_legacy' => 'Histórico sin huella',
+    'document_tracked' => 'Se verifica al descargar',
+    'document_error' => 'No se pudo verificar el documento. Solicita una revisión a administración.',
     'show_total' => 'Mostrar total y páginas',
     'hide_total' => 'Ocultar total y páginas',
     'invalid_range' => 'La fecha final debe ser igual o posterior a la inicial.',

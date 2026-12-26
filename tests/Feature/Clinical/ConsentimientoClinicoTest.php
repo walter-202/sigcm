@@ -151,6 +151,23 @@ final class ConsentimientoClinicoTest extends TestCase
         });
     }
 
+    public function test_el_consentimiento_no_acepta_un_adjunto_privado_alterado(): void
+    {
+        $this->scenario(function (): void {
+            Storage::fake('s3');
+            $document = ClinicalDocument::factory()->create([
+                'patient_id' => $this->patient->id, 'consultation_id' => $this->visit->id,
+                'document_type' => 'consentimiento_informado', 'storage_path' => 'clinical-documents/qa.pdf',
+                'storage_disk' => 's3', 'size_bytes' => 2, 'sha256' => hash('sha256', 'QA'),
+            ]);
+            Storage::disk('s3')->put($document->storage_path, 'QB');
+            expect(fn () => $this->register(['clinical_document_id' => $document->id]))->toThrow(ValidationException::class);
+            $this->assertSame(0, $this->patient->consents()->count());
+            Storage::disk('s3')->put($document->storage_path, 'QA');
+            $this->assertSame($document->id, $this->register(['clinical_document_id' => $document->id])->clinical_document_id);
+        });
+    }
+
     public function test_exigir_consentimiento_bloquea_informe_y_escritura_directa_hasta_autorizar_la_orden_exacta(): void
     {
         $this->scenario(function (): void {

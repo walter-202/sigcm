@@ -15,6 +15,9 @@ use Illuminate\Support\Carbon;
  * @property int|null $consultation_id
  * @property int|null $uploaded_by_user_id
  * @property string $document_type
+ * @property string|null $storage_disk
+ * @property string|null $sha256
+ * @property int|null $size_bytes
  * @property string $storage_path
  * @property string|null $mime_type
  * @property Carbon|null $uploaded_at
@@ -26,6 +29,9 @@ use Illuminate\Support\Carbon;
     'uploaded_by_user_id',
     'document_type',
     'storage_path',
+    'storage_disk',
+    'sha256',
+    'size_bytes',
     'mime_type',
     'uploaded_at',
     'created_at',
@@ -43,6 +49,7 @@ class ClinicalDocument extends Model
     protected function casts(): array
     {
         return [
+            'size_bytes' => 'integer',
             'uploaded_at' => 'datetime',
             'created_at' => 'datetime',
         ];

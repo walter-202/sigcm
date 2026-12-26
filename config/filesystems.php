@@ -13,6 +13,8 @@ return [
     |
     */
 
+    'clinical_documents' => env('CLINICAL_DOCUMENTS_DISK', 'local'),
+
     'default' => env('FILESYSTEM_DISK', 'local'),
 
     /*

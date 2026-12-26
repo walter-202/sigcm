@@ -6,7 +6,7 @@ use App\Filament\Resources\Patients\RelationManagers\Concerns\AuditsClinicalRela
 use App\Models\ClinicalDocument;
 use App\Models\MedicalConsultation;
 use App\Models\User;
-use App\Support\Audit\ClinicalAccess;
+use App\Support\Clinical\ClinicalDocumentStorage;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\FileUpload;
@@ -20,7 +20,6 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 
 class DocumentsRelationManager extends RelationManager
 {
@@ -88,7 +87,8 @@ class DocumentsRelationManager extends RelationManager
                     ->nullable(),
                 FileUpload::make('storage_path')
                     ->label(__('sigcm.fields.clinical_file'))
-                    ->disk('local')
+                    ->disk(ClinicalDocumentStorage::uploadDisk())
+                    ->preventFilePathTampering()
                     ->directory('clinical-documents')
                     ->visibility('private')
                     ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
@@ -117,6 +117,11 @@ class DocumentsRelationManager extends RelationManager
                     ->label(__('sigcm.fields.consultation'))
                     ->formatStateUsing(fn ($state): string => $state ? "#{$state}" : 'Expediente general')
                     ->placeholder(__('sigcm.ui.infolist.placeholders.general_record')),
+                TextColumn::make('sha256')
+                    ->label(__('accesos.document_integrity'))
+                    ->getStateUsing(fn (ClinicalDocument $record): string => $record->sha256 === null
+                        ? __('accesos.document_legacy') : __('accesos.document_tracked'))
+                    ->badge(),
                 TextColumn::make('mime_type')
                     ->label(__('sigcm.fields.mime_type'))
                     ->toggleable(),
@@ -134,13 +139,10 @@ class DocumentsRelationManager extends RelationManager
                     ->authorize(fn (): bool => Auth::user()?->can('create', ClinicalDocument::class) ?? false)
                     ->mutateDataUsing(function (array $data): array {
                         $path = (string) ($data['storage_path'] ?? '');
-                        $mime = $path !== '' && Storage::disk('local')->exists($path)
-                            ? (Storage::disk('local')->mimeType($path) ?: 'application/octet-stream')
-                            : 'application/octet-stream';
 
                         return [
                             ...$data,
-                            'mime_type' => $mime,
+                            ...ClinicalDocumentStorage::metadata($path),
                             'uploaded_by_user_id' => Auth::id(),
                             'uploaded_at' => now(),
                             'created_at' => now(),
@@ -151,17 +153,13 @@ class DocumentsRelationManager extends RelationManager
                 Action::make('descargar')
                     ->label(__('sigcm.actions.download'))
                     ->icon(Heroicon::OutlinedArrowDownTray)
-                    ->visible(fn (ClinicalDocument $record): bool => (Auth::user()?->can('view', $record) ?? false)
-                        && Storage::disk('local')->exists($record->storage_path))
+                    ->visible(fn (ClinicalDocument $record): bool => Auth::user()?->can('view', $record) ?? false)
                     ->authorize(fn (ClinicalDocument $record): bool => Auth::user()?->can('view', $record) ?? false)
                     ->action(function (ClinicalDocument $record) {
                         $actor = Auth::user();
-                        abort_unless($actor instanceof User && $actor->can('view', $record), 403);
-                        $disk = Storage::disk('local');
-                        abort_unless($disk->exists($record->storage_path), 404);
-                        ClinicalAccess::record($actor, $record->patient_id, 'clinical_documents', (int) $record->getKey(), 'download');
+                        abort_unless($actor instanceof User, 403);
 
-                        return $disk->download($record->storage_path);
+                        return ClinicalDocumentStorage::download($actor, $record);
                     }),
             ]);
     }

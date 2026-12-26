@@ -12,10 +12,10 @@ use App\Models\Patient;
 use App\Models\PatientConsent;
 use App\Models\User;
 use App\Policies\PatientConsentPolicy;
+use App\Support\Clinical\ClinicalDocumentStorage;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -83,7 +83,7 @@ final class RegistrarConsentimiento
                     ->sharedLock()->find((int) $values['clinical_document_id']);
                 if ($document === null || ($document->consultation_id !== null && $document->consultation_id !== $consultation?->id)
                     || ! $actor->can('view', $document)
-                    || ! Storage::disk('local')->exists($document->storage_path)) {
+                    || ! ClinicalDocumentStorage::available($document)) {
                     throw ValidationException::withMessages(['clinical_document_id' => __('consents.errors.document')]);
                 }
             }

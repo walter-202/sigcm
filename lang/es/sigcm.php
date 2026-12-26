@@ -122,6 +122,8 @@ return [
             'diagnostic_result_items' => 'Resultado de estudio',
             'referrals' => 'Interconsulta',
             'clinical_documents' => 'Documento clínico',
+            'clinical_document_unavailable' => 'Documento clínico no disponible',
+            'clinical_document_mismatch' => 'Documento clínico con integridad incorrecta',
             'consent_templates' => 'Plantilla de consentimiento',
             'patient_consents' => 'Consentimiento clínico',
             'care_plans' => 'Plan de cuidado',
