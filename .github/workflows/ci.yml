@@ -221,6 +221,10 @@ jobs:
         run: npm run build
 
   contenedor:
+    outputs:
+      dump: ${{ steps.ensayo.outputs.dump }}
+      cluster: ${{ steps.ensayo.outputs.cluster }}
+      artifact: ${{ steps.archivo.outputs.artifact-id }}
     name: Imagen de SIGCM, dos réplicas y procesos con PostgreSQL 17
     runs-on: ubuntu-latest
     timeout-minutes: 18
@@ -233,4 +237,41 @@ jobs:
       - name: Construir la imagen sin publicarla
         run: docker build --tag sigcm:ensayo .
       - name: Probar preparación única, HTTP y procesos en una red aislada
-        run: bash docker/ensayo.sh sigcm:ensayo
+        id: ensayo
+        env:
+          SIGCM_RECOVERY_DIR: ${{ runner.temp }}/continuidad
+        run: |
+          bash docker/ensayo.sh sigcm:ensayo
+          cat "$SIGCM_RECOVERY_DIR.outputs" >> "$GITHUB_OUTPUT"
+      - name: Conservar únicamente la muestra generada para el ensayo
+        id: archivo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: continuidad-sintetica-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/continuidad/synthetic.dump
+            ${{ runner.temp }}/continuidad/synthetic.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  recuperacion:
+    name: Restaurar el esquema y el adjunto sintético en otro runner
+    needs: contenedor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.contenedor.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/continuidad
+      - name: Verificar base, adjunto, rol y secuencia
+        env:
+          EXPECTED_DUMP: ${{ needs.contenedor.outputs.dump }}
+          SOURCE_CLUSTER: ${{ needs.contenedor.outputs.cluster }}
+        run: bash docker/continuidad.sh destino "$RUNNER_TEMP/continuidad"

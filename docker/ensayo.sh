@@ -60,3 +60,9 @@ for role in web web worker scheduler; do
 done
 test "$(consulta_qa <<<"SELECT count(*) FROM migrations")" = "$antes"
 echo "Preparación única verificada ($antes migraciones)."
+
+# Solo transportar la estructura de smoke_test. El generador crea otra base vacía.
+if [[ -n "${SIGCM_RECOVERY_DIR:-}" ]]; then
+    docker exec "$pg" pg_dump -Fc -U postgres -d smoke_test --schema-only --no-owner --no-privileges \
+        | bash docker/continuidad.sh origen "$SIGCM_RECOVERY_DIR" >"$SIGCM_RECOVERY_DIR.outputs"
+fi
