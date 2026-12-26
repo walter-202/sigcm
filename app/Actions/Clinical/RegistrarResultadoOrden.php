@@ -9,6 +9,7 @@ use App\Models\ClinicalOrder;
 use App\Models\DiagnosticReport;
 use App\Models\DiagnosticResultItem;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Registra el informe diagnóstico recibido y marca la orden clínica como completada.
@@ -24,6 +25,14 @@ final class RegistrarResultadoOrden
         array $items,
     ): DiagnosticReport {
         $report = DB::transaction(static function () use ($order, $interpretation, $items): DiagnosticReport {
+            $current = ClinicalOrder::query()->lockForUpdate()->findOrFail($order->id);
+            if ($current->status === 'cancelled' || $current->status !== $order->status) {
+                throw ValidationException::withMessages(['clinical_order_id' => __('consents.errors.order_changed')]);
+            }
+            if ($current->status !== 'completed' && $current->requiresConsent() && ! $current->hasCurrentConsent()) {
+                throw ValidationException::withMessages(['clinical_order_id' => __('consents.errors.required')]);
+            }
+
             $report = DiagnosticReport::query()->create([
                 'clinical_order_id' => $order->id,
                 'reviewed_by_user_id' => null,
@@ -48,11 +57,12 @@ final class RegistrarResultadoOrden
                 ]);
             }
 
-            $order->update(['status' => 'completed']);
+            $current->update(['status' => 'completed']);
 
             return $report;
         });
 
+        $order->refresh();
         rescue(fn () => app(ClinicalNotifier::class)->diagnosticReportRegistered($report));
 
         return $report;
