@@ -93,6 +93,20 @@ final class EmitSiatInvoiceAction
                         sector: SiatSector::tryFrom((int) ($data['sector'] ?? SiatSector::CompraVenta->value)),
                     ));
 
+                    if (! $invoice->isAccepted()) {
+                        Notification::make()
+                            ->title(__('cobros-siat-filament::messages.invoices.messages.review', [
+                                'number' => $invoice->invoice_number,
+                                'status' => $invoice->needsConfirmation()
+                                    ? __('cobros-siat-filament::messages.invoices.messages.unconfirmed')
+                                    : $invoice->status->label(),
+                            ]))
+                            ->body(__('cobros-siat-filament::messages.invoices.messages.verify'))
+                            ->warning()->persistent()->send();
+
+                        return;
+                    }
+
                     Notification::make()
                         ->title(__('cobros-siat-filament::messages.invoices.messages.emitted', [
                             'number' => $invoice->invoice_number,
@@ -101,6 +115,15 @@ final class EmitSiatInvoiceAction
                         ->success()
                         ->send();
                 } catch (SiatException $exception) {
+                    if ($exception->context()['confirmation_required'] ?? false) {
+                        Notification::make()
+                            ->title(__('cobros-siat-filament::messages.invoices.messages.unconfirmed'))
+                            ->body(__('cobros-siat-filament::messages.invoices.messages.verify'))
+                            ->warning()->persistent()->send();
+
+                        return;
+                    }
+
                     Notification::make()
                         ->title(__('cobros-siat-filament::messages.invoices.messages.emit_failed'))
                         ->body($exception->getMessage())

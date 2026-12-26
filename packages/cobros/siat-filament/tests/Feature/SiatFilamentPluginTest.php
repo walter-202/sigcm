@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Walter\Cobros\Siat\Filament\Tests\Feature;
 
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Test;
 use Walter\Cobros\Enums\ChargeState;
@@ -101,5 +103,48 @@ final class SiatFilamentPluginTest extends TestCase
         Livewire::test(ListSiatInvoices::class)
             ->assertCanNotSeeTableRecords([$other])
             ->assertCanSeeTableRecords([$invoice]);
+    }
+
+    #[Test]
+    public function reconcilia_un_fallo_de_transporte_solo_por_consulta_y_advierte_si_sigue_pendiente(): void
+    {
+        $this->actingAsAdmin();
+        Http::preventStrayRequests();
+        $expires = now()->addDays(3)->toIso8601String();
+        $this->app->make(SiatCredentialRepository::class)->save(1, SiatCredentials::fromArrays(
+            ['token' => bin2hex(random_bytes(16))],
+            [
+                'base_url' => 'https://siat.example.test', 'ambiente' => SiatCredentials::AMBIENTE_PILOTO, 'nit' => 100001, 'codigo_sistema' => 'QA',
+                'razon_social' => 'QA', 'municipio' => 'QA', 'actividad_economica' => '100001',
+                'codigo_producto_sin' => '10000', 'leyenda' => 'QA', 'cuis' => 'QA-CUIS',
+                'cuis_expires_at' => $expires, 'cufd' => 'QA-CUFD', 'cufd_control' => 'QA',
+                'cufd_expires_at' => $expires,
+            ],
+        ));
+        $charge = Charge::query()->create([
+            'site_id' => 1, 'status' => ChargeState::Paid, 'currency' => 'BOB',
+            'amount_cents' => 15000, 'paid_amount_cents' => 15000, 'concept' => 'Servicio QA',
+        ]);
+        $invoice = SiatInvoice::query()->create([
+            'site_id' => 1, 'charge_id' => $charge->getKey(), 'sector_code' => SiatSector::CompraVenta,
+            'invoice_number' => 1, 'cuf' => 'CUF-UI-001', 'cufd' => 'QA-CUFD', 'status' => SiatInvoiceStatus::Failed,
+            'issued_at' => now(), 'amount_cents' => 15000, 'currency' => 'BOB',
+            'buyer_document' => '1234567', 'buyer_name' => 'Cliente QA', 'xml_sha256' => str_repeat('a', 64),
+        ]);
+        $body = '<RespuestaServicioFacturacion><transaccion>true</transaccion><codigoEstado>%d</codigoEstado></RespuestaServicioFacturacion>';
+        Http::fake(['siat.example.test/*' => Http::sequence()->push(sprintf($body, 901))->push(sprintf($body, 908))]);
+        $page = Livewire::test(ListSiatInvoices::class);
+        $page->assertSee(__('cobros-siat-filament::messages.invoices.messages.unconfirmed'))
+            ->callTableAction('consult', $invoice)->assertHasNoTableActionErrors();
+        $page
+            ->assertNotified(Notification::make()->warning()->title(__('cobros-siat-filament::messages.invoices.messages.consulted', [
+                'status' => __('cobros-siat-filament::messages.invoices.messages.unconfirmed'),
+            ])));
+        self::assertSame(SiatInvoiceStatus::Pending, $invoice->refresh()->status);
+        $page->callTableAction('consult', $invoice)->assertHasNoTableActionErrors();
+        self::assertTrue($invoice->refresh()->isAccepted());
+        $page->assertTableActionHidden('consult', $invoice);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($r) => ! str_contains($r->body(), '<siat:verificacionEstadoFactura>') || ! str_contains($r->body(), '<cuf>CUF-UI-001</cuf>'));
     }
 }

@@ -74,6 +74,9 @@ return [
             'download_xml' => 'Download XML',
         ],
         'messages' => [
+            'unconfirmed' => 'Awaiting confirmation',
+            'verify' => 'Check the original invoice by CUF under SIAT invoices. Do not resend.',
+            'review' => 'Invoice #:number · :status',
             'emitted' => 'SIAT invoice emitted (# :number · :status).',
             'emit_failed' => 'SIAT invoice emission failed',
             'consulted' => 'Status updated: :status.',

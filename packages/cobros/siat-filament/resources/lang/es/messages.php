@@ -74,6 +74,9 @@ return [
             'download_xml' => 'Descargar XML',
         ],
         'messages' => [
+            'unconfirmed' => 'Por confirmar',
+            'verify' => 'En Facturas SIAT, consulta el estado con el CUF original. No vuelvas a emitir.',
+            'review' => 'Factura n.º :number · :status',
             'emitted' => 'Factura SIAT emitida (N° :number · :status).',
             'emit_failed' => 'Error al emitir factura SIAT',
             'consulted' => 'Estado actualizado: :status.',

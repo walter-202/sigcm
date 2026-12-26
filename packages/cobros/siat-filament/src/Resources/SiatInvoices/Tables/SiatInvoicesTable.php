@@ -49,8 +49,9 @@ final class SiatInvoicesTable
                     ->formatStateUsing(static fn (SiatInvoice $record): string => $record->money()->format()),
                 TextColumn::make('status')
                     ->label(__('cobros-siat-filament::messages.invoices.columns.status'))
-                    ->formatStateUsing(static fn (mixed $state): string => $state instanceof SiatInvoiceStatus ? $state->label() : (string) $state)
-                    ->color(static fn (mixed $state): string => match ($state) {
+                    ->formatStateUsing(static fn (SiatInvoice $record): string => $record->needsConfirmation()
+                        ? __('cobros-siat-filament::messages.invoices.messages.unconfirmed') : $record->status->label())
+                    ->color(static fn (SiatInvoice $record): string => $record->needsConfirmation() ? 'warning' : match ($record->status) {
                         SiatInvoiceStatus::Accepted => 'success',
                         SiatInvoiceStatus::Observed, SiatInvoiceStatus::Pending => 'warning',
                         SiatInvoiceStatus::Failed, SiatInvoiceStatus::Annulled => 'danger',
@@ -78,16 +79,18 @@ final class SiatInvoicesTable
                 Action::make('consult')
                     ->label(__('cobros-siat-filament::messages.invoices.actions.consult'))
                     ->icon(Heroicon::OutlinedArrowPath)
-                    ->visible(static fn (SiatInvoice $record): bool => ! $record->isAccepted())
+                    ->visible(static fn (SiatInvoice $record): bool => ! $record->status->isFinal())
                     ->action(static function (SiatInvoice $record): void {
                         try {
                             $updated = app(SiatInvoiceService::class)->consult($record);
 
                             Notification::make()
                                 ->title(__('cobros-siat-filament::messages.invoices.messages.consulted', [
-                                    'status' => $updated->status->label(),
+                                    'status' => $updated->needsConfirmation()
+                                        ? __('cobros-siat-filament::messages.invoices.messages.unconfirmed')
+                                        : $updated->status->label(),
                                 ]))
-                                ->success()
+                                ->status($updated->isAccepted() ? 'success' : 'warning')
                                 ->send();
                         } catch (SiatException $exception) {
                             Notification::make()
