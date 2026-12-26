@@ -141,9 +141,9 @@ final class RegistrarPagoManual
 
         $charge->applyPaidAmount($amount);
 
-        // P0-B: el número de recibo sigue el orden de pago y el saldo posterior
-        // queda congelado para la reimpresión.
-        ReceiptNumber::assignIfCompleted($payment->refresh());
+        // El saldo del cobro bloqueado refleja el orden de aprobación incluso
+        // cuando dos pagos se completan en el mismo segundo en orden inverso.
+        ReceiptNumber::assignIfCompleted($payment->refresh(), $charge->refresh()->balance()->cents);
     }
 
     /**

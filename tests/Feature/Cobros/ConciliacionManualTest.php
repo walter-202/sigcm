@@ -114,6 +114,23 @@ final class ConciliacionManualTest extends TestCase
         });
     }
 
+    public function test_el_recibo_congela_el_saldo_en_orden_de_aprobacion_aunque_coincida_el_segundo(): void
+    {
+        $this->conCobroDeCienBolivianos(function (Charge $charge, Appointment $appointment, User $recepcion, User $admin): void {
+            $older = $this->transferencia($charge, '40.00', 'QA-ANTERIOR');
+            $newer = $this->transferencia($charge, '60.00', 'QA-POSTERIOR');
+            $this->actingAs($admin);
+
+            $verifier = app(VerificarPago::class);
+            $verifier->approve($newer, $admin->id);
+            $verifier->approve($older, $admin->id);
+
+            $this->assertSame(0, $charge->refresh()->balance()->cents);
+            $this->assertSame(4000, $newer->refresh()->getAttribute('balance_after_cents'));
+            $this->assertSame(0, $older->refresh()->getAttribute('balance_after_cents'));
+        });
+    }
+
     public function test_el_excedente_en_revision_no_emite_recibo_ni_se_anuncia_como_verificado(): void
     {
         $this->conCobroDeCienBolivianos(function (Charge $charge, Appointment $appointment, User $recepcion, User $admin): void {

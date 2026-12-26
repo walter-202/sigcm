@@ -31,7 +31,7 @@ final class ReceiptNumber
     /**
      * Asigna el número y el saldo posterior si el pago está completado.
      */
-    public static function assignIfCompleted(Payment $payment): void
+    public static function assignIfCompleted(Payment $payment, ?int $balanceAfterCents = null): void
     {
         if ($payment->status !== PaymentStatus::Completed) {
             return;
@@ -41,7 +41,7 @@ final class ReceiptNumber
             return;
         }
 
-        self::assign($payment);
+        self::assign($payment, $balanceAfterCents);
     }
 
     /**
@@ -55,7 +55,7 @@ final class ReceiptNumber
     /**
      * Asigna número y saldo posterior dentro de una transacción bloqueada.
      */
-    private static function assign(Payment $payment): string
+    private static function assign(Payment $payment, ?int $balanceAfterCents = null): string
     {
         $existing = trim((string) $payment->getAttribute('receipt_number'));
 
@@ -75,12 +75,12 @@ final class ReceiptNumber
             $attempts++;
 
             try {
-                return DB::transaction(function () use ($payment, $siteId): string {
+                return DB::transaction(function () use ($payment, $siteId, $balanceAfterCents): string {
                     $number = self::nextLocked($siteId);
 
                     $payment->forceFill([
                         'receipt_number' => $number,
-                        'balance_after_cents' => self::balanceAfter($payment),
+                        'balance_after_cents' => $balanceAfterCents ?? self::balanceAfter($payment),
                     ])->save();
 
                     return $number;
