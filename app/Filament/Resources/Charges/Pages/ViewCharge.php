@@ -123,6 +123,7 @@ class ViewCharge extends ViewRecord
                 FileUpload::make('receipt_path')
                     ->label(__('caja.fields.receipt'))
                     ->disk('local')
+                    ->visibility('private')
                     ->directory('comprobantes')
                     // Se valida por extensión (`mimes`) y no por MIME estricto:
                     // un PDF escaneado a veces llega como octet-stream.

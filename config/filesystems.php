@@ -32,7 +32,10 @@ return [
 
         'local' => [
             'driver' => 'local',
-            'root' => storage_path('app/private'),
+            // Conservar el nombre del disco para los comprobantes ya registrados.
+            'root' => env('SIGCM_PRIVATE_ROOT', storage_path('app/private')),
+            'visibility' => 'private',
+            'directory_visibility' => 'private',
             'serve' => true,
             'throw' => false,
             'report' => false,

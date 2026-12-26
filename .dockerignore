@@ -17,3 +17,11 @@ storage/framework/views/*
 !.env.example
 .phpunit.result.cache
 tests
+**/vendor
+**/node_modules
+**/.env
+**/.env.*
+!/.env.example
+storage/app
+storage/framework/testing
+bootstrap/cache/*.php
