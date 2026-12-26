@@ -219,4 +219,10 @@ class MedicalConsultation extends Model
     {
         return $this->hasMany(CarePlan::class, 'created_from_consultation_id');
     }
+
+    /** @return HasMany<PatientConsent, $this> */
+    public function consents(): HasMany
+    {
+        return $this->hasMany(PatientConsent::class, 'consultation_id');
+    }
 }

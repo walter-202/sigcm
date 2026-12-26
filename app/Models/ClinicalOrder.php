@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property int $id
@@ -61,5 +62,25 @@ class ClinicalOrder extends Model
     public function diagnosticReports(): HasMany
     {
         return $this->hasMany(DiagnosticReport::class, 'clinical_order_id');
+    }
+
+    /** @return HasMany<PatientConsent, $this> */
+    public function consents(): HasMany
+    {
+        return $this->hasMany(PatientConsent::class, 'clinical_order_id');
+    }
+
+    /** Al completar, comparte el bloqueo del ajuste con el control de PostgreSQL. */
+    public function requiresConsent(): bool
+    {
+        $payload = DB::table('settings')->where('group', 'patients')->where('name', 'consent_required_order_types')
+            ->sharedLock()->value('payload');
+
+        return $payload !== null && in_array($this->order_type, json_decode($payload, true, flags: JSON_THROW_ON_ERROR), true);
+    }
+
+    public function hasCurrentConsent(): bool
+    {
+        return (bool) DB::scalar('SELECT sigcm_order_consent_valid(?, ?)', [$this->id, $this->consultation_id]);
     }
 }

@@ -257,4 +257,10 @@ class Patient extends Model
             'consultation_id'
         );
     }
+
+    /** @return HasMany<PatientConsent, $this> */
+    public function consents(): HasMany
+    {
+        return $this->hasMany(PatientConsent::class, 'patient_id');
+    }
 }

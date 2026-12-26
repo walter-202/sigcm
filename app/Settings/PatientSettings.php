@@ -23,6 +23,9 @@ class PatientSettings extends Settings
      */
     public bool $require_document = false;
 
+    /** @var list<string> */
+    public array $consent_required_order_types = [];
+
     public static function group(): string
     {
         return 'patients';
