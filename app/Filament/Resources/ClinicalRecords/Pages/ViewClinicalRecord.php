@@ -8,6 +8,7 @@ use App\Filament\Resources\ClinicalRecords\ClinicalRecordResource;
 use App\Models\ClinicalRecord;
 use App\Models\Patient;
 use App\Models\User;
+use App\Support\Audit\ClinicalAccess;
 use App\Support\Audit\ClinicalCrossSiteAccess;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
@@ -25,6 +26,7 @@ class ViewClinicalRecord extends ViewRecord
         $clinicalRecord = $this->getRecord();
 
         if ($user instanceof User && $clinicalRecord instanceof ClinicalRecord && $clinicalRecord->patient instanceof Patient) {
+            ClinicalAccess::record($user, $clinicalRecord->patient->id, 'clinical_records', (int) $clinicalRecord->getKey());
             ClinicalCrossSiteAccess::recordPatientReadIfCrossSite($user, $clinicalRecord->patient);
         }
     }

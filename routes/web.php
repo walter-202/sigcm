@@ -7,6 +7,7 @@ use App\Models\Payment;
 use App\Models\Prescription;
 use App\Models\Site;
 use App\Models\User;
+use App\Support\Audit\ClinicalAccess;
 use App\Support\Audit\ClinicalCrossSiteAccess;
 use App\Support\Cobros\ReceiptNumber;
 use App\Support\Formatting\PrintableFormat;
@@ -46,6 +47,7 @@ Route::middleware([
         ]);
 
         if ($actor instanceof User) {
+            ClinicalAccess::record($actor, $consultation->patient_id, 'medical_consultations', $consultation->id, 'print');
             ClinicalCrossSiteAccess::recordIfCrossSite($actor, $consultation);
         }
 
@@ -66,6 +68,7 @@ Route::middleware([
         ]);
 
         if ($actor instanceof User && $prescription->consultation instanceof MedicalConsultation) {
+            ClinicalAccess::record($actor, $prescription->consultation->patient_id, 'prescriptions', (int) $prescription->getKey(), 'print');
             ClinicalCrossSiteAccess::recordIfCrossSite($actor, $prescription->consultation);
         }
 

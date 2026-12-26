@@ -8,6 +8,7 @@ use App\Models\AuditEvent;
 use App\Models\MedicalConsultation;
 use App\Models\User;
 use App\Queries\AuditoriaContextualQuery;
+use App\Support\Audit\ClinicalAccess;
 use App\Support\Audit\ClinicalCrossSiteAccess;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -32,6 +33,8 @@ class ViewMedicalConsultation extends ViewRecord
         $user = Auth::user();
 
         if ($user instanceof User && $this->getRecord() instanceof MedicalConsultation) {
+            $consultation = $this->getRecord();
+            ClinicalAccess::record($user, $consultation->patient_id, 'medical_consultations', $consultation->id);
             ClinicalCrossSiteAccess::recordIfCrossSite($user, $this->getRecord());
         }
     }

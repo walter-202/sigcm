@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Patients\RelationManagers;
 use App\Filament\Resources\Patients\RelationManagers\Concerns\AuditsClinicalRelationReads;
 use App\Models\ClinicalDocument;
 use App\Models\MedicalConsultation;
+use App\Models\User;
+use App\Support\Audit\ClinicalAccess;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Forms\Components\FileUpload;
@@ -152,7 +154,15 @@ class DocumentsRelationManager extends RelationManager
                     ->visible(fn (ClinicalDocument $record): bool => (Auth::user()?->can('view', $record) ?? false)
                         && Storage::disk('local')->exists($record->storage_path))
                     ->authorize(fn (ClinicalDocument $record): bool => Auth::user()?->can('view', $record) ?? false)
-                    ->action(fn (ClinicalDocument $record) => Storage::disk('local')->download($record->storage_path)),
+                    ->action(function (ClinicalDocument $record) {
+                        $actor = Auth::user();
+                        abort_unless($actor instanceof User && $actor->can('view', $record), 403);
+                        $disk = Storage::disk('local');
+                        abort_unless($disk->exists($record->storage_path), 404);
+                        ClinicalAccess::record($actor, $record->patient_id, 'clinical_documents', (int) $record->getKey(), 'download');
+
+                        return $disk->download($record->storage_path);
+                    }),
             ]);
     }
 }

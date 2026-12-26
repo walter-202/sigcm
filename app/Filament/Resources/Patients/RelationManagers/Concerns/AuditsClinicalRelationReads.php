@@ -6,6 +6,7 @@ namespace App\Filament\Resources\Patients\RelationManagers\Concerns;
 
 use App\Models\Patient;
 use App\Models\User;
+use App\Support\Audit\ClinicalAccess;
 use App\Support\Audit\ClinicalCrossSiteAccess;
 use Illuminate\Support\Facades\Auth;
 
@@ -45,6 +46,7 @@ trait AuditsClinicalRelationReads
         $patient = $this->getOwnerRecord();
 
         if ($user instanceof User && $patient instanceof Patient) {
+            ClinicalAccess::record($user, $patient->id, static::auditedRelationTable(), null);
             ClinicalCrossSiteAccess::recordRelationReadIfCrossSite(
                 $user,
                 $patient,

@@ -12,6 +12,7 @@ use App\Models\MedicalConsultation;
 use App\Models\Patient;
 use App\Models\User;
 use App\Queries\AuditoriaContextualQuery;
+use App\Support\Audit\ClinicalAccess;
 use App\Support\Audit\ClinicalCrossSiteAccess;
 use App\Support\Cobros\ChargeShortcutAction;
 use BackedEnum;
@@ -41,6 +42,7 @@ class ViewPatient extends ViewRecord
         $patient = $this->getRecord();
 
         if ($user instanceof User && $patient instanceof Patient) {
+            ClinicalAccess::record($user, $patient->id, 'patients', $patient->id);
             ClinicalCrossSiteAccess::recordPatientReadIfCrossSite($user, $patient);
         }
     }
